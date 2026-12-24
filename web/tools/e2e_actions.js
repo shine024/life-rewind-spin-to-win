@@ -10,7 +10,7 @@ async function loadState(page, file, errors) {
   const st = fs.readFileSync(path.join(__dirname, file), 'utf8');
   await page.goto(URL);
   await page.waitForTimeout(150);
-  await page.evaluate((s) => { localStorage.clear(); localStorage.setItem('fmr_run_v8', s); localStorage.removeItem('fmr_meta_v8'); }, st);
+  await page.evaluate((s) => { localStorage.clear(); localStorage.setItem('fmr_run_v' + window.FMR.VERSION, s); localStorage.removeItem('fmr_meta_v' + window.FMR.VERSION); }, st);
   await page.reload();
   await page.waitForTimeout(150);
   const cont = page.locator('[data-act="continue"]');

@@ -17,13 +17,17 @@ async function openPage(browser, errors) {
   return page;
 }
 
+const F = require('../engine.js');
+const RUN_KEY = 'fmr_run_v' + F.VERSION;
+const META_KEY = 'fmr_meta_v' + F.VERSION;
+
 async function loadState(page, file, meta) {
   const st = fs.readFileSync(path.join(__dirname, file), 'utf8');
-  await page.evaluate(({ st, meta }) => {
+  await page.evaluate(({ st, meta, runKey, metaKey }) => {
     localStorage.clear();
-    localStorage.setItem('fmr_run_v8', st);
-    if (meta) localStorage.setItem('fmr_meta_v8', JSON.stringify(meta));
-  }, { st, meta: meta || null });
+    localStorage.setItem(runKey, st);
+    if (meta) localStorage.setItem(metaKey, JSON.stringify(meta));
+  }, { st, meta: meta || null, runKey: RUN_KEY, metaKey: META_KEY });
   await page.reload();
   await page.waitForTimeout(150);
 }

@@ -1,11 +1,17 @@
 /* 《满分转盘 / Full Marks Reel》网页验证版 · 核心规则引擎（无 DOM 依赖，可在 Node 中直接跑模拟） */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.FMR = factory();
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  if (typeof module === 'object' && module.exports) {
+    // Node：从 web/data/*.json 读取配置（相对 engine.js 解析）
+    const D = {
+      subjects: require('./data/subjects.json')
+    };
+    module.exports = factory(D);
+  } else root.FMR = factory(root.FMR_DATA);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (D) {
   'use strict';
+  D = D || {};
 
-  const VERSION = 8;
+  const VERSION = 9;
 
   // ============ 可调参数（验证版数值） ============
   const FULL_SCORE = 1000; // 语数英各 1000，总分 3000
@@ -82,11 +88,7 @@
   // 各等级所需累计经验（F 起）
   const LEVEL_EXP = [0, 30, 75, 130, 195, 270, 360]; // 0.6：周制 16 周内容量，等级门槛按比例下调
 
-  const SUBJECTS = {
-    chinese: { id: 'chinese', name: '语文', icon: '📖', color: '#d9485f', soft: '#fde8ec' },
-    math: { id: 'math', name: '数学', icon: '🔢', color: '#2563eb', soft: '#e6efff' },
-    english: { id: 'english', name: '英语', icon: '🔤', color: '#7c3aed', soft: '#f0e9ff' }
-  };
+  const SUBJECTS = D.subjects; // web/data/subjects.json
 
   const COURSES = {
     chinese: { id: 'chinese', name: '语文课', icon: '📖', base: 2, sub: '语文 +2', desc: '每格：语文经验 +2/回合' },
