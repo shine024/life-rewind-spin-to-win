@@ -48,6 +48,18 @@ func _build_static_ui() -> void:
 	_build_bottom(bottom)
 	_build_stage_band(stage_band)
 	_build_prologue(prologue)
+	var school_layer := _panel("SchoolLayer", Vector2(90, 60), Vector2(1100, 600))
+	school_layer.visible = false
+	var track_layer := _panel("TrackLayer", Vector2(90, 60), Vector2(1100, 600))
+	track_layer.visible = false
+	var ending_layer := _panel("EndingLayer", Vector2(0, 0), Vector2(1280, 720))
+	ending_layer.visible = false
+	var result_layer := _panel("ResultLayer", Vector2(90, 60), Vector2(1100, 600))
+	result_layer.visible = false
+	_build_school(school_layer)
+	_build_track(track_layer)
+	_build_ending(ending_layer)
+	_build_result(result_layer)
 
 
 func _panel(node_name: String, pos: Vector2, size: Vector2) -> Control:
@@ -139,10 +151,66 @@ func _build_board(wrap: Control) -> void:
 	wrap.move_child(title, 0)
 
 
+var selected_cell := -1  # 选中的行为卡格（-1 无）
+
 func _on_cell_clicked(idx: int) -> void:
-	# T5 交互最小版：先只发演出提示（完整拖拽在 T5 后续）
-	var data: Dictionary = board_cells[idx].cell_data
-	Game.stage_event.emit("点击格子 %d：%s" % [idx, str(data.get("kind", "?"))], "info")
+	var s: Dictionary = Game.state
+	if s.get("settled"):
+		Game.stage_event.emit("本周已结算，请进入下一周", "info")
+		return
+	var board: Array = s.get("board", [])
+	var data: Dictionary = board[idx] if idx < board.size() else {}
+	var b = data.get("behavior")
+	if selected_cell < 0:
+		# 第一次点击：行为卡 → 选中；课时/玩耍 → tooltip
+		if b != null:
+			selected_cell = idx
+			board_cells[idx].modulate = Color(1.0, 1.0, 0.6, 1.0)
+			var def: Dictionary = BoardCellScript.behaviors_cache.get(str(b.get("id")), {})
+			Game.stage_event.emit("已选中「%s」——点击目标格交换位置，再点自己取消" % str(def.get("name", "")), "item")
+		else:
+			_show_cell_tooltip(idx, data)
+	else:
+		# 第二次点击：交换或取消
+		if idx == selected_cell:
+			board_cells[selected_cell].modulate = Color.WHITE
+			selected_cell = -1
+			return
+		var sel_data: Dictionary = board[selected_cell]
+		if sel_data.get("behavior") != null and (data.zone == "habit" or data.get("behavior") != null):
+			# 交换两格 behavior（外圈↔外圈；外圈→空位）
+			var tmp = sel_data.behavior
+			sel_data.behavior = data.get("behavior")
+			data.behavior = tmp
+			board_cells[selected_cell].modulate = Color.WHITE
+			selected_cell = -1
+			Game.SV.save_run(s)
+			Game.state_changed.emit()
+			Game.stage_event.emit("行为落位调整完成", "item")
+		else:
+			board_cells[selected_cell].modulate = Color.WHITE
+			selected_cell = -1
+			_show_cell_tooltip(idx, data)
+
+
+func _show_cell_tooltip(idx: int, data: Dictionary) -> void:
+	## 单格说明（对齐 engine inspectDailyCell 语义的轻量版）
+	var txt := ""
+	if data.zone == "habit":
+		var b = data.get("behavior")
+		if b == null:
+			txt = "外圈空位：行为池里的行为卡会随机落进外圈 16 位（本周 12 张）"
+		else:
+			var def: Dictionary = BoardCellScript.behaviors_cache.get(str(b.get("id")), {})
+			txt = "%s %s（%s）：%s" % [str(def.get("icon", "")), str(def.get("name", "")), ("正向" if def.get("positive") else "负向"), str(def.get("desc", ""))]
+	elif data.kind == "course":
+		txt = "%s：%s" % [BoardCellScript.subject_name(str(data.get("content", ""))), "与相邻行为卡产生加成（8 邻域）"]
+	elif data.kind == "play":
+		txt = "%s：%s" % [BoardCellScript.play_name(str(data.get("content", "play"))), "可被装备/爱好替换"]
+	elif data.kind == "question":
+		var q: Dictionary = data.get("question", {})
+		txt = "%s · 基础 %s 分%s%s" % [str(q.get("name", "")), str(q.get("base", 0)), "（计算题）" if q.get("calc") else "", "（难题）" if q.get("hard") else ""]
+	Game.stage_event.emit(txt, "info")
 
 
 # ---- 右督导台 ----
@@ -279,6 +347,240 @@ func _build_prologue(layer: Control) -> void:
 	layer.set_meta("adv", adv_btn)
 
 
+# ---- 选校页（result + stageAfter=school） ----
+func _build_school(layer: Control) -> void:
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf6ec")
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(3)
+	sb.border_color = Color("25211a")
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	card.add_child(vb)
+	_label(vb, "🏫 升学选校", 22)
+	_label(vb, "按总分与单科门槛报考；校风加成将影响下一学段", 12, Color("857c6d"))
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	vb.add_child(list)
+	layer.set_meta("list", list)
+	var confirm_row := HBoxContainer.new()
+	vb.add_child(confirm_row)
+	var confirm_btn := _button(confirm_row, "确认报考 →", 15, Color("b83730"), Color("fffdf8"))
+	confirm_btn.disabled = true
+	layer.set_meta("confirm", confirm_btn)
+	confirm_btn.pressed.connect(func():
+		var pick = layer.get_meta("pick")
+		if pick != null and Game.choose_school(str(pick)):
+			layer.visible = false
+			Game.finalize_stage()
+			Game.start_next_run()
+			Game.stage_event.emit("已选定学校，进入下一学段", "item"))
+
+func _school_refresh(layer: Control) -> void:
+	var list: VBoxContainer = layer.get_meta("list")
+	for c in list.get_children():
+		c.queue_free()
+	var opts: Array = Game.school_options()
+	layer.set_meta("pick", null)
+	var confirm_btn: Button = layer.get_meta("confirm")
+	confirm_btn.disabled = true
+	confirm_btn.text = "确认报考 →"
+	for o in opts:
+		var row := HBoxContainer.new()
+		list.add_child(row)
+		var tag := "✓ 达标" if o.eligible else "✗ 未达"
+		var col := Color("2b9367") if o.eligible else Color("b83730")
+		var info := _label(row, "%s %s %s（需 %s 分 / 总分 %s）· %s" % [
+			str(o.icon), str(o.name), tag, str(int(o.need)), str(int(o.total)), str(o.feature)], 13, col)
+		info.custom_minimum_size = Vector2(880, 0)
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var btn := _button(row, "报考", 12, Color("223b5e"), Color("f7f2e6"))
+		btn.disabled = not o.eligible
+		btn.pressed.connect(func():
+			layer.set_meta("pick", o.id)
+			confirm_btn.disabled = false
+			confirm_btn.text = "确认报考：%s →" % str(o.name))
+
+# ---- 选科页（高二 trackChoose） ----
+func _build_track(layer: Control) -> void:
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf6ec")
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(3)
+	sb.border_color = Color("25211a")
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	card.add_child(vb)
+	_label(vb, "🧭 高二选科 · 3+1+2", 22)
+	_label(vb, "物/史二选一（首选）+ 再选两门；影响课表与高考计分；高二内可改 1 次（20 积分）", 12, Color("857c6d"))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	vb.add_child(grid)
+	var icons := {"physics": "🧲 物理", "history": "🏛️ 历史", "chemistry": "⚗️ 化学", "politics": "⚖️ 政治", "biology": "🧬 生物", "geography": "🗺️ 地理"}
+	var sel_store: Array = []
+	layer.set_meta("sel", sel_store)
+	for sid in ["physics", "history", "chemistry", "politics", "biology", "geography"]:
+		var btn := _button(grid, str(icons[sid]), 15, Color("e7edf6"), Color("25211a"))
+		btn.toggle_mode = true
+		btn.pressed.connect(func():
+			if btn.button_pressed:
+				sel_store.append(sid)
+			else:
+				sel_store.erase(sid)
+			_refresh_track_btns(layer))
+	layer.set_meta("grid", grid)
+	var confirm_btn := _button(vb, "确认选科 →", 15, Color("b83730"), Color("fffdf8"))
+	confirm_btn.pressed.connect(func():
+		var r: Dictionary = Game.set_track((layer.get_meta("sel") as Array).duplicate())
+		if r.ok:
+			layer.visible = false
+			Game.stage_event.emit("选科完成", "item")
+		else:
+			Game.stage_event.emit(str(r.get("error")), "bad"))
+	layer.set_meta("confirm", confirm_btn)
+
+func _refresh_track_btns(layer: Control) -> void:
+	var sel: Array = layer.get_meta("sel")
+	var confirm_btn: Button = layer.get_meta("confirm")
+	var has_first := false
+	for s in sel:
+		if s == "physics" or s == "history":
+			has_first = true
+	confirm_btn.disabled = not (sel.size() == 3 and has_first)
+	confirm_btn.text = "确认选科 →" if sel.size() == 3 else "已选 %d/3（须含物理或历史）" % sel.size()
+
+# ---- 结局页 ----
+func _build_ending(layer: Control) -> void:
+	var dim := ColorRect.new()
+	dim.color = Color(0.05, 0.04, 0.03, 0.9)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(dim)
+	var card := PanelContainer.new()
+	card.position = Vector2(190, 50)
+	card.size = Vector2(900, 620)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf6ec")
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(3)
+	sb.border_color = Color("b9831f")
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	card.add_child(vb)
+	var icon_title := _label(vb, "", 26, Color("b9831f"))
+	var body := _label(vb, "", 15)
+	body.custom_minimum_size = Vector2(840, 230)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var stats_lbl := _label(vb, "", 13, Color("4b463c"))
+	var past_lbl := _label(vb, "", 14, Color("223b5e"))
+	past_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var sys_lbl := _label(vb, "", 13, Color("b83730"))
+	var hist_lbl := _label(vb, "", 12, Color("857c6d"))
+	var next_btn := _button(vb, "判官合上卷宗 · 开启下一世 →", 16, Color("b83730"), Color("fffdf8"))
+	next_btn.pressed.connect(func():
+		layer.visible = false
+		Game.start_next_life())
+	layer.set_meta("icon_title", icon_title)
+	layer.set_meta("body", body)
+	layer.set_meta("stats", stats_lbl)
+	layer.set_meta("past", past_lbl)
+	layer.set_meta("sys", sys_lbl)
+	layer.set_meta("hist", hist_lbl)
+
+func _ending_refresh(layer: Control) -> void:
+	var e: Dictionary = Game.last_ending()
+	if e.is_empty():
+		return
+	(layer.get_meta("icon_title") as Label).text = "%s %s（lifeScore %d）" % [str(e.icon), str(e.name), int(e.lifeScore)]
+	(layer.get_meta("body") as Label).text = str(e.text)
+	var track_arr: Array = e.track if e.track is Array else []
+	(layer.get_meta("stats") as Label).text = "学力 %d · 习惯 %d · 负面 %d · 大学 %s · 选科 %s" % [int(e.academic), int(e.habitN), int(e.negN), str(e.uniName), "、".join(track_arr)]
+	(layer.get_meta("past") as Label).text = "前世对照：%s" % str(e.past)
+	(layer.get_meta("sys") as Label).text = "督导仪：%s" % str(e.sysLine)
+	var hist: Array = []
+	var endings_list: Array = Game.meta.get("endings", [])
+	for h in endings_list.slice(-6):
+		hist.append("第%s世 %s(%s分)" % [str(int(h.life)), str(h.name), str(int(h.score))])
+	(layer.get_meta("hist") as Label).text = "历世：" + "；".join(hist)
+
+# ---- 学段报告页（result 确认） ----
+func _build_result(layer: Control) -> void:
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf6ec")
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(3)
+	sb.border_color = Color("25211a")
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	card.add_child(vb)
+	var title := _label(vb, "", 22)
+	var detail := _label(vb, "", 14, Color("4b463c"))
+	detail.custom_minimum_size = Vector2(1000, 360)
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var after_btn := _button(vb, "继续 →", 16, Color("b83730"), Color("fffdf8"))
+	layer.set_meta("title", title)
+	layer.set_meta("detail", detail)
+	layer.set_meta("after", after_btn)
+	after_btn.pressed.connect(func():
+		layer.visible = false
+		var after: String = Game.finalize_stage()
+		if after == "ending":
+			_ending_refresh($EndingLayer)
+			$EndingLayer.visible = true
+		elif after == "school":
+			_school_refresh($SchoolLayer)
+			$SchoolLayer.visible = true
+		else:
+			Game.start_next_run()
+		Game.state_changed.emit())
+
+func _result_refresh(layer: Control) -> void:
+	var s: Dictionary = Game.state
+	var r: Dictionary = s.get("result") if s.get("result") is Dictionary else {}
+	if r.is_empty():
+		return
+	(layer.get_meta("title") as Label).text = "%s · %s" % [str(r.get("examType", "学段")), str(r.tier.name)]
+	var lines: Array = []
+	if r.get("scores") is Dictionary:
+		var parts: Array = []
+		for k in r.scores:
+			parts.append("%s %d" % [BoardCellScript.subject_name(str(k)).substr(0, 1), int(r.scores[k])])
+		lines.append("总分 %s / %s（%s）" % [str(r.get("total")), str(int(r.get("full"))), " · ".join(parts)])
+	if r.get("knowledge") is Dictionary:
+		var lv_parts: Array = []
+		for k in r.knowledge:
+			lv_parts.append("%s%s" % [BoardCellScript.subject_name(str(k)).substr(0, 1), str(r.knowledge[k].key)])
+		lines.append("知识等级：" + " ".join(lv_parts))
+	var habits_n: int = (r.get("habits") as Array).size() if r.get("habits") is Array else 0
+	lines.append("思考 %s · 逻辑 %s · 习惯 %d 项" % [str(r.get("thinking", 0)), str(r.get("logic", 0)), habits_n])
+	var nt = r.get("nextTier")
+	if nt is Dictionary and nt.get("tier") is Dictionary:
+		lines.append("距「%s」：%s" % [str(nt.tier.name), "；".join(nt.gaps)])
+	(layer.get_meta("detail") as Label).text = "\n".join(lines)
+	var after_btn: Button = layer.get_meta("after")
+	if str(s.get("stageAfter")) == "school":
+		after_btn.text = "进入选校 →"
+	elif str(s.get("stageAfter")) == "ending":
+		after_btn.text = "查看人生结局 →"
+	else:
+		after_btn.text = "系统重启：开启下一学段 →"
+
+
 # ============ 刷新 ============
 func _refresh() -> void:
 	var s: Dictionary = Game.state
@@ -361,6 +663,23 @@ func _refresh() -> void:
 		adv.text = "系统绑定完成 · 开启新人生 →" if is_last else "继续 ▸"
 	else:
 		prologue.visible = false
+	# result 阶段 → 学段报告页
+	if s.get("phase") == "result":
+		if not $ResultLayer.visible and not $SchoolLayer.visible and not $EndingLayer.visible:
+			_result_refresh($ResultLayer)
+			$ResultLayer.visible = true
+	else:
+		$ResultLayer.visible = false
+		if not $SchoolLayer.visible:
+			$SchoolLayer.visible = false
+	# 高二选科入口
+	var track_layer := $TrackLayer
+	var trk_now: Array = s.get("track") if s.get("track") is Array else []
+	if s.get("phase") == "daily" and Game.F.stage_of(s).get("trackChoose") and trk_now.is_empty() and s.get("settled") == false:
+		if not track_layer.visible:
+			track_layer.visible = true
+	elif trk_now.size() == 3 or not Game.F.stage_of(s).get("trackChoose"):
+		track_layer.visible = false
 	# 按钮
 	(bottom_btn($BottomDock, "settle_btn") as Button).disabled = (true if s.get("settled") else false)
 	(bottom_btn($BottomDock, "next_btn") as Button).disabled = (false if s.get("settled") else true)
