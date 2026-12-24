@@ -13,6 +13,11 @@ config/features=PackedStringArray("4.5")
 Config="*res://scripts/config_autoload.gd"
 Game="*res://scripts/game.gd"
 
+[internationalization]
+
+locale/translation="*res://i18n/translations.csv"
+locales=true
+
 [display]
 
 window/size/viewport_width=1280

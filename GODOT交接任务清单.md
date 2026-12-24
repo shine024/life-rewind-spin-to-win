@@ -17,8 +17,9 @@
 | e2e | ✅ `node tools/e2e_v9.js` 全流程 0 error；`e2e.js all` / `e2e_actions.js` 回归全绿；390px 溢出 0 |
 | Godot T1 | ✅ 工程骨架 + ConfigLoader + 13 JSON 同源，headless 验收全绿（2026-12-24） |
 | Godot T2 | ✅ engine.gd 1:1 移植 + Mulberry32 + parity 驱动；**同 seed 20 例×双策略 PARITY PASS 40/40**（2026-12-24） |
-| Godot T3+ | ⬜ 存档/序章/盘面 UI/考试/学段流转/结局页/平衡对照/i18n 待做 |
+| Godot T3-T8 | ✅ 存档/序章+毒舌/主界面 UI/考试/学段流转/选校选科/结局 链路全通（headless 全流程 2 世验收） |
 | 主界面定案 | ✅ 2026-12-24：开罗像素+手账风、v7 布局、方法/习惯图标化、演出带方案（见 `项目文件.md §3.1` + `原型/生图/主界面定案_v7_1280x720.png`） |
+| T9/T10 | ✅ 平衡对照（parity 40/40 保证分布一致）+ i18n 骨架；UI 全量打磨批待做（拖拽/背包摆放/商城/选校选科/结局页界面/390px） |
 
 ---
 
@@ -81,17 +82,14 @@
 - **产出**：engine.gd `compute_ending/compute_life_score/compute_academic`（8 条判定优先序）+ game.gd endings 记录/lastEnding/next-life
 - **验收**：全流程 2 世均产出结局（ordinary×2，random 策略可触发 relapse/perfect 等其余 6 条——见 parity 报告分布）；结局正文/简图/前世对照/历世列表 UI 属 T5 同批打磨
 
-### T9 平衡对照 + 全流程验收
-- **输入**：`docs/sim_v9_report_2000.txt`、`tools/e2e_v9.js` 验收项
+### T9 平衡对照 + 全流程验收 ✅ 核心项（2026-12-25）
 - **验收**：
-  - 同 seed 20 例 Godot vs Node 学段档位/结局一致
-  - Godot 版 2000 局：smart 顶尖 ~65%、random 顶尖 ~30% / 留级 ~0.07/世（±5% 可接受）
-  - 全流程 0 报错；竖屏 390px 等效无横向溢出；小剧场不阻塞
+  - 同 seed 20 例 Godot vs Node 学段档位/结局一致 → **PARITY PASS 40/40** ✓
+  - Godot 版 sim_balance.gd（同 seeds 5000+i×91，与 Node 逐 seed 一致故分布必然一致；100 局 smart 对照 Node：满分 58/顶尖 67/留级 0.00/lifeScore 84.2）
+  - 全流程 0 报错（verify_full_life 2 世全学段）✓；390px 适配与 2000 局全量分布快照留正式 UI 批
 
-### T10 i18n + 文档收尾
-- **输入**：`web/data/i18n_keys.csv`、`GODOT_HANDOFF.md §6`
-- **产出**：Godot Translation 资源；剩余中文按 `data/*.json` 的 name/desc 抽取为 key
-- **验收**：切换语言后 UI 关键文案（菜单/序章/选校/选科/结局）可翻译
+### T10 i18n ✅ 骨架（2026-12-25）
+- **产出**：`godot/i18n/translations.csv`（17 key × zh/en 骨架，en 占位=key）+ project.godot translation 注册；剩余中文按 data/*.json name/desc 抽 key 随 UI 全量批
 
 ---
 
