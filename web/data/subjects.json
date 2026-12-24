@@ -5,9 +5,9 @@
     "icon": "📖",
     "color": "#d9485f",
     "soft": "#fde8ec",
-    "courseBase": 8,
-    "sub": "语文 +8",
-    "desc": "每格：语文经验 +8/回合"
+    "courseBase": 4.8,
+    "sub": "语文 +4.8",
+    "desc": "每格：语文经验 +4.8/回合"
   },
   "math": {
     "id": "math",
@@ -15,9 +15,9 @@
     "icon": "🔢",
     "color": "#2563eb",
     "soft": "#e6efff",
-    "courseBase": 8,
-    "sub": "数学 +8",
-    "desc": "每格：数学经验 +8/回合"
+    "courseBase": 4.8,
+    "sub": "数学 +4.8",
+    "desc": "每格：数学经验 +4.8/回合"
   },
   "english": {
     "id": "english",
@@ -25,9 +25,9 @@
     "icon": "🔤",
     "color": "#7c3aed",
     "soft": "#f0e9ff",
-    "courseBase": 7,
-    "sub": "英语 +7",
-    "desc": "每格：英语经验 +7/回合"
+    "courseBase": 4.2,
+    "sub": "英语 +4.2",
+    "desc": "每格：英语经验 +4.2/回合"
   },
   "physics": {
     "id": "physics",
@@ -35,9 +35,9 @@
     "icon": "🧲",
     "color": "#0891b2",
     "soft": "#e0f5fa",
-    "courseBase": 5.5,
-    "sub": "物理 +5.5",
-    "desc": "每格：物理经验 +5.5/回合"
+    "courseBase": 3.3,
+    "sub": "物理 +3.3",
+    "desc": "每格：物理经验 +3.3/回合"
   },
   "chemistry": {
     "id": "chemistry",
@@ -45,9 +45,9 @@
     "icon": "⚗️",
     "color": "#059669",
     "soft": "#e2f7ef",
-    "courseBase": 5.5,
-    "sub": "化学 +5.5",
-    "desc": "每格：化学经验 +5.5/回合"
+    "courseBase": 3.3,
+    "sub": "化学 +3.3",
+    "desc": "每格：化学经验 +3.3/回合"
   },
   "biology": {
     "id": "biology",
@@ -55,9 +55,9 @@
     "icon": "🧬",
     "color": "#65a30d",
     "soft": "#f0f7dd",
-    "courseBase": 5.5,
-    "sub": "生物 +5.5",
-    "desc": "每格：生物经验 +5.5/回合"
+    "courseBase": 3.3,
+    "sub": "生物 +3.3",
+    "desc": "每格：生物经验 +3.3/回合"
   },
   "politics": {
     "id": "politics",
@@ -65,9 +65,9 @@
     "icon": "⚖️",
     "color": "#ea580c",
     "soft": "#fdeadd",
-    "courseBase": 4,
-    "sub": "政治 +4",
-    "desc": "每格：政治经验 +4/回合"
+    "courseBase": 2.4,
+    "sub": "政治 +2.4",
+    "desc": "每格：政治经验 +2.4/回合"
   },
   "history": {
     "id": "history",
@@ -75,9 +75,9 @@
     "icon": "🏛️",
     "color": "#92400e",
     "soft": "#f7ecd9",
-    "courseBase": 4,
-    "sub": "历史 +4",
-    "desc": "每格：历史经验 +4/回合"
+    "courseBase": 2.4,
+    "sub": "历史 +2.4",
+    "desc": "每格：历史经验 +2.4/回合"
   },
   "geography": {
     "id": "geography",
@@ -85,8 +85,8 @@
     "icon": "🗺️",
     "color": "#0e7490",
     "soft": "#e0f2f7",
-    "courseBase": 4,
-    "sub": "地理 +4",
-    "desc": "每格：地理经验 +4/回合"
+    "courseBase": 2.4,
+    "sub": "地理 +2.4",
+    "desc": "每格：地理经验 +2.4/回合"
   }
 }

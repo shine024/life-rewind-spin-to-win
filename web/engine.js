@@ -128,7 +128,7 @@
       out[sid] = { id: sid, name: s.name + '课', icon: s.icon, base: s.courseBase, sub: s.name + ' +' + s.courseBase, desc: '每格：' + s.name + '经验 +' + s.courseBase + '/回合', subject: sid };
     }
     out.pe = { id: 'pe', name: '体育课', icon: '⚽', base: 0, sub: '体力+2 压力-1', desc: '每格：体力 +2，压力 -1；邻接课间打闹额外心情 +1', subject: null };
-    out.self = { id: 'self', name: '自习课', icon: '📝', base: 1.5, sub: '在修科目各 +1.5', desc: '每格：当前学段在修科目各 +1.5 经验；邻接错题本 ×2', subject: null };
+    out.self = { id: 'self', name: '自习课', icon: '📝', base: 1.0, sub: '在修科目各 +1.0', desc: '每格：当前学段在修科目各 +1.0 经验；邻接错题本 ×2', subject: null };
     out.meeting = { id: 'meeting', name: '班会课', icon: '🧑‍🏫', base: 0, sub: '心情+1 压力-1', desc: '每格：心情 +1，压力 -1', subject: null };
     return out;
   })();
@@ -1557,7 +1557,7 @@
 
   // 摇一次考试盘面：中央 9 道题随机落位 + 答题池里的答题行为随机落进外圈
   // V9：难度爬坡——考试越到后面题目基础分越高（0.7 → 1.3），满分更晚封顶
-  const EXAM_WEEK_BASE = (round) => 0.7 + 0.12 * (Math.max(1, round) - 1);
+  const EXAM_WEEK_BASE = (round) => 0.5 + 0.1 * (Math.max(1, round) - 1);
   function spinExamBoard(state, rng, events) {
     events = events || [];
     state.board = makeBoard(state.methods);
@@ -2012,7 +2012,22 @@
         events.push(...setupExamRound(state, rng));
         return { ok: true, events };
       }
-      // 考试局结束 → 学段收尾（期末/期中/模考 → 下一学段；中考 → 选校；高考 → 结局）
+      // 考试局结束 → 下一 unit（多考试局学段：mock→mock→gaokao）/ 学段收尾
+      const stg = stageOf(state);
+      const nextIdx = (state.unitIndex || 0) + 1;
+      if (nextIdx < stg.units.length) {
+        state.unitIndex = nextIdx;
+        const unit = stg.units[nextIdx];
+        if (unit.kind === 'exam') {
+          events.push(...startExam(state, rng));
+        } else {
+          state.phase = 'daily';
+          events.push({ type: 'newDaily', dailyIndex: nextIdx });
+          events.push(...startDaily(state, rng));
+        }
+        return { ok: true, events };
+      }
+      // 最后一个 unit 完成 → 学段收尾（期末/中考 → 选校；高考 → 结局）
       events.push(...finishStage(state));
       return { ok: true, events };
     }
@@ -2301,7 +2316,7 @@
     let id;
     if (retainedN >= 2 || academic < 25 || negN >= 3) id = 'relapse';
     else if (highRuns >= 2 || lifeScore >= 95) id = 'judge';
-    else if ((uni.id === 'u_top' || uni.id === 'u_intl') && academic >= 68 && habitN >= 6 && stable) id = 'perfect';
+    else if ((uni.id === 'u_top' || uni.id === 'u_intl') && academic >= 72 && habitN >= 6 && stable) id = 'perfect';
     else if (uni.id === 'u_intl' && levelOfExp(state.exp.english) >= 6 && (state.hobbies || []).length) id = 'intl';
     else if (uni.id === 'u_teyi' && ((state.hobbies || []).length || state.stats.stamina >= 70)) id = 'specialty';
     else if ((uni.id === 'u_985' || uni.id === 'u_zhongdian') && habitN >= 4 && (m.schoolJump || false)) id = 'comeback';

@@ -249,4 +249,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { playRun, mulberry32, makeSimMeta, useRemovalsSmart, shopSmart, shopRandom, autoPlaceStash };
+module.exports = { playRun, mulberry32, makeSimMeta, useRemovalsSmart, shopSmart, shopRandom, autoPlaceStash, DAILY_PICK_SCORE, EXAM_PICK_SCORE, useRemovalsRandom, pick };

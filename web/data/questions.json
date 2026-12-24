@@ -3,7 +3,7 @@
     "id": "pinyin",
     "subject": "chinese",
     "name": "拼音题",
-    "base": 25,
+    "base": 17.5,
     "simple": true,
     "hard": false,
     "calc": false
@@ -12,7 +12,7 @@
     "id": "shizi",
     "subject": "chinese",
     "name": "识字题",
-    "base": 25,
+    "base": 17.5,
     "simple": true,
     "hard": false,
     "calc": false
@@ -21,7 +21,7 @@
     "id": "gushi",
     "subject": "chinese",
     "name": "古诗题",
-    "base": 37.5,
+    "base": 26.2,
     "simple": false,
     "hard": true,
     "calc": false
@@ -30,7 +30,7 @@
     "id": "yuedu",
     "subject": "chinese",
     "name": "阅读题",
-    "base": 37.5,
+    "base": 26.2,
     "simple": false,
     "hard": true,
     "calc": false
@@ -39,7 +39,7 @@
     "id": "jiajian",
     "subject": "math",
     "name": "加减法题",
-    "base": 25,
+    "base": 17.5,
     "simple": true,
     "hard": false,
     "calc": true
@@ -48,7 +48,7 @@
     "id": "chengfa",
     "subject": "math",
     "name": "乘法题",
-    "base": 30,
+    "base": 21.0,
     "simple": false,
     "hard": true,
     "calc": true
@@ -57,7 +57,7 @@
     "id": "yingyong",
     "subject": "math",
     "name": "应用题",
-    "base": 37.5,
+    "base": 26.2,
     "simple": false,
     "hard": true,
     "calc": false
@@ -66,7 +66,7 @@
     "id": "zimu",
     "subject": "english",
     "name": "字母题",
-    "base": 20,
+    "base": 14.0,
     "simple": true,
     "hard": false,
     "calc": false
@@ -75,7 +75,7 @@
     "id": "cihui",
     "subject": "english",
     "name": "词汇题",
-    "base": 25,
+    "base": 17.5,
     "simple": true,
     "hard": false,
     "calc": false
@@ -84,7 +84,7 @@
     "id": "juxing",
     "subject": "english",
     "name": "句型题",
-    "base": 30,
+    "base": 21.0,
     "simple": false,
     "hard": true,
     "calc": false
@@ -93,7 +93,7 @@
     "id": "liga",
     "subject": "physics",
     "name": "受力题",
-    "base": 30,
+    "base": 21.0,
     "simple": false,
     "hard": true,
     "calc": true
@@ -102,7 +102,7 @@
     "id": "dianlu",
     "subject": "physics",
     "name": "电路题",
-    "base": 35,
+    "base": 24.5,
     "simple": false,
     "hard": true,
     "calc": true
@@ -111,7 +111,7 @@
     "id": "gainianw",
     "subject": "physics",
     "name": "概念题",
-    "base": 22.5,
+    "base": 15.7,
     "simple": true,
     "hard": false,
     "calc": false
@@ -120,7 +120,7 @@
     "id": "fanying",
     "subject": "chemistry",
     "name": "反应题",
-    "base": 30,
+    "base": 21.0,
     "simple": false,
     "hard": true,
     "calc": true
@@ -129,7 +129,7 @@
     "id": "huaxueShi",
     "subject": "chemistry",
     "name": "实验题",
-    "base": 27.5,
+    "base": 19.2,
     "simple": false,
     "hard": false,
     "calc": false
@@ -138,7 +138,7 @@
     "id": "fuhao",
     "subject": "chemistry",
     "name": "符号题",
-    "base": 22.5,
+    "base": 15.7,
     "simple": true,
     "hard": false,
     "calc": false
@@ -147,7 +147,7 @@
     "id": "yichuan",
     "subject": "biology",
     "name": "遗传题",
-    "base": 32.5,
+    "base": 22.8,
     "simple": false,
     "hard": true,
     "calc": false
@@ -156,7 +156,7 @@
     "id": "xibao",
     "subject": "biology",
     "name": "细胞题",
-    "base": 25,
+    "base": 17.5,
     "simple": true,
     "hard": false,
     "calc": false
@@ -165,7 +165,7 @@
     "id": "shengtai",
     "subject": "biology",
     "name": "生态题",
-    "base": 27.5,
+    "base": 19.2,
     "simple": false,
     "hard": false,
     "calc": false
@@ -174,7 +174,7 @@
     "id": "fagTiao",
     "subject": "politics",
     "name": "法条题",
-    "base": 25,
+    "base": 17.5,
     "simple": true,
     "hard": false,
     "calc": false
@@ -183,7 +183,7 @@
     "id": "shishi",
     "subject": "politics",
     "name": "时政题",
-    "base": 30,
+    "base": 21.0,
     "simple": false,
     "hard": false,
     "calc": false
@@ -192,7 +192,7 @@
     "id": "lunzheng",
     "subject": "politics",
     "name": "论辩题",
-    "base": 35,
+    "base": 24.5,
     "simple": false,
     "hard": true,
     "calc": false
@@ -201,7 +201,7 @@
     "id": "shiNian",
     "subject": "history",
     "name": "史年题",
-    "base": 22.5,
+    "base": 15.7,
     "simple": true,
     "hard": false,
     "calc": false
@@ -210,7 +210,7 @@
     "id": "shiLiao",
     "subject": "history",
     "name": "史料题",
-    "base": 32.5,
+    "base": 22.8,
     "simple": false,
     "hard": true,
     "calc": false
@@ -219,7 +219,7 @@
     "id": "ditu",
     "subject": "geography",
     "name": "读图题",
-    "base": 30,
+    "base": 21.0,
     "simple": false,
     "hard": false,
     "calc": true
@@ -228,7 +228,7 @@
     "id": "qihou",
     "subject": "geography",
     "name": "气候题",
-    "base": 27.5,
+    "base": 19.2,
     "simple": false,
     "hard": false,
     "calc": false
@@ -237,7 +237,7 @@
     "id": "quyu",
     "subject": "geography",
     "name": "区域题",
-    "base": 32.5,
+    "base": 22.8,
     "simple": false,
     "hard": true,
     "calc": false
