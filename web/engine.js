@@ -14,7 +14,8 @@
       methods: require('./data/methods.json'),
       habits: require('./data/habits.json'),
       negatives: require('./data/negatives.json'),
-      logics: require('./data/logics.json')
+      logics: require('./data/logics.json'),
+      endings: require('./data/endings.json')
     };
     module.exports = factory(D);
   } else root.FMR = factory(root.FMR_DATA);
@@ -2189,6 +2190,10 @@
     if (unit && unit.kind === 'exam' && state.phase === 'exam') {
       state.result = computeResult(state);
       events.push({ type: 'examFinished', result: state.result });
+      if ((unit.examType === 'gaokao') && typeof computeEnding === 'function') {
+        // ending 由 app 层带 meta 调用（computeEnding 需 meta 上下文）
+        state.stageAfter = 'ending';
+      }
     } else {
       state.result = stageReport(state);
       events.push({ type: 'stageFinished', result: state.result });
@@ -2259,6 +2264,58 @@
     }
     state.track = track.slice(0, 3);
     return { ok: true, track: state.track.slice(), events: [{ type: 'trackSet', track: state.track.slice() }] };
+  }
+
+  // ============ V9 高考后简化结局（§11） ============
+  // 学力：知识总等级 + 思考 + 逻辑（0-100）
+  function computeAcademic(state) {
+    const know = getKnowledge(state);
+    const idxSum = know.reduce((t, k) => t + k.idx, 0); // 0-54（9 科 × S6）
+    return clamp(Math.round(idxSum * 1.6 + state.thinking * 0.3 + (state.logic || 0) * 0.3), 0, 100);
+  }
+  // 结局评分（§11.2）：lifeScore 0-100
+  function computeLifeScore(state, uniRank) {
+    const uniW = [0, 22, 30, 36, 40][clamp(uniRank || 0, 0, 4)] || 20; // 大学档位权重 ×40
+    const academic = computeAcademic(state);
+    const habitN = (state.habits || []).length;
+    const pers = getPersonalities(state).map(p => p.id);
+    const persMatch = pers.includes('balanced') ? 80 : (pers.length ? 60 : 30);
+    const negN = (state.negativeHabits || []).length;
+    const negPenalty = clamp(negN * 20, 0, 60);
+    const trackMatch = (Array.isArray(state.track) && state.track.length === 3) ? 100 : 40;
+    return clamp(Math.round(uniW + academic * 0.28 + habitN * 1.3 + persMatch * 0.1 + (100 - negPenalty) * 0.1 + trackMatch * 0.05), 0, 100);
+  }
+  // 结局判定（优先序：重蹈覆辙 → 判官好评 → 满分 → 国际 → 特长 → 翻盘 → 均衡 → 普通）
+  function computeEnding(state, meta) {
+    const m = meta || {};
+    const r = state.result || {};
+    const uni = r.tier || {};
+    const academic = computeAcademic(state);
+    const habitN = (state.habits || []).length;
+    const negN = (state.negativeHabits || []).length;
+    const pers = getPersonalities(state).map(p => p.id);
+    const stable = state.stats.stress < 55 && state.stats.mood >= 55;
+    const lifeScore = computeLifeScore(state, uni.rank);
+    const highRuns = (m.highUniRuns || 0) + ((uni.rank || 0) >= 3 ? 1 : 0);
+    const retainedN = Math.max(state.retainedThisLife || 0, m.retainedThisLife || 0);
+    let id;
+    if (retainedN >= 2 || academic < 25 || negN >= 3) id = 'relapse';
+    else if (highRuns >= 2 || lifeScore >= 95) id = 'judge';
+    else if ((uni.id === 'u_top' || uni.id === 'u_intl') && academic >= 68 && habitN >= 6 && stable) id = 'perfect';
+    else if (uni.id === 'u_intl' && levelOfExp(state.exp.english) >= 6 && (state.hobbies || []).length) id = 'intl';
+    else if (uni.id === 'u_teyi' && ((state.hobbies || []).length || state.stats.stamina >= 70)) id = 'specialty';
+    else if ((uni.id === 'u_985' || uni.id === 'u_zhongdian') && habitN >= 4 && (m.schoolJump || false)) id = 'comeback';
+    else if (uni.id === 'u_zhongdian' && pers.includes('balanced')) id = 'balanced';
+    else id = 'ordinary';
+    const def = D.endings.endings[id];
+    return {
+      id, name: def.name, icon: def.icon, rank: def.rank, text: def.text, art: def.art,
+      sysLine: def.sysLine, past: def.past, cond: def.cond,
+      lifeScore, academic, habitN, negN, uni: uni.id || 'none', uniName: uni.name || '—',
+      nextGap: clamp(100 - lifeScore, 0, 100),
+      track: (state.track || []).slice(), personalities: pers,
+      stats: { ...state.stats }, knowledge: getKnowledge(state), thinking: r1(state.thinking), logic: r1(state.logic || 0)
+    };
   }
 
   function schoolFeature(state) {
@@ -2759,8 +2816,8 @@
     const knowMap = {};
     for (const k of know) knowMap[k.subject] = k;
     const examType = state.examType || 'final';
-    // 分档表：中考 → senior 门档在选校时判；这里先用评价表 grades（期末/期中/模考/中考预览）
-    const table = TIERS.grades;
+    // 分档表：高考 → 大学 6 档；其余评价表 grades（期末/期中/模考/中考预览）
+    const table = examType === 'gaokao' ? GAOKAO_TIERS : TIERS.grades;
     const { tier, nextTier } = rankByRatio(state, table, total, full);
     return {
       examType, examSubjects: subs.slice(), total, full,
@@ -2804,6 +2861,7 @@
       unitIndex: 0,
       track: Array.isArray(meta.track) ? meta.track.filter(s => SUBJECT_IDS.includes(s)).slice(0, 3) : null,
       trackChanged: false,
+      retainedThisLife: clamp(Number(meta.retainedThisLife) || 0, 0, 9),
       dailyIndex: 0,
       phase: 'story', // V9：序章（beginLife 推进到第一个 unit）
       round: 0,
@@ -2876,6 +2934,20 @@
     return { state, events };
   }
 
+  // V9：结局 → 下一世重置本世字段（保留爱好/习惯/方法/背包/成就）
+  function newLifeReset(meta) {
+    const m = meta || {};
+    m.life = (m.life || 1) + 1;
+    m.stageId = STAGE_ORDER[0];
+    m.track = null;
+    m.schoolId = null; m.currentSchool = null;
+    m.schoolHistory = [];
+    m.retainedThisLife = 0;
+    m.statsCarry = { stamina: 0, brain: 0, mood: 0, stress: 0, efficiency: 0 };
+    m.prep = 0;
+    return m;
+  }
+
   // V9：序章结束 → 正式开始本世第一个 unit
   function beginLife(state, rng) {
     if (state.phase !== 'story') return { ok: false, error: '序章已经结束' };
@@ -2891,7 +2963,7 @@
     SUBJECT_IDS, STAT_KEYS, LEVELS, LEVEL_EXP, SUBJECTS, COURSES, PLAY_SYMBOLS, BASE_PLAY_IDS,
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
-    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL,
+    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,

@@ -206,8 +206,14 @@
       if (failed) sysToast('retained');
       else if (result.tier && (result.tier.rank || 0) >= 2) sysToast('highScore');
       if (after === 'ending') {
-        // 高考结束 → 结局页（Task 8 完整实现）；此处先推进世数标记
-        meta.life = (meta.life || 1) + 1;
+        // 高考结束 → 结算结局（§11）
+        const ending = F.computeEnding(G, meta);
+        meta.lastEnding = ending;
+        meta.endings = meta.endings || [];
+        meta.endings.push({ life: meta.life || 1, id: ending.id, name: ending.name, score: ending.lifeScore });
+        if ((result.tier.rank || 0) >= 3) meta.highUniRuns = (meta.highUniRuns || 0) + 1;
+        F.newLifeReset(meta);
+        meta.storySeen = false; // 每世重播序章（可跳过）
       } else if (!failed) {
         const nid = F.nextStageId(G.stageId);
         if (nid) meta.stageId = nid;
@@ -1123,6 +1129,47 @@
     </div></div>`;
   }
 
+  // ============ V9 简化结局页（§11：文字+简图+前世对照） ============
+  const ART_MAP = {
+    school_gate: '🏫', sunshine: '☀️', figure: '🧑‍🎓', sys_bubble: '🤖',
+    arrow_up: '📈', classroom: '🪟', sunset: '🌇', easel: '🎨', field: '⚽',
+    plane: '✈️', globe: '🌏', office: '🏢', trees: '🌳', desk: '🖥️',
+    hell_gate: '👺', dark: '🌑', judge: '⚖️', book: '📜', gold_light: '✨'
+  };
+  function renderEndingPage() {
+    const e = meta.lastEnding;
+    if (!e) return '<div class="empty-note">没有结局数据。</div>';
+    const artHtml = (e.art || []).map(a => `<span class="end-art">${ART_MAP[a] || '✨'}</span>`).join('');
+    const knowChips = (e.knowledge || []).filter(k => k.exp > 0).map(k => {
+      const sub = F.SUBJECTS[k.subject];
+      return `<span class="meta-chip">${sub.icon} ${sub.name} ${F.LEVELS[k.idx].key}</span>`;
+    }).join('');
+    return `<div class="ending-wrap"><div class="ending-card">
+      <div class="ending-head"><span class="ending-icon">${e.icon}</span>
+        <div><div class="ending-kicker">人生结局 · 第 ${(meta.endings && meta.endings.length) || 1} 世</div>
+        <h1 class="ending-title">${esc(e.name)}</h1>
+        <div class="ending-cond">${esc(e.cond)} · 录取：${esc(e.uniName)}</div></div></div>
+      <div class="ending-art">${artHtml}</div>
+      <p class="ending-text">${esc(e.text)}</p>
+      <div class="ending-sys">🤖 ${esc(F.sysLine(e.sysLine, Math.random))}</div>
+      <div class="ending-past"><div class="ep-title">与前世的对照</div><p>${esc(e.past)}</p></div>
+      <div class="ending-stats">
+        <div class="es-row"><span>人生评分</span><b>${e.lifeScore}/100</b></div>
+        <div class="es-row"><span>学力</span><b>${e.academic}</b></div>
+        <div class="es-row"><span>习惯</span><b>${e.habitN} 项</b></div>
+        <div class="es-row"><span>选科</span><b>${(e.track || []).map(s => SUBJ_NAMES[s]).join('+') || '—'}</b></div>
+        <div class="es-row"><span>负面残留</span><b>${e.negN} 项</b></div>
+        <div class="es-row"><span>距满分结局</span><b>${e.nextGap} 分</b></div>
+      </div>
+      ${knowChips ? `<div class="ending-know">${knowChips}</div>` : ''}
+      <div class="ending-actions">
+        <button class="btn primary big" data-act="next-life">判官合上卷宗 · 开启下一世 →</button>
+        <button class="btn secondary" data-act="to-menu">返回主菜单</button>
+      </div>
+      <div class="ending-history">${(meta.endings || []).map(x => `<span class="meta-chip">第 ${x.life} 世 · ${esc(x.name)} · ${x.score}分</span>`).join('')}</div>
+    </div></div>`;
+  }
+
   // ============ V9 选校界面（§8.1/§8.2） ============
   function renderSchoolChoice() {
     const discount = meta.houseOwned ? 0.10 : 0;
@@ -1182,7 +1229,7 @@
     const afterTxt = G.stageAfter === 'ending' ? '迎来人生结局'
       : G.stageAfter === 'school' ? '进入选校'
         : (isPass ? `升入「${(F.STAGE_CONFIG[F.nextStageId(G.stageId)] || {}).name || '下一学段'}」` : '系统重启 · 重修本学段');
-    const afterAct = G.stageAfter === 'school' ? 'enter-school' : 'play-again';
+    const afterAct = G.stageAfter === 'school' ? 'enter-school' : (G.stageAfter === 'ending' ? 'show-ending' : 'play-again');
     const afterBtn = G.stageAfter === 'ending' ? '查看人生结局 →' : (G.stageAfter === 'school' ? '🏫 进入选校 →' : `系统重启：${afterTxt}（继承学段资产）`);
     const hobbyChips = r.hobbies.length ? r.hobbies.map(h => `<span class="hobby-chip on" title="${esc(F.HOBBIES[h].desc)}">${F.HOBBIES[h].icon} ${F.HOBBIES[h].name}</span>`).join('') : '<span class="muted" style="font-size:11.5px">本局没有觉醒爱好</span>';
     const persList = (r.personalities || []).map(id => F.PERSONALITIES.find(p => p.id === id)).filter(Boolean);
@@ -1476,6 +1523,9 @@
     } else if (G.phase === 'result' && ui.schoolOpen) {
       ui.rolling = false; stopRollTicker();
       screen.innerHTML = renderSchoolChoice();
+    } else if (G.phase === 'result' && ui.endingOpen) {
+      ui.rolling = false; stopRollTicker();
+      screen.innerHTML = renderEndingPage();
     } else if (G.phase === 'daily' && (ui.trackOpen || (stageOf0().trackChoose && !(G.track || []).length && !ui.trackDone))) {
       ui.rolling = false; stopRollTicker();
       screen.innerHTML = renderTrackPicker();
@@ -1526,6 +1576,11 @@
       case 'story-advance': storyAdvance(); break;
       case 'story-skip': finishStory(); break;
       case 'enter-school': ui.schoolOpen = true; render(); break;
+      case 'show-ending': ui.endingOpen = true; {
+        const e = meta.lastEnding;
+        if (e && e.sysLine) sysToast(e.sysLine);
+      } render(); break;
+      case 'next-life': ui.endingOpen = false; startNewRun(); break;
       case 'track-toggle': {
         const sid = actEl.dataset.id;
         const cur = ui.trackSel || [];
@@ -1557,6 +1612,12 @@
         if (!r.ok) { toast(r.error, 'error'); break; }
         meta.currentSchool = { id: sid, name: r.school.name, bonus: r.school.bonus || {} };
         meta.schoolHistory = meta.schoolHistory || [];
+        // 逆袭标记：从普通校跃升到更高档
+        const prev = meta.currentSchool;
+        if (prev) {
+          const rankOf = (id) => ({ j_putong: 1, j_yishu: 2, j_zhongdian: 2, j_waiyu: 3, j_shiyan: 4, s_putong: 1, s_teyi: 2, s_zhongdian: 2, s_guoji: 3, s_wenke: 3, s_lique: 4 }[id] || 0);
+          if (rankOf(sid) > rankOf(prev.id) && /putong/.test(prev.id)) meta.schoolJump = true;
+        }
         meta.schoolHistory.push({ stage: G.stageId, school: sid, life: meta.life || 1 });
         ui.schoolOpen = false;
         toast(`🏫 录取：${r.school.name}！校风加成已生效`, 'success', 3600);
