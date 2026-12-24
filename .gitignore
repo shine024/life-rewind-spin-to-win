@@ -1,2 +1,4 @@
 node_modules/
 web/tools/shot_*.png
+key/
+.workbuddy-ai/
