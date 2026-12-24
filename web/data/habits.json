@@ -1,0 +1,148 @@
+{
+  "listen": {
+    "id": "listen",
+    "name": "专注听讲",
+    "icon": "👂",
+    "source": "listen",
+    "kind": "behavior",
+    "desc": "所有课时经验 +4%",
+    "fx": {
+      "expAll": 1.04
+    },
+    "examFx": {
+      "all": 1.015
+    },
+    "examDesc": "所有题目得分 +1.5%",
+    "how": "认真听讲 邻接课时（累计 4 点）"
+  },
+  "homework": {
+    "id": "homework",
+    "name": "今日事今日毕",
+    "icon": "✍️",
+    "source": "homework",
+    "kind": "behavior",
+    "desc": "语文 / 数学 / 英语课时经验 +5%",
+    "fx": {
+      "expCore": 1.05
+    },
+    "examFx": {
+      "all": 1.015
+    },
+    "examDesc": "所有题目得分 +1.5%",
+    "how": "按时作业 邻接语 / 数 / 英课时（累计 4 点）"
+  },
+  "handup": {
+    "id": "handup",
+    "name": "积极发言",
+    "icon": "🙋",
+    "source": "handup",
+    "kind": "behavior",
+    "desc": "数学课经验 +4%，思考 +0.3/回合",
+    "fx": {
+      "expMath": 1.04,
+      "think": 0.3
+    },
+    "examFx": {
+      "math": 1.02
+    },
+    "examDesc": "数学题得分 +2%",
+    "how": "举手发言 邻接数学课（累计 4 点）"
+  },
+  "sleep": {
+    "id": "sleep",
+    "name": "规律作息",
+    "icon": "🌙",
+    "source": "sleep",
+    "kind": "behavior",
+    "desc": "体力 +1，压力 -1 /回合",
+    "fx": {
+      "stamina": 1,
+      "stress": -1
+    },
+    "examFx": {
+      "all": 1.01
+    },
+    "examDesc": "所有题目得分 +1%",
+    "how": "早睡早起 落位（每回合 1 点）"
+  },
+  "notes": {
+    "id": "notes",
+    "name": "笔记习惯",
+    "icon": "📝",
+    "source": "notes",
+    "kind": "behavior",
+    "desc": "所有课时经验 +3%，脑力 +0.3/回合",
+    "fx": {
+      "expAll": 1.03,
+      "brain": 0.3
+    },
+    "examFx": {
+      "all": 1.015
+    },
+    "examDesc": "所有题目得分 +1.5%",
+    "how": "整理笔记 邻接课时（累计 4 点）"
+  },
+  "morning": {
+    "id": "morning",
+    "name": "晨读习惯",
+    "icon": "☀️",
+    "source": "morning",
+    "kind": "behavior",
+    "desc": "语文、英语课时经验 +5%",
+    "fx": {
+      "expLang": 1.05
+    },
+    "examFx": {
+      "lang": 1.02
+    },
+    "examDesc": "语文题、英语题得分 +2%",
+    "how": "晨读 邻接语文 / 英语课（累计 4 点）"
+  },
+  "timemanage": {
+    "id": "timemanage",
+    "name": "时间管理",
+    "icon": "⏰",
+    "kind": "generic",
+    "desc": "学习点获取 +10%",
+    "fx": {
+      "spMult": 1.1
+    },
+    "examFx": {
+      "all": 1.01
+    },
+    "examDesc": "所有题目得分 +1%",
+    "how": "通用习惯（每周使用锁定/重摇类操作）"
+  },
+  "review": {
+    "id": "review",
+    "name": "错题复盘",
+    "icon": "🔁",
+    "kind": "generic",
+    "desc": "自习课经验 +15%",
+    "fx": {
+      "selfMult": 1.15
+    },
+    "examFx": {
+      "all": 1.02
+    },
+    "examDesc": "所有题目得分 +2%",
+    "how": "通用习惯（每周课表含自习）"
+  },
+  "exercise": {
+    "id": "exercise",
+    "name": "运动习惯",
+    "icon": "🏃",
+    "kind": "generic",
+    "desc": "体力 +0.5，压力 -0.5，效率 +0.5 /回合",
+    "fx": {
+      "stamina": 0.5,
+      "stress": -0.5,
+      "efficiency": 0.5
+    },
+    "examFx": {
+      "all": 1.01
+    },
+    "examDesc": "所有题目得分 +1%",
+    "how": "通用习惯（体育运动格落位）"
+  }
+}

@@ -10,7 +10,11 @@
       questions: require('./data/questions.json'),
       story: require('./data/story.json'),
       systemLines: require('./data/system_lines.json'),
-      items: require('./data/items.json')
+      items: require('./data/items.json'),
+      methods: require('./data/methods.json'),
+      habits: require('./data/habits.json'),
+      negatives: require('./data/negatives.json'),
+      logics: require('./data/logics.json')
     };
     module.exports = factory(D);
   } else root.FMR = factory(root.FMR_DATA);
@@ -84,7 +88,7 @@
   const PREP_SPRINT_COST = 3; // 考试冲刺消耗
   const DRAW_FREE_PER_WEEK = 1; // 每周免费定向抽取次数
   const DRAW_PRICE = 20;        // 积分再抽价
-  const COUNTER_KEYS = ['clears', 'readingHits', 'mathThink', 'calmStreak', 'contestEvents', 'morningPlaced', 'playHeavyStreak', 'weekClears', 'genericTimemanage', 'genericReview', 'genericExercise'];
+  const COUNTER_KEYS = ['clears', 'readingHits', 'mathThink', 'calmStreak', 'contestEvents', 'morningPlaced', 'playHeavyStreak', 'weekClears', 'genericTimemanage', 'genericReview', 'genericExercise', 'listenHomework', 'handupPlaced', 'notesPlaced'];
   const BOSS_MATH_WEIGHT = 2; // 期末 Boss：数学题刷新权重 ×2
   const OUTER_SLOTS = 12; // 外圈 12 格：行为/答题行为随机落位，最多 12 张
   const DAILY_PLAY_CELLS = 3; // 中央 3×3：6 格当前课时（固定次数）+ 3 格玩耍
@@ -94,7 +98,6 @@
   const BEHAVIOR_OFFER_W = { listen: 18, homework: 18, handup: 16, sleep: 14, notes: 14, morning: 14, roughhouse: 11, daydream: 11, chatBeh: 11 };
   const ANSWER_OFFER_W = { review: 18, check: 16, focus: 16, guess: 10, nervous: 10, skip: 6 };
   const MAX_METHODS = 4; // 四角方法槽位上限
-  const METHOD_ORDER = ['cuotiben', 'kewai', 'mindmap', 'pomodoro', 'contest', 'morning'];
   const METHOD_OFFER_RATE = 0.3; // 三选一里出现「学习方法牌」的概率
   const HABIT_NEED = 4; // 同一行为与安排累计 4 点交互 → 获得习惯养成资格
   const HABIT_ROUND_CAP = 3; // 单个行为每回合最多累计 3 点（避免一回合直接成熟）
@@ -154,49 +157,43 @@
   };
   const BEHAVIOR_POOL = Object.values(BEHAVIORS).filter(b => b.pool);
 
-  const METHODS = {
-    cuotiben: {
-      id: 'cuotiben', name: '错题本', icon: '📕', maxLv: 3,
-      dailyDesc: (lv) => `每局 1 次：把习惯池里的一张负向行为永久移除；相邻自习课经验 ×${(2 + 0.5 * (lv - 1)).toFixed(1)}`,
-      examDesc: (lv) => `每场 1 次：把答题池里的一张负面答题行为永久移除`
-    },
-    kewai: {
-      id: 'kewai', name: '课外阅读', icon: '📗', maxLv: 3,
-      dailyDesc: (lv) => `语文课、英语课经验 ×${(1.5 + 0.1 * (lv - 1)).toFixed(1)}`,
-      examDesc: (lv) => `语文题、英语题得分 ×${(1.15 + 0.02 * (lv - 1)).toFixed(2)}`
-    },
-    mindmap: {
-      id: 'mindmap', name: '思维导图', icon: '🧭', maxLv: 3,
-      dailyDesc: (lv) => `数学课思考 +${(0.5 + 0.25 * (lv - 1)).toFixed(2)}/回合；相邻数学课经验 +${(0.4 * lv).toFixed(1)}/格`,
-      examDesc: (lv) => `数学题得分 ×${(1.08 + 0.03 * (lv - 1)).toFixed(2)}`
-    },
-    pomodoro: {
-      id: 'pomodoro', name: '番茄钟', icon: '⏱️', maxLv: 3,
-      dailyDesc: (lv) => `相邻课时经验 ×${(1.15 + 0.03 * (lv - 1)).toFixed(2)}；压力 -0.5/回合`,
-      examDesc: (lv) => `所有题目得分 ×${(1.04 + 0.015 * (lv - 1)).toFixed(3)}`
-    },
-    contest: {
-      id: 'contest', name: '竞赛训练', icon: '🏆', maxLv: 3,
-      dailyDesc: (lv) => `数学课经验 ×${(1.2 + 0.05 * (lv - 1)).toFixed(2)}；压力 +1/回合`,
-      examDesc: (lv) => `数学题得分 ×${(1.15 + 0.04 * (lv - 1)).toFixed(2)}`
-    },
-    morning: {
-      id: 'morning', name: '晨读计划', icon: '☀️', maxLv: 3,
-      dailyDesc: (lv) => `语文课经验 ×${(1.15 + 0.05 * (lv - 1)).toFixed(2)}，语文课思考 +${(0.3 * lv).toFixed(1)}/回合`,
-      examDesc: (lv) => `语文题得分 ×${(1.15 + 0.04 * (lv - 1)).toFixed(2)}`
+  // V9：方法数据在 data/methods.json；desc 由数值模板生成
+  const METHODS_DATA = D.methods.methods;
+  const METHOD_ORDER = D.methods.order;
+  const STARTER_METHODS = D.methods.starters;
+  const METHODS = (function () {
+    const out = {};
+    for (const id of METHOD_ORDER) {
+      const d = METHODS_DATA[id];
+      out[id] = {
+        id, name: d.name, icon: d.icon, maxLv: d.maxLv, specRef: d.specRef,
+        dailyDesc: (lv) => d.desc,
+        examDesc: (lv) => d.desc
+      };
     }
-  };
-  const STARTER_METHODS = ['cuotiben', 'kewai'];
+    return out;
+  })();
   const METHOD_UP_NEED = (lv) => lv + 1; // Lv1→2 需 2 点顿悟进度，Lv2→3 需 3 点
   const EPIPHANY_RATE = 0.05;            // 顿悟：本周 ≥2 个方法同时满足条件时触发
 
   // ============ 方法组合解锁（0.6）：盘外技能树 + 佩戴 ============
-  const METHOD_UNLOCK = {
-    mindmap:  { desc: '数学知识 ≥ C 级，且数学课思考累计 ≥ 30', check: s => levelOfExp(s.exp.math) >= 3 && (s.counters.mathThink || 0) >= 30 },
-    pomodoro: { desc: '连续 3 周结算时压力 ≤ 50', check: s => (s.counters.calmStreak || 0) >= 3 },
-    contest:  { desc: '数学知识 ≥ B 级，且佩戴竞赛训练结算 2 周', check: s => levelOfExp(s.exp.math) >= 4 && (s.counters.contestEvents || 0) >= 2 },
-    morning:  { desc: '晨读落位累计 6 次，且语文知识 ≥ D 级', check: s => (s.counters.morningPlaced || 0) >= 6 && levelOfExp(s.exp.chinese) >= 2 }
-  };
+  // V9：声明式解锁条件解析（data/methods.json unlock.cond）
+  // 支持：level{sub:idx} / countersGe{key:n} / thinking:n / habit:id / prep:n
+  const METHOD_UNLOCK = {};
+  for (const id of METHOD_ORDER) {
+    const u = METHODS_DATA[id].unlock;
+    if (!u) continue;
+    METHOD_UNLOCK[id] = { desc: u.desc, cond: u.cond };
+  }
+  function unlockCondMet(state, cond) {
+    if (!cond) return true;
+    if (cond.level) for (const s of Object.keys(cond.level)) { if (levelOfExp(state.exp[s] || 0) < cond.level[s]) return false; }
+    if (cond.countersGe) for (const k of Object.keys(cond.countersGe)) { if ((state.counters[k] || 0) < cond.countersGe[k]) return false; }
+    if (cond.thinking != null && state.thinking < cond.thinking) return false;
+    if (cond.habit && !(state.habits || []).includes(cond.habit)) return false;
+    if (cond.prep != null && (state.prep || 0) < cond.prep) return false;
+    return true;
+  }
   // 每周结算后检查：解锁 / 顿悟进度 / 顿悟爆发
   function checkMethodUnlocks(state, rng, events) {
     events = events || [];
@@ -204,15 +201,16 @@
     for (const id of METHOD_ORDER) {
       const cond = METHOD_UNLOCK[id];
       if (!cond) continue;
+      const met = unlockCondMet(state, cond.cond);
       const owned = state.methods.find(x => x.id === id);
       if (!owned) {
-        if (cond.check(state)) {
+        if (met) {
           satisfied += 1;
           state.methods.push({ id, lv: 1, progress: 0 });
           state.roundNotes.push({ type: 'method', text: `🔓 方法解锁：${METHODS[id].icon} ${METHODS[id].name} Lv1（${cond.desc}）`, tone: 'item' });
           events.push({ type: 'methodUnlock', id });
         }
-      } else if (owned.lv < METHODS[id].maxLv && cond.check(state)) {
+      } else if (owned.lv < METHODS[id].maxLv && met) {
         satisfied += 1;
         owned.progress = (owned.progress || 0) + 1;
         if (owned.progress >= METHOD_UP_NEED(owned.lv)) {
@@ -227,7 +225,7 @@
     // 顿悟：本周 ≥2 个方法同时满足条件 → 5% 直获进展
     if (satisfied >= 2 && rng() < EPIPHANY_RATE) {
       const cands = METHOD_ORDER.map(id => ({ id, owned: state.methods.find(x => x.id === id) }))
-        .filter(x => METHOD_UNLOCK[x.id] && METHOD_UNLOCK[x.id].check(state) && (!x.owned || x.owned.lv < METHODS[x.id].maxLv));
+        .filter(x => METHOD_UNLOCK[x.id] && unlockCondMet(state, METHOD_UNLOCK[x.id].cond) && (!x.owned || x.owned.lv < METHODS[x.id].maxLv));
       if (cands.length) {
         const pick = pickOne(cands, rng);
         if (!pick.owned) {
@@ -299,53 +297,7 @@
   // 行为每回合只落位一次（短效）；习惯一旦养成，整局（两个日常局 + 期末）持续生效，不依赖落位/邻接。
   const HABIT_SOURCE_ORDER = ['listen', 'homework', 'handup', 'sleep', 'notes', 'morning'];
   const GENERIC_HABIT_ORDER = ['timemanage', 'review', 'exercise'];
-  const HABITS = {
-    listen: {
-      id: 'listen', name: '专注听讲', icon: '👂', source: 'listen', kind: 'behavior',
-      desc: '所有课时经验 +4%', fx: { expAll: 1.04 }, examFx: { all: 1.015 }, examDesc: '所有题目得分 +1.5%',
-      how: '认真听讲 邻接课时（累计 4 点）'
-    },
-    homework: {
-      id: 'homework', name: '今日事今日毕', icon: '✍️', source: 'homework', kind: 'behavior',
-      desc: '语文 / 数学 / 英语课时经验 +5%', fx: { expCore: 1.05 }, examFx: { all: 1.015 }, examDesc: '所有题目得分 +1.5%',
-      how: '按时作业 邻接语 / 数 / 英课时（累计 4 点）'
-    },
-    handup: {
-      id: 'handup', name: '积极发言', icon: '🙋', source: 'handup', kind: 'behavior',
-      desc: '数学课经验 +4%，思考 +0.3/回合', fx: { expMath: 1.04, think: 0.3 }, examFx: { math: 1.02 }, examDesc: '数学题得分 +2%',
-      how: '举手发言 邻接数学课（累计 4 点）'
-    },
-    sleep: {
-      id: 'sleep', name: '规律作息', icon: '🌙', source: 'sleep', kind: 'behavior',
-      desc: '体力 +1，压力 -1 /回合', fx: { stamina: 1, stress: -1 }, examFx: { all: 1.01 }, examDesc: '所有题目得分 +1%',
-      how: '早睡早起 落位（与整日课表配合，每回合 1 点）'
-    },
-    notes: {
-      id: 'notes', name: '笔记习惯', icon: '📝', source: 'notes', kind: 'behavior',
-      desc: '所有课时经验 +3%，脑力 +0.3/回合', fx: { expAll: 1.03, brain: 0.3 }, examFx: { all: 1.015 }, examDesc: '所有题目得分 +1.5%',
-      how: '整理笔记 邻接课时（累计 4 点）'
-    },
-    morning: {
-      id: 'morning', name: '晨读习惯', icon: '☀️', source: 'morning', kind: 'behavior',
-      desc: '语文、英语课时经验 +5%', fx: { expLang: 1.05 }, examFx: { lang: 1.02 }, examDesc: '语文题、英语题得分 +2%',
-      how: '晨读 邻接语文 / 英语课（累计 4 点）'
-    },
-    timemanage: {
-      id: 'timemanage', name: '时间管理', icon: '⏰', kind: 'generic',
-      desc: '学习点获取 +10%', fx: { spMult: 1.10 }, examFx: { all: 1.01 }, examDesc: '所有题目得分 +1%',
-      how: '通用习惯（三选一补位）'
-    },
-    review: {
-      id: 'review', name: '错题复盘', icon: '🔁', kind: 'generic',
-      desc: '自习课经验 +15%', fx: { selfMult: 1.15 }, examFx: { all: 1.02 }, examDesc: '所有题目得分 +2%',
-      how: '通用习惯（三选一补位）'
-    },
-    exercise: {
-      id: 'exercise', name: '运动习惯', icon: '🏃', kind: 'generic',
-      desc: '体力 +0.5，压力 -0.5，效率 +0.5 /回合', fx: { stamina: 0.5, stress: -0.5, efficiency: 0.5 }, examFx: { all: 1.01 }, examDesc: '所有题目得分 +1%',
-      how: '通用习惯（三选一补位）'
-    }
-  };
+  const HABITS = D.habits; // web/data/habits.json（V9 9 项习惯，§10.2）
   const HABIT_ORDER = HABIT_SOURCE_ORDER.concat(GENERIC_HABIT_ORDER);
   function getActiveHabits(state) {
     return (state.habits || []).map(id => HABITS[id]).filter(Boolean);
@@ -505,12 +457,8 @@
   const INIT_STATS = { stamina: 60, brain: 50, mood: 60, stress: 40, efficiency: 50 };
 
   // ============ 负面习惯（0.6）：负向行为与课时反复纠缠 → 直接固化 debuff ============
-  const NEG_HABIT_ORDER = ['fidget', 'distract', 'chatter'];
-  const NEG_HABITS = {
-    fidget:   { id: 'fidget', name: '浮躁', icon: '💥', source: 'roughhouse', desc: '脑力 -5%（订正贴/错题本可根治）', fx: { brainMult: 0.95 } },
-    distract: { id: 'distract', name: '注意力分散', icon: '🌫️', source: 'daydream', desc: '正向行为抽取 -10%（订正贴/错题本可根治）', fx: { posDrawMod: 0.9 } },
-    chatter:  { id: 'chatter', name: '话痨', icon: '🗣️', source: 'chatBeh', desc: '积分获取 -5%（订正贴/错题本可根治）', fx: { spMult: 0.95 } }
-  };
+  const NEG_HABITS = D.negatives.negatives; // web/data/negatives.json（§10.1 三层负面）
+  const NEG_HABIT_ORDER = D.negatives.order;
   // 负向行为落位且邻接课时 → 负向点 +1（每周每行为最多 HABIT_ROUND_CAP 点）
   function computeNegativeInteractions(state) {
     const out = {};
@@ -547,6 +495,31 @@
       }
     }
   }
+  // ============ V9 逻辑/思考方式（§7.2）：声明式解锁，logic 总值 = 10×数量 ============
+  const LOGICS = D.logics.logics;
+  const LOGIC_ORDER = D.logics.order;
+  function checkLogicUnlocks(state, events) {
+    events = events || [];
+    state.logics = state.logics || [];
+    for (const id of LOGIC_ORDER) {
+      if (state.logics.includes(id)) continue;
+      const def = LOGICS[id];
+      const cond = def.unlock && def.unlock.cond;
+      let met = true;
+      if (cond) {
+        if (cond.level) for (const s of Object.keys(cond.level)) { if (levelOfExp(state.exp[s] || 0) < cond.level[s]) met = false; }
+        if (cond.countersGe) for (const k of Object.keys(cond.countersGe)) { if ((state.counters[k] || 0) < cond.countersGe[k]) met = false; }
+        if (cond.school && state.schoolId !== cond.school) met = false;
+      }
+      if (met) {
+        state.logics.push(id);
+        state.logic = clamp(r1((state.logic || 0) + 10), 0, 100);
+        state.roundNotes.push({ type: 'method', text: `${def.icon} 逻辑解锁「${def.name}」：逻辑 +10（${def.unlock.desc}）`, tone: 'item' });
+        events.push({ type: 'logicUnlock', id });
+      }
+    }
+  }
+
   // ============ 系统任务（0.6）：每周可选，接受/跳过 ============
   const QUEST_ORDER = ['mathBoost', 'langAcc', 'exclaim', 'purify', 'steady', 'warnStamina', 'warnMind', 'combo'];
   const QUESTS = {
@@ -708,7 +681,7 @@
       statsCarry: { stamina: 0, brain: 0, mood: 0, stress: 0, efficiency: 0 },
       thinking: 0, logic: 0, logics: [],
       exp,
-      counters: { clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0 },
+      counters: { clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0, listenHomework: 0, handupPlaced: 0, notesPlaced: 0 },
       schoolHistory: [], currentSchool: null,
       bestTierRank: 0, bestTierName: '', endings: [],
       pastLife: { grade: 'D-', examGrade: 'D', habits: 0, mindset: '心态崩了', ending: '加班猝死' }, // §2.3 前世指标（结局对照用）
@@ -729,7 +702,7 @@
     state.methods = owned;
     state.equippedMethods = (Array.isArray(m.equippedMethods) ? m.equippedMethods : STARTER_METHODS.slice())
       .filter(id => owned.some(x => x.id === id)).slice(0, 4);
-    state.counters = Object.assign({ clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0 }, m.counters || {});
+    state.counters = Object.assign({ clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0, listenHomework: 0, handupPlaced: 0, notesPlaced: 0 }, m.counters || {});
     state.prep = clamp(Number(m.prep) || 0, 0, PREP_MAX);
     const bag = m.bag && typeof m.bag === 'object' ? m.bag : {};
     state.bag = {
@@ -758,6 +731,7 @@
       },
       thinking: r1(state.thinking),
       logic: r1(state.logic || 0),
+      logics: (state.logics || []).slice(),
       prep: clamp(state.prep || 0, 0, PREP_MAX),
       exp
     };
@@ -1067,7 +1041,7 @@
     const pers = getPersonalities(state);
     const persIds = pers.map(p => p.id);
     const power = persIds.includes('talent') ? 1.15 : 1;
-    const effEff = st.efficiency + (state.energyRounds > 0 ? 10 : 0);
+    const effEff = (st.efficiency + (state.energyRounds > 0 ? 10 : 0)) * ((state.negativeHabits || []).includes('nightOwl') ? 0.95 : 1);
     const persExpMod = (persIds.includes('balanced') ? 1.05 : 1) * (persIds.includes('sunny') ? 0.95 : 1);
     const habitsOn0 = getActiveHabits(state);
     const habitFx0 = habitFxOf(state);
@@ -1079,7 +1053,11 @@
     const spEventMod = evId === 'phone' ? 0.9 : 1;
     // 负面 debuff：脑雾（脑力<30 经验×0.7）
     const brainFog = st.brain < 30 ? 0.7 : 1;
-    const expMod = (st.brain / 50) * (effEff / 50) * persExpMod * brainFog * (habitFx0.brainMult || 1);
+    const eqLvs = new Map((state.equippedMethods || []).map(id => [id, (state.methods.find(m => m.id === id) || {}).lv || 1]));
+    const cornellBase = eqLvs.has('cornell') ? 1.05 : 1;
+    const lvEbingPre = eqLvs.get('ebbinghaus') || 0;
+    const ebingExpBase = lvEbingPre ? 1 + 0.01 + 0.01 * lvEbingPre : 1; // 艾宾浩斯佩戴：周结算额外经验
+    const expMod = (st.brain / 50) * (effEff / 50) * persExpMod * brainFog * (habitFx0.brainMult || 1) * cornellBase * ebingExpBase;
     // 疲惫（体力<30）：行为等效产出 ×0.7
     const tired = st.stamina < 30 ? 0.7 : 1;
     const spring = state.springTripActive ? 0.9 : 1;
@@ -1089,6 +1067,8 @@
     const lvKewai = eqMap.get('kewai') || 0, lvCuo = eqMap.get('cuotiben') || 0;
     const lvMind = eqMap.get('mindmap') || 0, lvPomo = eqMap.get('pomodoro') || 0;
     const lvContest = eqMap.get('contest') || 0, lvMorning = eqMap.get('morning') || 0;
+    const lvFeyn = eqMap.get('feynman') || 0, lvCorn = eqMap.get('cornell') || 0;
+    const lvMeta = eqMap.get('metacog') || 0;
     const kewaiMult = lvKewai ? 1 + (0.5 + 0.1 * (lvKewai - 1)) * power : 1;
     const cuoMult = lvCuo ? 1 + (1.0 + 0.5 * (lvCuo - 1)) * power : 1;
     const mindThink = lvMind ? (0.5 + 0.25 * (lvMind - 1)) * power : 0;
@@ -1102,6 +1082,9 @@
     const contestBase = unEq.has('contest') ? 1.08 : 1;
     const mindThinkBase = unEq.has('mindmap') ? 1.10 : 1;
     const morningBase = unEq.has('morning') ? 1.05 : 1;
+    const feynThinkBase = unEq.has('feynman') ? 1.08 : 1;   // 费曼：思考获取 +8%
+    const ebingSpBase = unEq.has('ebbinghaus') ? 1.10 : 1;   // 艾宾浩斯：SP +10%
+    const cornellMult = lvCorn ? 1 + 0.05 + 0.01 * lvCorn : 1;    // 康奈尔佩戴：邻接课时 ×1.08→×1.14
     const habitsOn = habitsOn0;
     const habitFx = habitFx0;
     const bagFx = bagEffects(state);
@@ -1256,6 +1239,8 @@
         if (course === 'math') { if (contestMult !== 1) { methodMult *= contestMult; mParts.push(`竞赛训练×${contestMult.toFixed(2)}`); comboMath = true; } }
         if (course === 'chinese') { if (morningMult !== 1) { methodMult *= morningMult; mParts.push(`晨读计划×${morningMult.toFixed(2)}`); } }
         if (hasMethodAt(idx, 'pomodoro') && pomoMult !== 1) { methodMult *= pomoMult; mParts.push(`番茄钟×${pomoMult.toFixed(2)}`); }
+        if (hasMethodAt(idx, 'cornell') && cornellMult !== 1) { methodMult *= cornellMult; mParts.push(`康奈尔×${cornellMult.toFixed(2)}`); }
+        if (hasMethodAt(idx, 'feynman')) { dThink += 0.4 * lvFeyn; } // 费曼佩戴：邻格思考
         let methodFlat = 0;
         if (course === 'math' && hasMethodAt(idx, 'mindmap') && mindFlat > 0) { methodFlat += mindFlat; mParts.push(`思维导图+${mindFlat.toFixed(1)}`); }
         let habitMult = habitFx.expAll;
@@ -1330,11 +1315,13 @@
     if (hobbies.includes('hobby')) { dStat.mood += 1; dThink += 0.5; }
 
     // 学习方法：全局属性/思考部分（乘数部分已计入各格）
+    if (lvCorn) dStat.brain += 0.3;
     if (lvPomo) dStat.stress -= 0.5;
     if (unEq.has('pomodoro')) dStat.stress -= 1; // 0.6 盘外：番茄钟每周额外减压
     if (lvContest) dStat.stress += 1;
     if (lvMind) dThink += mindThink;
     if (lvMorning) { dThink += morningThink; dStat.mood += 0.3; }
+    dThink *= feynThinkBase; // 费曼盘外：思考获取 +8%
 
     // 背包装备每周效果（触出口）
     if (bagFx.perWeek.stress) dStat.stress += bagFx.perWeek.stress;
@@ -1433,7 +1420,7 @@
     for (const s of SUBJECT_IDS) gains[s] = r1(dExp[s]);
     const totalExp = r1(SUBJECT_IDS.reduce((t, s) => t + gains[s], 0));
     const negSpMult = (state.negativeHabits || []).includes('chatter') ? 0.95 : 1;
-    const spGain = r1(totalExp * SP_PER_EXP * habitFx.spMult * negSpMult * spEventMod + spBonus);
+    const spGain = r1(totalExp * SP_PER_EXP * habitFx.spMult * negSpMult * spEventMod * ebingSpBase + spBonus);
     const statDelta = { stamina: r1(dStat.stamina), brain: r1(dStat.brain), mood: r1(dStat.mood), stress: r1(dStat.stress), efficiency: r1(dStat.efficiency) };
     const thinkingGain = r1(dThink);
 
@@ -1463,6 +1450,10 @@
       state.exp.math = r1(state.exp.math + summary.gains.math * (summary.pendingMathMult - 1));
     }
     // counters
+    const placedIds = HABIT_IDX.map(i => state.board[i] && state.board[i].behavior).filter(Boolean).map(b => b.id);
+    if (placedIds.includes('listen') || placedIds.includes('homework')) state.counters.listenHomework = (state.counters.listenHomework || 0) + 1;
+    if (placedIds.includes('handup')) state.counters.handupPlaced = (state.counters.handupPlaced || 0) + 1;
+    if (placedIds.includes('notes')) state.counters.notesPlaced = (state.counters.notesPlaced || 0) + 1;
     state.counters.mathThink = r1((state.counters.mathThink || 0) + (summary.mathThinkGain || 0));
     state.counters.morningPlaced = (state.counters.morningPlaced || 0) + (summary.morningPlaced || 0);
     if ((state.equippedMethods || []).includes('contest')) state.counters.contestEvents = (state.counters.contestEvents || 0) + 1;
@@ -1471,6 +1462,21 @@
     if ((state.weekCourses || []).includes('self')) state.genericTrack.review = (state.genericTrack.review || 0) + 1;
     const sportsPlays = CENTER_IDX.filter(i => state.board[i].kind === 'play' && state.board[i].content === 'sports').length;
     if (sportsPlays) state.genericTrack.exercise = (state.genericTrack.exercise || 0) + sportsPlays;
+    // 熬夜成瘾（V9）：连续 3 周刷题格 ≥2 → 固化；固化后连续 3 周有「早睡」落位 → 自愈转思考
+    const grindN = CENTER_IDX.filter(i => state.board[i].kind === 'play' && state.board[i].content === 'grind').length;
+    const sleepN = HABIT_IDX.filter(i => state.board[i].behavior && state.board[i].behavior.id === 'sleep').length;
+    state.counters.nightStreak = grindN >= 2 ? (state.counters.nightStreak || 0) + 1 : 0;
+    state.counters.earlySleepStreak = sleepN >= 1 ? (state.counters.earlySleepStreak || 0) + 1 : 0;
+    if (!(state.negativeHabits || []).includes('nightOwl') && (state.counters.nightStreak || 0) >= 3) {
+      state.negativeHabits.push('nightOwl');
+      state.counters.nightStreak = 0;
+      state.roundNotes.push({ type: 'negative', text: '💢 负面固化：「熬夜成瘾」——效率 -5%，连续 3 周早睡可自愈', tone: 'bad' });
+    } else if ((state.negativeHabits || []).includes('nightOwl') && (state.counters.earlySleepStreak || 0) >= 3) {
+      state.negativeHabits = state.negativeHabits.filter(h => h !== 'nightOwl');
+      state.counters.earlySleepStreak = 0;
+      state.thinking = clamp(r1(state.thinking + 2), 0, 100);
+      state.roundNotes.push({ type: 'negative', text: '🌅 连续 3 周早睡：「熬夜成瘾」自愈，转化为思考 +2', tone: 'gain' });
+    }
     // 沉迷手机统计：本周未替换的玩耍格过半
     const playCells = CENTER_IDX.filter(i => state.board[i].kind === 'play');
     const unreplaced = playCells.filter(i => !state.board[i].replacedBy).length;
@@ -1662,6 +1668,7 @@
     const pers = getPersonalities(state);
     // 0.6：崩溃边缘（压力>85）思考减半；冲刺单科基础 ×1.1
     const thinkingMult = (1 + state.thinking / 100) * (st.stress > 85 ? 0.5 : 1);
+    const logicMult = 1 + (state.logic || 0) / 200; // §7.2：题型 ×(1+逻辑/200)
     const sprintSubject = state.exam.sprintSubject || null;
     const tempScores = { ...state.exam.scores };
     const answers = [];
@@ -1741,8 +1748,10 @@
       const lvlIdx = levelOfExp(state.exp[q.subject]);
       const kCoeff = LEVELS[lvlIdx].coeff;
       const em = examMethod(state, q.subject);
-      const methodMult = em.mult;
+      let methodMult = em.mult;
       const methodNotes = em.notes;
+      const lvMetaE = methodLv(state, 'metacog');
+      if (lvMetaE) { const m = 1 + 0.02 + 0.01 * lvMetaE; methodMult *= m; methodNotes.push(`🪞元认知×${m.toFixed(2)}`); }
       const hm = examHabit(state, q.subject);
       const habitMult = hm.mult;
       const habitNotes = hm.notes;
@@ -1750,7 +1759,7 @@
       const behaviorMult = qm.skip ? 0 : qm.mult;
       const sprintMult = state.exam.sprintMult || 1.1;
       const sprint = sprintSubject === q.subject ? sprintMult : 1;
-      const raw = r1(q.base * sprint * kCoeff * thinkingMult * statMod * methodMult * habitMult * behaviorMult);
+      const raw = r1(q.base * sprint * kCoeff * thinkingMult * logicMult * statMod * methodMult * habitMult * behaviorMult);
       const remaining = Math.max(0, r1(FULL_SCORE - tempScores[q.subject]));
       const gain = r1(Math.min(raw, remaining));
       tempScores[q.subject] = r1(Math.min(FULL_SCORE, tempScores[q.subject] + gain));
@@ -1786,6 +1795,26 @@
     for (const s of state.examSubjects) {
       if (state.exam.scores[s] < FULL_SCORE && tempScores[s] >= FULL_SCORE) {
         lines.push({ type: 'event', text: `🎉 ${SUBJECTS[s].name}已达满分 ${FULL_SCORE}，之后不再刷新${SUBJECTS[s].name}题！`, tone: 'hobby' });
+      }
+    }
+
+    // 元认知复盘：每场 1 次（首周触发）——把已答题目中等级系数最低的一题重算 ×1.25
+    const lvMetaD = methodLv(state, 'metacog');
+    if (lvMetaD && state.round === 1) {
+      let low = null;
+      for (const a of answers) { if (a.skip) continue; if (!low || a.kCoeff < low.kCoeff) low = a; }
+      if (low) {
+        const bonus = r1(low.raw * 1.25 - low.raw);
+        const sub = low.subject;
+        const remain = Math.max(0, r1(FULL_SCORE - tempScores[sub]));
+        const add = r1(Math.min(bonus, remain));
+        tempScores[sub] = r1(tempScores[sub] + add);
+        gainBySubject[sub] = r1(gainBySubject[sub] + add);
+        rawTotal = r1(rawTotal + bonus);
+        low.methodNotes.push('🪞复盘重算×1.25');
+        low.raw = r1(low.raw * 1.25);
+        low.gain = r1(low.gain + add);
+        lines.push({ type: 'method', text: `🪞 元认知复盘：${SUBJECTS[sub].name}·${low.q.name} 重算 ×1.25（+${add.toFixed(1)}）`, tone: 'gain' });
       }
     }
 
@@ -1978,6 +2007,7 @@
       evaluateQuest(state, summary, events);
       applyDaily(state, summary);
       checkMethodUnlocks(state, rng, events);
+      checkLogicUnlocks(state, events);
       state.counters.weekClears = 0;
       state.lastSummary = summary;
       state.settled = true;
@@ -2692,6 +2722,7 @@
       },
       thinking: clamp(r1(Number(meta.thinking) || 0), 0, 100),
       logic: clamp(r1(Number(meta.logic) || 0), 0, 100),
+      logics: Array.isArray(meta.logics) ? meta.logics.filter(id => LOGICS[id]) : [],
       sp: 0,
       exp,
       items: [],
@@ -2764,7 +2795,7 @@
     SUBJECT_IDS, STAT_KEYS, LEVELS, LEVEL_EXP, SUBJECTS, COURSES, PLAY_SYMBOLS, BASE_PLAY_IDS,
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
-    STORY, SYS_LINES, sysLine, beginLife,
+    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,

@@ -198,6 +198,7 @@
       meta.statsCarry = carry.statsCarry;
       meta.thinking = carry.thinking;
       meta.logic = carry.logic || meta.logic || 0;
+      meta.logics = carry.logics || meta.logics || [];
       meta.exp = carry.exp;
       meta.prep = carry.prep;
       const after = G.stageAfter || 'stage';
@@ -255,7 +256,11 @@
     meta.methods = (G.methods || []).map(m => ({ id: m.id, lv: m.lv, progress: m.progress || 0 }));
     meta.equippedMethods = (G.equippedMethods || []).slice();
     meta.thinking = Number(G.thinking) || 0;
-    meta.exp = { chinese: G.exp.chinese, math: G.exp.math, english: G.exp.english };
+    meta.logic = Number(G.logic) || 0;
+    meta.logics = (G.logics || []).slice();
+    const expAll = {};
+    for (const s of F.SUBJECT_IDS) expAll[s] = Number(G.exp[s]) || 0;
+    meta.exp = expAll;
     meta.bag = { level: G.bag.level, placed: G.bag.placed.map(p => ({ id: p.id, x: p.x, y: p.y, rot: p.rot, prof: p.prof || 0 })) };
     meta.equipSlots = G.equipSlots;
     saveMeta();
@@ -747,9 +752,11 @@
       const n = F.NEG_HABITS[nid];
       const on = (G.negativeHabits || []).includes(nid);
       const t = on ? F.HABIT_NEED : Math.min(F.HABIT_NEED, (G.negativeTrack || {})[n.source] || 0);
+      const srcDef = F.BEHAVIORS[n.source] || F.PLAY_SYMBOLS[n.source];
+      const srcTxt = srcDef ? srcDef.name : (n.source === 'grind' ? '刷题机' : n.source);
       return `<div class="habit-row neg${on ? ' on' : ''}" title="${esc(n.desc)}">
         <span class="habit-icon">${n.icon}</span>
-        <div class="habit-main"><div class="habit-name">${n.name}${on ? '<span class="habit-tag neg">已固化</span>' : `<span class="habit-prog">${t}/${F.HABIT_NEED}</span>`}</div><div class="habit-desc">${esc(n.desc)}；来源：${F.BEHAVIORS[n.source].name} 邻接课时纠缠</div><div class="habit-bar neg"><i style="width:${t / F.HABIT_NEED * 100}%"></i></div></div>
+        <div class="habit-main"><div class="habit-name">${n.name}${on ? '<span class="habit-tag neg">已固化</span>' : `<span class="habit-prog">${t}/${F.HABIT_NEED}</span>`}</div><div class="habit-desc">${esc(n.desc)}；来源：${esc(srcTxt)}${n.source === 'grind' ? ' 连续 3 周过半' : ' 邻接课时纠缠'}</div><div class="habit-bar neg"><i style="width:${t / F.HABIT_NEED * 100}%"></i></div></div>
       </div>`;
     }).join('');
     return `<div class="panel"><div class="panel-title">习惯技能 <span class="sub">已点亮 ${owned.filter(x=>F.HABITS[x]).length} · 跨周跨学段永久</span></div>
@@ -795,7 +802,9 @@
     }).join('');
     const negCodex = F.NEG_HABIT_ORDER.map(nid => {
       const n = F.NEG_HABITS[nid];
-      return `<div class="codex-method"><span class="cm-icon">${n.icon}</span><div><b>${n.name}</b><span class="cm-lv">${F.BEHAVIORS[n.source].name} 纠缠课时 ×4 固化</span><div>${esc(n.desc)}</div><div>根治：订正贴 / 错题本移除来源行为 → 转化思考 +2</div></div></div>`;
+      const srcDef = F.BEHAVIORS[n.source] || F.PLAY_SYMBOLS[n.source];
+      const srcName = srcDef ? srcDef.name : (n.source === 'grind' ? '刷题机' : n.source);
+      return `<div class="codex-method"><span class="cm-icon">${n.icon}</span><div><b>${n.name}</b><span class="cm-lv">${esc(srcName)}${n.source === 'grind' ? ' 连续 3 周过半固化' : ' 纠缠课时 ×4 固化'}</span><div>${esc(n.desc)}</div><div>根治：${n.source === 'grind' ? '连续 3 周早睡自愈 → 思考 +2' : '订正贴 / 错题本移除来源行为 → 转化思考 +2'}</div></div></div>`;
     }).join('');
     return `<details class="panel pool-details"><summary class="panel-title" style="margin-bottom:0;cursor:pointer">${isExam ? '答题行为图鉴' : '行为图鉴'} <span class="sub">${list.length} 种 · 点击展开</span></summary><div class="chip-wrap" style="margin-top:9px">${chips}</div><div class="side-note">${note}</div><div class="codex-sub">学习方法图鉴 · 组合解锁 + 佩戴（最多佩戴 ${4} 个）</div>${mChips}<div class="codex-sub">习惯图鉴 · 自动点亮（跨学段永久）</div>${hCodex}<div class="codex-sub">负面习惯图鉴 · 固化 debuff（可根治）</div>${negCodex}</details>`;
   }

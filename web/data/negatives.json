@@ -1,0 +1,89 @@
+{
+  "order": [
+    "fidget",
+    "distract",
+    "chatter",
+    "nightOwl"
+  ],
+  "negatives": {
+    "fidget": {
+      "id": "fidget",
+      "name": "浮躁",
+      "icon": "💥",
+      "source": "roughhouse",
+      "desc": "脑力 -5%（订正贴/错题本可根治）",
+      "fx": {
+        "brainMult": 0.95
+      }
+    },
+    "distract": {
+      "id": "distract",
+      "name": "注意力分散",
+      "icon": "🌫️",
+      "source": "daydream",
+      "desc": "正向行为抽取 -10%（订正贴/错题本可根治）",
+      "fx": {
+        "posDrawMod": 0.9
+      }
+    },
+    "chatter": {
+      "id": "chatter",
+      "name": "话痨",
+      "icon": "🗣️",
+      "source": "chatBeh",
+      "desc": "积分获取 -5%（订正贴/错题本可根治）",
+      "fx": {
+        "spMult": 0.95
+      }
+    },
+    "nightOwl": {
+      "id": "nightOwl",
+      "name": "熬夜成瘾",
+      "icon": "🦉",
+      "source": "grind",
+      "desc": "效率 -5%（连续 3 周早睡可自愈）",
+      "fx": {
+        "efficiencyMult": 0.95
+      }
+    }
+  },
+  "thresholds": [
+    {
+      "id": "anxiety",
+      "name": "焦虑",
+      "cond": "stress>70",
+      "desc": "考试 ×0.8"
+    },
+    {
+      "id": "breakdown",
+      "name": "崩溃边缘",
+      "cond": "stress>85",
+      "desc": "思考减半"
+    },
+    {
+      "id": "tired",
+      "name": "疲惫",
+      "cond": "stamina<30",
+      "desc": "行为产出 ×0.7"
+    },
+    {
+      "id": "brainfog",
+      "name": "脑雾",
+      "cond": "brain<30",
+      "desc": "经验 ×0.7"
+    },
+    {
+      "id": "aversion",
+      "name": "厌学",
+      "cond": "mood<30",
+      "desc": "正向刷新减半"
+    }
+  ],
+  "random": [
+    "cold",
+    "rebel",
+    "doubt",
+    "phone",
+    "nervous"
+  ]
+}

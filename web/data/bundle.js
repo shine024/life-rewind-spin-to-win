@@ -1,5 +1,153 @@
 /* 自动生成：node tools/sync_data.js —— 勿手改，源文件在 data/*.json */
 window.FMR_DATA = {
+  habits: {
+  "listen": {
+    "id": "listen",
+    "name": "专注听讲",
+    "icon": "👂",
+    "source": "listen",
+    "kind": "behavior",
+    "desc": "所有课时经验 +4%",
+    "fx": {
+      "expAll": 1.04
+    },
+    "examFx": {
+      "all": 1.015
+    },
+    "examDesc": "所有题目得分 +1.5%",
+    "how": "认真听讲 邻接课时（累计 4 点）"
+  },
+  "homework": {
+    "id": "homework",
+    "name": "今日事今日毕",
+    "icon": "✍️",
+    "source": "homework",
+    "kind": "behavior",
+    "desc": "语文 / 数学 / 英语课时经验 +5%",
+    "fx": {
+      "expCore": 1.05
+    },
+    "examFx": {
+      "all": 1.015
+    },
+    "examDesc": "所有题目得分 +1.5%",
+    "how": "按时作业 邻接语 / 数 / 英课时（累计 4 点）"
+  },
+  "handup": {
+    "id": "handup",
+    "name": "积极发言",
+    "icon": "🙋",
+    "source": "handup",
+    "kind": "behavior",
+    "desc": "数学课经验 +4%，思考 +0.3/回合",
+    "fx": {
+      "expMath": 1.04,
+      "think": 0.3
+    },
+    "examFx": {
+      "math": 1.02
+    },
+    "examDesc": "数学题得分 +2%",
+    "how": "举手发言 邻接数学课（累计 4 点）"
+  },
+  "sleep": {
+    "id": "sleep",
+    "name": "规律作息",
+    "icon": "🌙",
+    "source": "sleep",
+    "kind": "behavior",
+    "desc": "体力 +1，压力 -1 /回合",
+    "fx": {
+      "stamina": 1,
+      "stress": -1
+    },
+    "examFx": {
+      "all": 1.01
+    },
+    "examDesc": "所有题目得分 +1%",
+    "how": "早睡早起 落位（每回合 1 点）"
+  },
+  "notes": {
+    "id": "notes",
+    "name": "笔记习惯",
+    "icon": "📝",
+    "source": "notes",
+    "kind": "behavior",
+    "desc": "所有课时经验 +3%，脑力 +0.3/回合",
+    "fx": {
+      "expAll": 1.03,
+      "brain": 0.3
+    },
+    "examFx": {
+      "all": 1.015
+    },
+    "examDesc": "所有题目得分 +1.5%",
+    "how": "整理笔记 邻接课时（累计 4 点）"
+  },
+  "morning": {
+    "id": "morning",
+    "name": "晨读习惯",
+    "icon": "☀️",
+    "source": "morning",
+    "kind": "behavior",
+    "desc": "语文、英语课时经验 +5%",
+    "fx": {
+      "expLang": 1.05
+    },
+    "examFx": {
+      "lang": 1.02
+    },
+    "examDesc": "语文题、英语题得分 +2%",
+    "how": "晨读 邻接语文 / 英语课（累计 4 点）"
+  },
+  "timemanage": {
+    "id": "timemanage",
+    "name": "时间管理",
+    "icon": "⏰",
+    "kind": "generic",
+    "desc": "学习点获取 +10%",
+    "fx": {
+      "spMult": 1.1
+    },
+    "examFx": {
+      "all": 1.01
+    },
+    "examDesc": "所有题目得分 +1%",
+    "how": "通用习惯（每周使用锁定/重摇类操作）"
+  },
+  "review": {
+    "id": "review",
+    "name": "错题复盘",
+    "icon": "🔁",
+    "kind": "generic",
+    "desc": "自习课经验 +15%",
+    "fx": {
+      "selfMult": 1.15
+    },
+    "examFx": {
+      "all": 1.02
+    },
+    "examDesc": "所有题目得分 +2%",
+    "how": "通用习惯（每周课表含自习）"
+  },
+  "exercise": {
+    "id": "exercise",
+    "name": "运动习惯",
+    "icon": "🏃",
+    "kind": "generic",
+    "desc": "体力 +0.5，压力 -0.5，效率 +0.5 /回合",
+    "fx": {
+      "stamina": 0.5,
+      "stress": -0.5,
+      "efficiency": 0.5
+    },
+    "examFx": {
+      "all": 1.01
+    },
+    "examDesc": "所有题目得分 +1%",
+    "how": "通用习惯（体育运动格落位）"
+  }
+},
   items: {
   "equips": {
     "book":       { "id": "book", "name": "课外书", "icon": "📚", "w": 1, "h": 2, "price": 60, "hobby": "reading", "profNeed": 10,
@@ -82,6 +230,175 @@ window.FMR_DATA = {
     { "key": "S", "name": "S", "coeff": 2.5, "tier": 7, "color": "#e11d48" }
   ],
   "levelExp": [0, 60, 150, 260, 390, 550, 730]
+},
+  logics: {
+  "order": ["induction", "deduction", "analogy", "causal", "reverse", "firstPrinciple", "systems", "critical", "structured", "hypothesis"],
+  "logics": {
+    "induction":      { "id": "induction", "name": "归纳", "icon": "🧺", "desc": "从样本到规律", "unlock": { "desc": "生物知识 ≥ B 级", "cond": { "level": { "biology": 4 } } } },
+    "deduction":      { "id": "deduction", "name": "演绎", "icon": "⇒", "desc": "从公理到结论", "unlock": { "desc": "数学知识 ≥ B 级", "cond": { "level": { "math": 4 } } } },
+    "analogy":        { "id": "analogy", "name": "类比", "icon": "🪞", "desc": "跨域迁移", "unlock": { "desc": "英语知识 ≥ A 级", "cond": { "level": { "english": 5 } } } },
+    "causal":         { "id": "causal", "name": "因果链", "icon": "⛓️", "desc": "追因溯果", "unlock": { "desc": "物理知识 ≥ B 级", "cond": { "level": { "physics": 4 } } } },
+    "reverse":        { "id": "reverse", "name": "逆向思维", "icon": "↩️", "desc": "从结果倒推", "unlock": { "desc": "参与竞赛事件 2 次", "cond": { "countersGe": { "contestEvents": 2 } } } },
+    "firstPrinciple": { "id": "firstPrinciple", "name": "第一性原理", "icon": "⚛️", "desc": "回到基本事实", "unlock": { "desc": "就读理科实验高中", "cond": { "school": "s_lique" } } },
+    "systems":        { "id": "systems", "name": "系统思维", "icon": "🕸️", "desc": "看整体结构", "unlock": { "desc": "地理知识 ≥ B 级", "cond": { "level": { "geography": 4 } } } },
+    "critical":       { "id": "critical", "name": "批判性思维", "icon": "🔍", "desc": "审视论证", "unlock": { "desc": "历史知识 ≥ B 级", "cond": { "level": { "history": 4 } } } },
+    "structured":     { "id": "structured", "name": "结构化表达", "icon": "🏗️", "desc": "分层输出", "unlock": { "desc": "语文知识 ≥ A 级", "cond": { "level": { "chinese": 5 } } } },
+    "hypothesis":     { "id": "hypothesis", "name": "假设验证", "icon": "🧪", "desc": "猜想并检验", "unlock": { "desc": "化学知识 ≥ B 级", "cond": { "level": { "chemistry": 4 } } } }
+  }
+},
+  methods: {
+  "order": ["cuotiben", "kewai", "mindmap", "pomodoro", "contest", "morning", "feynman", "cornell", "ebbinghaus", "metacog"],
+  "starters": ["cuotiben", "kewai"],
+  "methods": {
+    "cuotiben": {
+      "id": "cuotiben", "name": "错题本（三刷法）", "icon": "📕", "maxLv": 3,
+      "desc": "每局 1 次永久移除负向行为；相邻自习课经验 ×2.0→×3.0；考试每场 1 次",
+      "specRef": "§7.1 错题本"
+    },
+    "kewai": {
+      "id": "kewai", "name": "间隔重复（记忆曲线）", "icon": "🔁", "maxLv": 3,
+      "unlock": { "desc": "晨读/阅读替换累计 6 次，且语文知识 ≥ D 级", "cond": { "countersGe": { "readingHits": 3, "morningPlaced": 3 }, "level": { "chinese": 2 } } },
+      "desc": "语文/英语课经验 ×1.5→×1.7；考试语英题 ×1.15→×1.19",
+      "specRef": "§7.1 间隔重复"
+    },
+    "mindmap": {
+      "id": "mindmap", "name": "思维导图（结构化）", "icon": "🧭", "maxLv": 3,
+      "unlock": { "desc": "数学知识 ≥ C 级，且数学课思考累计 ≥ 30", "cond": { "level": { "math": 3 }, "countersGe": { "mathThink": 30 } } },
+      "desc": "数学课思考 +0.5→+1.0/周；相邻数学课经验 +0.4→+1.2/格；考试数学题 ×1.08→×1.14",
+      "specRef": "§7.1 思维导图"
+    },
+    "pomodoro": {
+      "id": "pomodoro", "name": "番茄钟（专注块）", "icon": "⏱️", "maxLv": 3,
+      "unlock": { "desc": "连续 3 周结算时压力 ≤ 50", "cond": { "countersGe": { "calmStreak": 3 } } },
+      "desc": "相邻课时经验 ×1.15→×1.21；压力 -0.5/周；考试全题 ×1.04→×1.07",
+      "specRef": "§7.1 番茄钟"
+    },
+    "contest": {
+      "id": "contest", "name": "刻意练习（难题）", "icon": "🏆", "maxLv": 3,
+      "unlock": { "desc": "数学知识 ≥ B 级，且竞赛事件参与 2 次", "cond": { "level": { "math": 4 }, "countersGe": { "contestEvents": 2 } } },
+      "desc": "数学课经验 ×1.2→×1.3；压力 +1/周；考试数学题 ×1.15→×1.23",
+      "specRef": "§7.1 刻意练习"
+    },
+    "morning": {
+      "id": "morning", "name": "预习-听课-复习闭环", "icon": "☀️", "maxLv": 3,
+      "unlock": { "desc": "认真听讲/按时作业落位累计 8 次，且语文知识 ≥ D 级", "cond": { "countersGe": { "listenHomework": 8 }, "level": { "chinese": 2 } } },
+      "desc": "语文课经验 ×1.15→×1.25，语文课思考 +0.3→+0.9/周；考试语文题 ×1.15→×1.23",
+      "specRef": "§7.1 预习-听课-复习闭环"
+    },
+    "feynman": {
+      "id": "feynman", "name": "费曼学习法（讲出来）", "icon": "🗣️", "maxLv": 3,
+      "unlock": { "desc": "举手发言落位累计 6 次，且思考 ≥ 25", "cond": { "countersGe": { "handupPlaced": 6 }, "thinking": 25 } },
+      "desc": "思考获取 +8%（已解锁即生效）；佩戴时相邻课时思考 +0.4→+0.8/格；考试经验 +3%",
+      "specRef": "§7.1 费曼学习法"
+    },
+    "cornell": {
+      "id": "cornell", "name": "康奈尔笔记", "icon": "🗂️", "maxLv": 3,
+      "unlock": { "desc": "已养成笔记习惯，且整理笔记落位累计 6 次", "cond": { "habit": "notes", "countersGe": { "notesPlaced": 6 } } },
+      "desc": "全课时经验 +5%（已解锁即生效）；佩戴时相邻课时 ×1.08→×1.14，脑力 +0.3/周",
+      "specRef": "§7.1 康奈尔笔记"
+    },
+    "ebbinghaus": {
+      "id": "ebbinghaus", "name": "艾宾浩斯计划", "icon": "📆", "maxLv": 3,
+      "unlock": { "desc": "已养成时间管理习惯，且准备度 ≥ 5", "cond": { "habit": "timemanage", "prep": 5 } },
+      "desc": "积分获取 +10%（已解锁即生效）；佩戴时周结算额外 +3%→+5% 经验",
+      "specRef": "§7.1 艾宾浩斯计划"
+    },
+    "metacog": {
+      "id": "metacog", "name": "元认知复盘", "icon": "🪞", "maxLv": 3,
+      "unlock": { "desc": "已养成错题复盘习惯，且思考 ≥ 40", "cond": { "habit": "review", "thinking": 40 } },
+      "desc": "考试全题 ×1.03→×1.05；每场 1 次把已答最低分题重算 ×1.25",
+      "specRef": "§7.1 元认知复盘"
+    }
+  }
+},
+  negatives: {
+  "order": [
+    "fidget",
+    "distract",
+    "chatter",
+    "nightOwl"
+  ],
+  "negatives": {
+    "fidget": {
+      "id": "fidget",
+      "name": "浮躁",
+      "icon": "💥",
+      "source": "roughhouse",
+      "desc": "脑力 -5%（订正贴/错题本可根治）",
+      "fx": {
+        "brainMult": 0.95
+      }
+    },
+    "distract": {
+      "id": "distract",
+      "name": "注意力分散",
+      "icon": "🌫️",
+      "source": "daydream",
+      "desc": "正向行为抽取 -10%（订正贴/错题本可根治）",
+      "fx": {
+        "posDrawMod": 0.9
+      }
+    },
+    "chatter": {
+      "id": "chatter",
+      "name": "话痨",
+      "icon": "🗣️",
+      "source": "chatBeh",
+      "desc": "积分获取 -5%（订正贴/错题本可根治）",
+      "fx": {
+        "spMult": 0.95
+      }
+    },
+    "nightOwl": {
+      "id": "nightOwl",
+      "name": "熬夜成瘾",
+      "icon": "🦉",
+      "source": "grind",
+      "desc": "效率 -5%（连续 3 周早睡可自愈）",
+      "fx": {
+        "efficiencyMult": 0.95
+      }
+    }
+  },
+  "thresholds": [
+    {
+      "id": "anxiety",
+      "name": "焦虑",
+      "cond": "stress>70",
+      "desc": "考试 ×0.8"
+    },
+    {
+      "id": "breakdown",
+      "name": "崩溃边缘",
+      "cond": "stress>85",
+      "desc": "思考减半"
+    },
+    {
+      "id": "tired",
+      "name": "疲惫",
+      "cond": "stamina<30",
+      "desc": "行为产出 ×0.7"
+    },
+    {
+      "id": "brainfog",
+      "name": "脑雾",
+      "cond": "brain<30",
+      "desc": "经验 ×0.7"
+    },
+    {
+      "id": "aversion",
+      "name": "厌学",
+      "cond": "mood<30",
+      "desc": "正向刷新减半"
+    }
+  ],
+  "random": [
+    "cold",
+    "rebel",
+    "doubt",
+    "phone",
+    "nervous"
+  ]
 },
   questions: [
   {

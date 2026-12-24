@@ -1,0 +1,15 @@
+{
+  "order": ["induction", "deduction", "analogy", "causal", "reverse", "firstPrinciple", "systems", "critical", "structured", "hypothesis"],
+  "logics": {
+    "induction":      { "id": "induction", "name": "归纳", "icon": "🧺", "desc": "从样本到规律", "unlock": { "desc": "生物知识 ≥ B 级", "cond": { "level": { "biology": 4 } } } },
+    "deduction":      { "id": "deduction", "name": "演绎", "icon": "⇒", "desc": "从公理到结论", "unlock": { "desc": "数学知识 ≥ B 级", "cond": { "level": { "math": 4 } } } },
+    "analogy":        { "id": "analogy", "name": "类比", "icon": "🪞", "desc": "跨域迁移", "unlock": { "desc": "英语知识 ≥ A 级", "cond": { "level": { "english": 5 } } } },
+    "causal":         { "id": "causal", "name": "因果链", "icon": "⛓️", "desc": "追因溯果", "unlock": { "desc": "物理知识 ≥ B 级", "cond": { "level": { "physics": 4 } } } },
+    "reverse":        { "id": "reverse", "name": "逆向思维", "icon": "↩️", "desc": "从结果倒推", "unlock": { "desc": "参与竞赛事件 2 次", "cond": { "countersGe": { "contestEvents": 2 } } } },
+    "firstPrinciple": { "id": "firstPrinciple", "name": "第一性原理", "icon": "⚛️", "desc": "回到基本事实", "unlock": { "desc": "就读理科实验高中", "cond": { "school": "s_lique" } } },
+    "systems":        { "id": "systems", "name": "系统思维", "icon": "🕸️", "desc": "看整体结构", "unlock": { "desc": "地理知识 ≥ B 级", "cond": { "level": { "geography": 4 } } } },
+    "critical":       { "id": "critical", "name": "批判性思维", "icon": "🔍", "desc": "审视论证", "unlock": { "desc": "历史知识 ≥ B 级", "cond": { "level": { "history": 4 } } } },
+    "structured":     { "id": "structured", "name": "结构化表达", "icon": "🏗️", "desc": "分层输出", "unlock": { "desc": "语文知识 ≥ A 级", "cond": { "level": { "chinese": 5 } } } },
+    "hypothesis":     { "id": "hypothesis", "name": "假设验证", "icon": "🧪", "desc": "猜想并检验", "unlock": { "desc": "化学知识 ≥ B 级", "cond": { "level": { "chemistry": 4 } } } }
+  }
+}
