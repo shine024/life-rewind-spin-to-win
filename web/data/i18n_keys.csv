@@ -1,0 +1,18 @@
+key,zh,context
+title,重开人生：转盘逆袭,app title
+subtitle,Life Rewind: Spin to Win,app subtitle
+menu_start,系统绑定 · 开始新一世,menu
+menu_continue,继续上一世,menu
+story_skip,跳过序章 ≫,prologue
+primary_settle,结算本周,daily
+primary_next,下一周,daily
+btn_shop,系统商城,header
+btn_methods,学习方法,header
+btn_rules,规则,header
+btn_save_exit,存档并退出,header
+school_title,小升初 · 初中 5 档,school gate junior
+school_title_senior,中考 · 高中 6 档,school gate senior
+school_pick,报考此校,school
+track_title,高二选科,track
+track_confirm,确认选科 →,track
+ending_next,判官合上卷宗 · 开启下一世 →,ending
