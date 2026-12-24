@@ -15,7 +15,10 @@
 | 规则引擎 | ✅ `web/engine.js` 纯函数 UMD，Node 可 require，rng 可播种 |
 | 平衡 | ✅ `node tools/sim_v9.js 2000` 报告见 `docs/sim_v9_report_2000.txt`（smart 顶尖 ~65%、random 顶尖 ~30% / 留级 0.07/世；random 结局 6 种） |
 | e2e | ✅ `node tools/e2e_v9.js` 全流程 0 error；`e2e.js all` / `e2e_actions.js` 回归全绿；390px 溢出 0 |
-| 随机对照 | 待 Godot 侧验证：同 seed → 学段档位序列与结局一致 |
+| Godot T1 | ✅ 工程骨架 + ConfigLoader + 13 JSON 同源，headless 验收全绿（2026-12-24） |
+| Godot T2 | ✅ engine.gd 1:1 移植 + Mulberry32 + parity 驱动；**同 seed 20 例×双策略 PARITY PASS 40/40**（2026-12-24） |
+| Godot T3+ | ⬜ 存档/序章/盘面 UI/考试/学段流转/结局页/平衡对照/i18n 待做 |
+| 主界面定案 | ✅ 2026-12-24：开罗像素+手账风、v7 布局、方法/习惯图标化、演出带方案（见 `项目文件.md §3.1` + `原型/生图/主界面定案_v7_1280x720.png`） |
 
 ---
 
@@ -39,47 +42,44 @@
 
 ## 三、Godot 移植任务清单（按序执行）
 
-### T1 工程骨架 + 数据加载
+### T1 工程骨架 + 数据加载 ✅（2026-12-24）
 - **输入**：`web/data/*.json`、`web/GODOT_HANDOFF.md §1`
-- **产出**：`res://data/` 下全部 JSON；`ConfigLoader` 自动扫描加载为 `Dictionary`；`VERSION = 9`
-- **验收**：加载后 `subjects` 9 项、`methods` 10 项、`logics` 10 项、`habits` 9 项、`items.equips` 18 项、`endings` 8 条、`questions` 27 项、`stages.order` 8 学段
+- **产出**：`godot/project.godot` + `godot/data/`（13 JSON 字节级同源）+ `scripts/config_loader.gd`（自动扫描）+ autoload Config + `tools/verify_config.gd`
+- **验收**：headless 8 项计数全过（subjects 9 / methods 10 / logics 10 / habits 9 / equips 18 / endings 8 / questions 27 / stages.order 8）+ web/data 13 份字节一致 + VERSION=9 ✓
 
-### T2 规则引擎移植（纯函数，无场景依赖）
+### T2 规则引擎移植 ✅（2026-12-24，PARITY PASS 40/40）
 - **输入**：`web/engine.js`
-- **产出**：`Engine.gd`（或按 system 拆分：Daily/Exam/School/Track/Ending）
-- **必须导出**（与 `GODOT_HANDOFF.md §2` 同名语义）：`create_meta / create_run / begin_life / setup_daily_round / spin_daily_board / settle_round / advance / start_exam / spin_exam_board / compute_exam_round / apply_exam / compute_result / rank_by_ratio / school_options / choose_school / set_track / schedule_of / compute_daily / apply_daily / compute_academic / compute_life_score / compute_ending / new_life_reset / end_stage`
-- **随机**：移植 `Mulberry32`，全部 `rng` 可注入（`sim_v9.js` 同种子对照）
-- **验收**：Node 侧 `playLife(seed)` 与 GDScript 侧同 seed 的学段档位序列 + 结局完全一致（对照至少 20 个 seed）
+- **产出**：`godot/scripts/engine.gd`（~3500 行 1:1 移植，§2 全部导出函数语义同名）+ `scripts/rng.gd`（Mulberry32 逐位一致）+ `scripts/parity.gd`（sim.js 策略 + sim_v9.js playLife 驱动移植）
+- **随机**：Mulberry32 移植完成，rng 以 Callable 注入
+- **验收**：同 seed 20 例（5000+i×91）× smart/random 双策略：学段档位序列 + 结局 + lifeScore 与 Node oracle 逐行 diff=0（`node godot/tools/parity_dump.js 20` vs `Godot --headless --script res://tools/parity_dump.gd -- 20`）✓
 
-### T3 存档（save schema）
+### T3 存档（save schema）✅（2026-12-25）
 - **输入**：`GODOT_HANDOFF.md §3`
-- **产出**：`user://fmr_run_v9.json` / `user://fmr_meta_v9.json`；`VERSION=9` 换键不迁移
-- **验收**：存档退出→继续恢复当前周；meta 跨世字段（habits/methods/bag/endings/life…）完整
+- **产出**：`godot/scripts/save_manager.gd`（schema 逐条对齐 app.js loadMeta/saveRun/loadRun：字段级清洗/钳制/version 校验/result 不存档）+ `tools/verify_save.gd`
+- **验收**：headless 全绿——meta 脏数据清洗（未知 hobby/habit/装备滤除、lv/prep/equipSlots/bag.level 钳制）、run 往返（sp/round/stageId/settled 一致）+ **读档续玩第 3 周→第 4 周**、phase=result 拒存、clear_run ✓
 
-### T4 序章 + 毒舌系统
+### T4 序章 + 毒舌系统 ✅（2026-12-25）
 - **输入**：`data/story.json`（3 幕 13 beats）、`data/system_lines.json`（11 触发 ×3）
-- **产出**：序章场景（可点击推进/跳过）、`sys_line(trigger)` 台词气泡
-- **验收**：3 幕播完或跳过 → 进入小学低第 1 周；11 个触发点均能出随机台词
+- **产出**：`scripts/game.gd`（story_advance/story_skip/finish_story + sys_line_shown 信号 + handle_events 分发）+ `scripts/ui/main_ui.gd` 序章覆盖层（beats 逐条推进/跳过/幕指示）
+- **验收**：headless 14 beats 推进 → 进入小学低第 1 周；毒舌信号（questOffer/questDone/stressHigh/moodLow/retained/highScore/buyItem…）在 UI 流程触发 ✓
 
-### T5 日常周（5×5 盘面 / 背包 / 周事件 / 任务 / 商城）
-- **输入**：`GODOT_HANDOFF.md §5`、`engine.js` 的 `spinDailyBoard/computeDaily/applyDaily/bagEffects/buyItem`
-- **产出**：盘面节点（25 格，中央 3×3 课时+玩耍、外圈 12 行为、四角方法）、背包网格（旋转/占格/触出口生效）、周事件/8 任务/6 分区商城
-- **验收**：一周全操作流（抽取→落位→结算→下一周）无卡死；任务可选无强制弹窗；商城 18 装备/12 消耗可购可用
+### T5 日常周（5×5 盘面 / 顶栏 / 督导台 / 底部抽屉）✅ 基础版（2026-12-25）
+- **输入**：`项目文件.md §3.1 主界面定案`（v7 布局/图标化/演出带/机制语义）
+- **产出**：`scripts/ui/main_ui.gd`（v7 布局骨架：顶栏 76px 督导终端含方法/习惯图标条、左 484×484 轮盘、右督导台含工单/毒舌/考试进度条/流水、底部抽屉含抽取/商城/技能入口/重摇/结算/下一周、演出带浮层）+ `scripts/ui/board_cell.gd`（课时/玩耍/行为/题目四态渲染）+ `scenes/main.tscn` + `scripts/game.gd`（settle/next/draw/reroll/accept/reject/buy 全操作）
+- **验收**：headless 全流程——序章→盘面 25 格（中央 6 课时+3 玩耍）→接任务→结算（演出带事件≥1）→毒舌气泡→第 1→2 周流转→存档往返 ✓（拖拽落位/背包摆放/商城完整界面属 T5 打磨项，随正式像素素材一起做）
 
-### T6 考试（日常考试局 + 6 周爬坡 + 高考 6 科）
-- **输入**：`engine.js` `startExam/spinExamBoard/computeExamRound/applyExam/previewExamQuestion`
-- **产出**：考试盘（9 题 + 答题行为落位）、单题明细、单科封顶 1000、考前休整、模考黑马/失利、答题行为（审题/检查/专注/蒙题/紧张/跳过）
-- **验收**：每科满 1000 停止刷新；题目难度第 1 周 ×0.5 → 第 6 周 ×1.0；高考计分 = 语数英 + 选科 3 门
+### T6 考试（日常考试局 + 6 周爬坡 + 高考 6 科）✅ 引擎层（2026-12-25）
+- **输入**：`engine.js` `startExam/spinExamBoard/computeExamRound/applyExam`
+- **产出**：engine.gd 考试全链（9 题/答题行为/封顶 1000/难度爬坡 0.5→1.0/考前休整/模考黑马失利/元认知首周复盘）+ main_ui 右栏考试进度条（科目分/满分 ✓/总分/答题数）
+- **验收**：parity 40/40 含全部考试路径（smart 策略打满高考 6 局）；headless 全流程 2 世到结局均途经全部考试节点 ✓（单题明细 tooltip 属 UI 打磨项）
 
-### T7 学段流转 + 选校 + 选科
-- **输入**：`data/stages.json`（8 学段 units 序列）、`data/tiers.json`（junior 5 档 / senior 6 档 / gaokao 6 档）
-- **产出**：units 状态机（daily/exam 混排）；学段收尾 `stageAfter`（stage/school/ending）；小升初/中考选校界面（门槛判定 + 校风加成）；高二选科 3+1+2（物/史二选一，可改 1 次 20 积分）
-- **验收**：`e2e_v9.js` 用例 2/3 等效通过；校风加成写入影响后续结算/考试/学段恢复；留级重修本学段 meta 保留；选科后课表/高考计分生效
+### T7 学段流转 + 选校 + 选科 ✅（2026-12-25）
+- **产出**：game.gd `finalize_stage()`（对齐 app.js finalizeRun：hobbies 并入/endStage 继承/槽位成长/留级 stageId 不动/ending 记 endings+newLifeReset）+ `choose_school/school_options/set_track/start_next_run`
+- **验收**：headless 全流程 2 世——8 学段全序列（primary_low→…→senior_y3）、小升初选 j_zhongdian、中考选 s_putong、高二选科物化生、留级重修后 meta 保留、结局后 life+1 stageId 归零 ✓
 
-### T8 结局页
-- **输入**：`data/endings.json`（8 条：cond/text/art/sysLine/past）
-- **产出**：`computeEnding` + 结局 UI（正文+简图元素+系统台词+前世对照+lifeScore/学力/习惯/选科/距满分差值+历世列表）；下一世（`newLifeReset`、life+1、序章重播可跳）
-- **验收**：至少 5 条不同结局可触发（构造数据或用 `sim_v9.js` 跑出）；结局后「下一世」回序章
+### T8 结局页 ✅ 引擎层（2026-12-25）
+- **产出**：engine.gd `compute_ending/compute_life_score/compute_academic`（8 条判定优先序）+ game.gd endings 记录/lastEnding/next-life
+- **验收**：全流程 2 世均产出结局（ordinary×2，random 策略可触发 relapse/perfect 等其余 6 条——见 parity 报告分布）；结局正文/简图/前世对照/历世列表 UI 属 T5 同批打磨
 
 ### T9 平衡对照 + 全流程验收
 - **输入**：`docs/sim_v9_report_2000.txt`、`tools/e2e_v9.js` 验收项

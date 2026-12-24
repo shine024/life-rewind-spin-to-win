@@ -1,0 +1,3615 @@
+extends RefCounted
+## FmrEngine — 《重开人生：转盘逆袭》V9 规则引擎
+## web/engine.js（VERSION=9，2026-12-24 冻结）1:1 移植：纯函数、无场景依赖、rng 以 Callable 注入。
+## 所有数值/调用顺序/取整均与网页母版对齐（oracle = engine.js + tools/sim.js）。
+## 注意：Godot JSON 解析数字一律为 float；本引擎全程按 f64 运算，与 JS Number 一致。
+
+# ============ 可调参数（冻结数值） ============
+const VERSION := 9
+const FULL_SCORE := 1000.0 # 语数英各 1000，总分 3000
+const SP_PER_EXP := 2.0
+const EXAM_ROUNDS := 6
+const SHOP_EVERY := 4
+const WEEK_EVENT_RATE := 0.35
+const NEG_EVENT_RATE := 0.15
+const PREP_MAX := 20.0
+const PREP_SPRINT_COST := 3.0
+const DRAW_FREE_PER_WEEK := 1
+const DRAW_PRICE := 20
+const BOSS_MATH_WEIGHT := 2.0 # 期末 Boss：数学题刷新权重 ×2
+const OUTER_SLOTS := 12
+const DAILY_PLAY_CELLS := 3
+const OFFER_COUNT := 3
+const MAX_METHODS := 4
+const METHOD_OFFER_RATE := 0.3
+const HABIT_NEED := 4
+const HABIT_ROUND_CAP := 3
+const HABIT_MAX_OFFER := 3
+const EPIPHANY_RATE := 0.05
+
+const HABIT_START_POOL := ["listen", "listen", "homework", "roughhouse", "daydream"]
+const EXAM_START_POOL := ["review", "review", "check", "focus", "guess", "nervous", "skip"]
+const BASE_PLAY_IDS := ["play", "daze", "chat"]
+const STAT_KEYS := ["stamina", "brain", "mood", "stress", "efficiency"]
+const SENIOR_IDS := ["senior_y1", "senior_y2", "senior_y3"]
+const TRACK_POOL := ["physics", "history", "chemistry", "politics", "biology", "geography"]
+const HABIT_SOURCE_ORDER := ["listen", "homework", "handup", "sleep", "notes", "morning"]
+const GENERIC_HABIT_ORDER := ["timemanage", "review", "exercise"]
+const HOBBY_ORDER := ["reading", "sports", "grind", "hobby"]
+const CENTER_IDX := [6, 7, 8, 11, 12, 13, 16, 17, 18]
+const HABIT_IDX := [1, 2, 3, 5, 9, 10, 14, 15, 19, 21, 22, 23]
+const METHOD_IDX := [0, 4, 20, 24]
+const BAG_EQUIP_ORDER := ["book", "bookset", "sports", "gym", "tablet", "aiTablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "printer", "lamp", "timer", "wordcard", "bank", "artset", "codebook", "labkit"]
+const SHOP_ORDER := ["bag1", "bag2", "bag3", "book", "sports", "tablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "xueba", "spring", "sticker", "reroll", "energy", "lockticket"]
+const BAG_LEVELS := [
+	{"lv": 0, "w": 2.0, "h": 2.0, "price": 0.0},
+	{"lv": 1, "w": 3.0, "h": 2.0, "price": 80.0},
+	{"lv": 2, "w": 3.0, "h": 3.0, "price": 120.0},
+	{"lv": 3, "w": 4.0, "h": 3.0, "price": 180.0},
+	{"lv": 4, "w": 4.0, "h": 4.0, "price": 0.0},
+]
+const INIT_STATS := {"stamina": 60.0, "brain": 50.0, "mood": 60.0, "stress": 40.0, "efficiency": 50.0}
+const BEHAVIOR_OFFER_W := {"listen": 18.0, "homework": 18.0, "handup": 16.0, "sleep": 14.0, "notes": 14.0, "morning": 14.0, "roughhouse": 11.0, "daydream": 11.0, "chatBeh": 11.0}
+const ANSWER_OFFER_W := {"review": 18.0, "check": 16.0, "focus": 16.0, "guess": 10.0, "nervous": 10.0, "skip": 6.0}
+
+# ============ 内嵌基础定义（engine.js 字面量表） ============
+const PLAY_SYMBOLS := {
+	"play": {"id": "play", "name": "课间玩耍", "icon": "🎈", "short": "玩耍", "weight": 45.0, "base": true, "sub": "心情+1", "desc": "每格：心情 +1，无知识产出"},
+	"daze": {"id": "daze", "name": "发呆", "icon": "💭", "short": "发呆", "weight": 30.0, "base": true, "sub": "无产出", "desc": "每格：无产出，占格位"},
+	"chat": {"id": "chat", "name": "闲聊", "icon": "💬", "short": "闲聊", "weight": 25.0, "base": true, "sub": "心情+0.5 效-0.5", "desc": "每格：心情 +0.5，效率 -0.5"},
+	"reading": {"id": "reading", "name": "阅读课外书", "icon": "📚", "short": "阅读", "base": false, "sub": "语文+1 脑+0.5", "desc": "每格：语文经验 +1，脑力 +0.5"},
+	"sports": {"id": "sports", "name": "体育运动", "icon": "🏃", "short": "运动", "base": false, "sub": "体+1 效+1 压-0.5", "desc": "每格：体力 +1，效率 +1，压力 -0.5"},
+	"grind": {"id": "grind", "name": "刷题机", "icon": "💻", "short": "刷题", "base": false, "sub": "数/英+1 压+0.5", "desc": "每格：数学经验 +1，英语经验 +1，压力 +0.5"},
+	"hobbyact": {"id": "hobbyact", "name": "爱好活动", "icon": "🎨", "short": "爱好", "base": false, "sub": "心情+2 思考+0.5", "desc": "每格：心情 +2，思考 +0.5，学习点 +0.3"},
+}
+const BEHAVIORS := {
+	"listen": {"id": "listen", "name": "认真听讲", "icon": "👂", "positive": true, "pool": true, "desc": "每邻接一格课时，该格经验等效 +0.3×等级（多格叠加）；心情 -0.5/回合"},
+	"homework": {"id": "homework", "name": "按时作业", "icon": "✍️", "positive": true, "pool": true, "desc": "邻接语/数/英课时经验 +等级/格；无副作用"},
+	"handup": {"id": "handup", "name": "举手发言", "icon": "🙋", "positive": true, "pool": true, "desc": "邻接数学课思考 +等级/格；压力 +0.5/回合"},
+	"sleep": {"id": "sleep", "name": "早睡早起", "icon": "🌙", "positive": true, "pool": true, "desc": "全局：体力 +1，压力 -1，效率 +1"},
+	"roughhouse": {"id": "roughhouse", "name": "课间打闹", "icon": "💥", "positive": false, "pool": true, "desc": "邻接课时经验 -1/格；心情 +2，体力 -1，脑力 -1；邻接体育课额外心情 +1/格"},
+	"daydream": {"id": "daydream", "name": "走神发呆", "icon": "🌫️", "positive": false, "pool": true, "desc": "每邻接一格课时，该格经验等效 -0.5（多格叠加）；脑力 -1"},
+	"chatBeh": {"id": "chatBeh", "name": "闲聊", "icon": "🗣️", "positive": false, "pool": true, "desc": "全局：心情 +1；无知识产出"},
+	"notes": {"id": "notes", "name": "整理笔记", "icon": "📝", "positive": true, "pool": true, "desc": "每邻接一格课时，该格经验等效 +0.25×等级（多格叠加）；脑力 +0.5/回合"},
+	"morning": {"id": "morning", "name": "晨读", "icon": "☀️", "positive": true, "pool": true, "desc": "每邻接一格语文课/英语课，该格经验等效 +0.2×等级（多格叠加）；心情 -0.3/回合"},
+}
+const ANSWER_BEHAVIORS := {
+	"review": {"id": "review", "name": "审题", "icon": "🔍", "kind": "positive", "desc": "邻接题目 ×1.2（应用题再 ×1.1）；触发消耗 1 体力"},
+	"check": {"id": "check", "name": "检查", "icon": "✅", "kind": "positive", "desc": "邻接题目 30% 重算取高分 ×1.25（计算题 50%）；触发消耗 1 体力"},
+	"focus": {"id": "focus", "name": "专注", "icon": "🎯", "kind": "positive", "desc": "邻接题目 ×1.3；压力 +1（邻接全是难题只 +0.5）"},
+	"guess": {"id": "guess", "name": "蒙题", "icon": "🎲", "kind": "negative", "desc": "邻接题目 ×0.6，不耗体力"},
+	"nervous": {"id": "nervous", "name": "紧张", "icon": "😰", "kind": "negative", "desc": "邻接题目 ×0.8；压力 +1（邻接全是简单题只 +0.5）"},
+	"skip": {"id": "skip", "name": "跳过", "icon": "⏭️", "kind": "negative", "desc": "邻接题目中基础分最高的一题记 0 分，返还 1 体力"},
+}
+const HOBBIES := {
+	"reading": {"id": "reading", "name": "喜爱阅读", "icon": "📖", "symbol": "reading", "desc": "每回合自动 1 格玩耍变阅读；脑力 +0.5/回合，思考 +1/回合"},
+	"sports": {"id": "sports", "name": "喜爱运动", "icon": "🏃", "symbol": "sports", "desc": "每回合自动 1 格玩耍变体育；体力 +0.5/回合，压力 -0.5/回合"},
+	"grind": {"id": "grind", "name": "习惯刷题", "icon": "🧠", "symbol": "grind", "desc": "每回合自动 1 格玩耍变刷题机；数学/英语经验 +0.5/回合，脑力 -0.3/回合"},
+	"hobby": {"id": "hobby", "name": "有爱好", "icon": "🎨", "symbol": "hobbyact", "desc": "每回合自动 1 格玩耍变爱好活动；心情 +1/回合，思考 +0.5/回合"},
+}
+const PERSONALITIES := [
+	{"id": "nerd", "name": "书呆子", "icon": "🤓", "combo": ["reading", "grind"], "desc": "思考获得 ×1.15；心情 -0.5/回合"},
+	{"id": "sunny", "name": "阳光少年", "icon": "🌞", "combo": ["sports", "hobby"], "desc": "压力 -1/回合，心情 +1/回合；知识经验 -5%"},
+	{"id": "balanced", "name": "均衡发展", "icon": "⚖️", "combo": ["reading", "sports"], "desc": "所有经验与考试属性修正 +5%"},
+	{"id": "talent", "name": "特长生", "icon": "🎯", "combo": ["grind", "hobby"], "desc": "所有学习方法的效果 +10%"},
+	{"id": "arts", "name": "文艺少年", "icon": "🎭", "combo": ["reading", "hobby"], "desc": "语文经验 +8%；思考 +0.3/回合"},
+	{"id": "doer", "name": "行动派", "icon": "⚡", "combo": ["sports", "grind"], "desc": "体力 +0.5/回合，效率 +1/回合"},
+]
+const QUEST_ORDER := ["mathBoost", "langAcc", "exclaim", "purify", "steady", "warnStamina", "warnMind", "combo"]
+const QUESTS := {
+	"mathBoost": {"id": "mathBoost", "kind": "main", "name": "周常·数学强化", "icon": "🔢", "desc": "本周数学课有 ≥2 格邻接 ≥2 个正向行为", "rewardText": "本周数学经验 ×1.15", "reward": {"expMathMult": 1.15}},
+	"langAcc": {"id": "langAcc", "kind": "main", "name": "周常·语言积累", "icon": "📖", "desc": "本周语文/英语课邻接「晨读」或「阅读课外书」", "rewardText": "思考 +2", "reward": {"think": 2.0}},
+	"exclaim": {"id": "exclaim", "kind": "challenge", "name": "挑战·感叹号", "icon": "❗", "desc": "本周结算触发 ≥3 次感叹号（单格加成 ≥1.0）", "rewardText": "思考 +2、积分 +20", "reward": {"think": 2.0, "sp": 20.0}},
+	"purify": {"id": "purify", "kind": "challenge", "name": "挑战·净化", "icon": "🧹", "desc": "本周清除 ≥2 张负向行为", "rewardText": "错题本顿悟进度 +1", "reward": {"methodProgress": "cuotiben"}},
+	"steady": {"id": "steady", "kind": "main", "name": "状态·稳心态", "icon": "🧘", "desc": "周末结算时压力 ≤45", "rewardText": "积分 +25", "reward": {"sp": 25.0}},
+	"warnStamina": {"id": "warnStamina", "kind": "warn", "name": "警告·体能", "icon": "⚠️", "desc": "体力 <35 时发布：本周课表必须包含体育课", "rewardText": "完成无奖励；拒绝 → 效率 -10", "penalty": {"efficiency": -10.0}},
+	"warnMind": {"id": "warnMind", "kind": "warn", "name": "警告·心魔", "icon": "🌀", "desc": "负面 ≥2 时发布：本周必须清除 ≥1 张负向行为", "rewardText": "完成无奖励；拒绝 → 下周积分 -20", "penalty": {"spNext": -20.0}},
+	"combo": {"id": "combo", "kind": "hidden", "name": "隐藏·三科联动", "icon": "🔮", "desc": "本周同时触发语文/英语方法加成与数学方法加成", "rewardText": "顿悟进度 +1（最低级未满级方法）", "reward": {"methodProgressAny": 1}},
+}
+
+# ============ 运行时构建（依赖 data/*.json） ============
+var JUNIOR_PLUS := []
+var D := {}
+var SUBJECT_IDS: Array = []
+var LEVELS: Array = []
+var LEVEL_EXP: Array = []
+var SUBJECTS := {}
+var COURSES := {}
+var METHODS := {}
+var METHODS_DATA := {}
+var METHOD_ORDER: Array = []
+var STARTER_METHODS: Array = []
+var METHOD_UNLOCK := {}
+var QUESTION_TYPES: Array = []
+var STAGE_DATA := {}
+var STAGE_CONFIG := {}
+var STAGE_ORDER: Array = []
+var TIERS := {}
+var GRADE_TIERS: Array = []
+var JUNIOR_TIERS: Array = []
+var SENIOR_TIERS: Array = []
+var GAOKAO_TIERS: Array = []
+var RETAINED_TIER := {}
+var NEG_HABITS := {}
+var NEG_HABIT_ORDER: Array = []
+var LOGICS := {}
+var LOGIC_ORDER: Array = []
+var BAG_EQUIPS := {}
+var ITEMS := {}
+var FAMILY_ITEMS := {}
+var SHOP_SECTIONS: Array = []
+var HABITS := {}
+var HABIT_ORDER: Array = []
+var STORY := {}
+var SYS_LINES := {}
+var ENDINGS := {}
+var NEIGHBORS: Array = []
+var WEEK_EVENTS: Array = []
+var EXTRA_WEEK_EVENTS: Array = []
+var EXTRA_NEG_EVENTS: Array = []
+var NEG_WEEK_EVENTS: Array = []
+var BEHAVIOR_POOL: Array = []
+var ANSWER_POOL: Array = []
+var ANSWER_POSITIVE: Array = []
+var ANSWER_NEGATIVE: Array = []
+
+
+func _init(files: Dictionary) -> void:
+	D = files
+	SUBJECT_IDS = D.subjects.keys()
+	LEVELS = D.knowledge.levels
+	LEVEL_EXP = D.knowledge.levelExp
+	SUBJECTS = D.subjects
+	STAGE_DATA = D.stages
+	STAGE_CONFIG = STAGE_DATA.stages
+	STAGE_ORDER = STAGE_DATA.order
+	QUESTION_TYPES = D.questions
+	TIERS = D.tiers
+	GRADE_TIERS = TIERS.grades
+	JUNIOR_TIERS = TIERS.junior
+	SENIOR_TIERS = TIERS.senior
+	GAOKAO_TIERS = TIERS.gaokao
+	RETAINED_TIER = {}
+	for t in GRADE_TIERS:
+		if float(t.rank) == 0.0:
+			RETAINED_TIER = t
+			break
+	NEG_HABITS = D.negatives.negatives
+	NEG_HABIT_ORDER = D.negatives.order
+	LOGICS = D.logics.logics
+	LOGIC_ORDER = D.logics.order
+	METHODS_DATA = D.methods.methods
+	METHOD_ORDER = D.methods.order
+	STARTER_METHODS = D.methods.starters
+	HABITS = D.habits
+	HABIT_ORDER = []
+	for h in HABIT_SOURCE_ORDER:
+		HABIT_ORDER.append(h)
+	for h in GENERIC_HABIT_ORDER:
+		HABIT_ORDER.append(h)
+	BAG_EQUIPS = D.items.equips
+	FAMILY_ITEMS = D.items.family
+	STORY = D.story
+	SYS_LINES = D.system_lines
+	ENDINGS = D.endings.endings
+	JUNIOR_PLUS = ["junior_y1", "junior_y23"]
+	for s in SENIOR_IDS:
+		JUNIOR_PLUS.append(s)
+
+	# COURSES：学科课 + 体育/自习/班会
+	COURSES = {}
+	for sid in SUBJECT_IDS:
+		var s: Dictionary = SUBJECTS[sid]
+		COURSES[sid] = {
+			"id": sid, "name": str(s.name) + "课", "icon": s.icon, "base": float(s.courseBase),
+			"sub": str(s.name) + " +" + str(s.courseBase),
+			"desc": "每格：" + str(s.name) + "经验 +" + str(s.courseBase) + "/回合", "subject": sid,
+		}
+	COURSES.pe = {"id": "pe", "name": "体育课", "icon": "⚽", "base": 0.0, "sub": "体力+2 压力-1", "desc": "每格：体力 +2，压力 -1；邻接课间打闹额外心情 +1", "subject": null}
+	COURSES.self = {"id": "self", "name": "自习课", "icon": "📝", "base": 1.0, "sub": "在修科目各 +1.0", "desc": "每格：当前学段在修科目各 +1.0 经验；邻接错题本 ×2", "subject": null}
+	COURSES.meeting = {"id": "meeting", "name": "班会课", "icon": "🧑‍🏫", "base": 0.0, "sub": "心情+1 压力-1", "desc": "每格：心情 +1，压力 -1", "subject": null}
+
+	# METHODS：dailyDesc/examDesc 统一折叠为 desc（显示文案随 T5 界面再细化）
+	METHODS = {}
+	for id in METHOD_ORDER:
+		var d: Dictionary = METHODS_DATA[id]
+		METHODS[id] = {"id": id, "name": d.name, "icon": d.icon, "maxLv": float(d.maxLv), "specRef": d.get("specRef"), "desc": d.desc}
+	METHOD_UNLOCK = {}
+	for id in METHOD_ORDER:
+		var u: Variant = METHODS_DATA[id].get("unlock")
+		if u == null:
+			continue
+		METHOD_UNLOCK[id] = {"desc": u.desc, "cond": u.cond}
+
+	# ITEMS：消耗品 + 背包扩容 + 家庭代售
+	ITEMS = {}
+	for k in D.items.consumables:
+		ITEMS[k] = D.items.consumables[k]
+	ITEMS.bag1 = {"id": "bag1", "name": "背包扩容 Lv1", "icon": "🧰", "price": 80.0, "kind": "bagup", "tag": "系统商城", "desc": "背包扩到 3×2（6 格）"}
+	ITEMS.bag2 = {"id": "bag2", "name": "背包扩容 Lv2", "icon": "🧰", "price": 120.0, "kind": "bagup", "tag": "系统商城", "desc": "背包扩到 3×3（9 格）"}
+	ITEMS.bag3 = {"id": "bag3", "name": "背包扩容 Lv3", "icon": "🧰", "price": 180.0, "kind": "bagup", "tag": "系统商城", "desc": "背包扩到 4×3（12 格）"}
+	ITEMS.tutor = FAMILY_ITEMS.tutor
+	ITEMS.cram = FAMILY_ITEMS.cram
+	ITEMS.phone = FAMILY_ITEMS.phone
+	SHOP_SECTIONS = [
+		{"name": "背包扩容", "ids": ["bag1", "bag2", "bag3"]},
+		{"name": "背包装备", "ids": BAG_EQUIP_ORDER},
+		{"name": "方法", "ids": ["xueba"]},
+		{"name": "一次性", "ids": ["spring"]},
+		{"name": "消耗品", "ids": ["sticker", "reroll", "energy", "lockticket", "mindcard", "checkup", "sprint", "questRefresh", "talk", "intel"]},
+		{"name": "家庭·社会", "ids": ["tutor", "cram", "phone"]},
+	]
+
+	# 行为池 / 答题池（保持 JS 对象插入顺序）
+	BEHAVIOR_POOL = []
+	for k in BEHAVIORS:
+		if BEHAVIORS[k].pool:
+			BEHAVIOR_POOL.append(BEHAVIORS[k])
+	ANSWER_POOL = []
+	for k in ANSWER_BEHAVIORS:
+		ANSWER_POOL.append(ANSWER_BEHAVIORS[k])
+	ANSWER_POSITIVE = []
+	ANSWER_NEGATIVE = []
+	for a in ANSWER_POOL:
+		if a.kind == "positive":
+			ANSWER_POSITIVE.append(a)
+		else:
+			ANSWER_NEGATIVE.append(a)
+
+	# 8 邻域
+	NEIGHBORS = []
+	for i in range(25):
+		var r := i / 5
+		var c := i % 5
+		var arr: Array = []
+		for dr in range(-1, 2):
+			for dc in range(-1, 2):
+				if dr == 0 and dc == 0:
+					continue
+				var nr := r + dr
+				var nc := c + dc
+				if nr >= 0 and nr < 5 and nc >= 0 and nc < 5:
+					arr.append(nr * 5 + nc)
+		NEIGHBORS.append(arr)
+
+	# 周事件表（cond 为 Callable；判定顺序与 engine.js 一致）
+	WEEK_EVENTS = [
+		{"id": "quiz", "name": "突击小测", "icon": "📝", "desc": "本周数学课时经验 ×1.3，压力 +2"},
+		{"id": "seat", "name": "换座位", "icon": "🔄", "desc": "本周行为落位强制重摇一次"},
+		{"id": "activity", "name": "课外活动", "icon": "🎨", "desc": "本周多 1 个玩耍格"},
+		{"id": "praise", "name": "老师表扬", "icon": "🌟", "desc": "本周心情 +5，思考 +1"},
+		{"id": "sick", "name": "生病请假", "icon": "🤒", "desc": "本周课时少 1 格，体力 -5"},
+		{"id": "parent", "name": "家长会", "icon": "🏫", "desc": "本周压力 +3，下周积分获取 +20%"},
+	]
+	EXTRA_WEEK_EVENTS = [
+		{"id": "contestEv", "name": "竞赛机会", "icon": "🏆", "desc": "本周数学课时经验 ×1.15（数学 ≥B 时出现）", "cond": func(s): return level_of_exp(_or(s.exp.get("math"), 0.0)) >= 4.0},
+		{"id": "artFest", "name": "艺术节", "icon": "🎭", "desc": "本周心情 +10，积分 +20（有爱好时出现）", "cond": func(s): return (s.hobbies if s.hobbies else []).size() > 0},
+		{"id": "love", "name": "早恋/暗恋", "icon": "💌", "desc": "青春期：心情 +10，效率 -5（可自然淡去）", "cond": func(s): return JUNIOR_PLUS.has(s.stageId)},
+		{"id": "peExam", "name": "体育中考", "icon": "🏅", "desc": "体力 ≥60：心情 +5；体力 <40：心情 -3（初三学年）", "cond": func(s): return s.stageId == "junior_y23"},
+	]
+	EXTRA_NEG_EVENTS = [
+		{"id": "familyStorm", "name": "家庭变故", "icon": "⛈️", "neg": true, "desc": "压力 +10，积分 -20（每世系统可兜底一次）", "cond": func(_s): return true, "rate": 0.04},
+	]
+	NEG_WEEK_EVENTS = [
+		{"id": "phone", "name": "沉迷手机", "icon": "📱", "neg": true, "cond": func(s): return _or0(s.counters.get("playHeavyStreak")) >= 3.0, "desc": "本周多 1 玩耍格，积分获取 -10%"},
+		{"id": "rebel", "name": "叛逆期", "icon": "😤", "neg": true, "cond": func(s): return s.stats.stress > 60.0 and s.stats.mood < 40.0, "desc": "本周行为抽取正向权重减半，心情 -2"},
+		{"id": "doubt", "name": "心魔反问", "icon": "🌀", "neg": true, "cond": func(s): return (s.negativeHabits if s.negativeHabits else []).size() >= 2, "desc": "本周思考获取减半"},
+		{"id": "cold", "name": "感冒请假", "icon": "🤧", "neg": true, "cond": func(s): return s.stats.stamina < 40.0, "desc": "本周体力 -6，行为落位少 1 张"},
+	]
+
+
+# ============ JS 语义工具 ============
+## v || fallback（0/null/""/false 视为假值）
+static func _or(v, fallback):
+	return v if (v != null and v) else fallback
+
+
+static func _or0(v) -> float:
+	return _or(v, 0.0)
+
+
+static func _num(v) -> float:
+	return 0.0 if v == null else float(v)
+
+
+## Math.round(x)（JS：x+0.5 取整，与四舍五入在 .5 处一致）
+static func js_round(x: float) -> float:
+	return floor(x + 0.5)
+
+
+func r1(v) -> float:
+	return js_round(float(v) * 10.0) / 10.0
+
+
+func r2(v) -> float:
+	return js_round(float(v) * 100.0) / 100.0
+
+
+static func shuffle(arr: Array, rng: Callable) -> Array:
+	var i := arr.size() - 1
+	while i > 0:
+		var j := int(floor(rng.call() * float(i + 1)))
+		var t = arr[i]
+		arr[i] = arr[j]
+		arr[j] = t
+		i -= 1
+	return arr
+
+
+func pick_one(arr: Array, rng: Callable):
+	if arr.is_empty():
+		return null
+	return arr[int(floor(rng.call() * float(arr.size())))]
+
+
+## 稳定排序：rank 降序（JS Array.sort 稳定语义，插排实现）
+static func stable_sort_rank_desc(arr: Array) -> Array:
+	var out := arr.duplicate()
+	for i in range(1, out.size()):
+		var j := i
+		while j > 0 and float(out[j - 1]["rank"]) < float(out[j]["rank"]):
+			var t = out[j - 1]
+			out[j - 1] = out[j]
+			out[j] = t
+			j -= 1
+	return out
+
+
+## 稳定排序：rank 升序
+static func stable_sort_rank_asc(arr: Array) -> Array:
+	var out := arr.duplicate()
+	for i in range(1, out.size()):
+		var j := i
+		while j > 0 and float(out[j - 1]["rank"]) > float(out[j]["rank"]):
+			var t = out[j - 1]
+			out[j - 1] = out[j]
+			out[j] = t
+			j -= 1
+	return out
+
+
+func level_of_exp(exp) -> int:
+	var e := _num(exp)
+	var idx := 0
+	for i in range(LEVEL_EXP.size()):
+		if e >= float(LEVEL_EXP[i]):
+			idx = i
+	return idx
+
+
+func get_knowledge(state: Dictionary) -> Array:
+	var out: Array = []
+	for s in SUBJECT_IDS:
+		var exp: float = r1(state.exp.get(s))
+		var idx := level_of_exp(exp)
+		var cur := float(LEVEL_EXP[idx])
+		var next_e: Variant = float(LEVEL_EXP[idx + 1]) if idx < LEVEL_EXP.size() - 1 else null
+		var progress := 1.0
+		if next_e != null:
+			progress = clamp(float(exp - cur) / float(next_e - cur), 0.0, 1.0)
+		out.append({
+			"subject": s, "exp": exp, "idx": idx, "key": LEVELS[idx].key, "coeff": float(LEVELS[idx].coeff), "tier": float(LEVELS[idx].tier),
+			"nextExp": next_e, "curExp": cur, "progress": progress,
+		})
+	return out
+
+
+func get_methods(state: Dictionary) -> Dictionary: # JS Map → {id: lv}
+	var out := {}
+	for m in state.get("methods", []):
+		out[m.id] = _or(m.get("lv"), 1)
+	return out
+
+
+func method_lv(state: Dictionary, id: String) -> float:
+	for m in state.get("methods", []):
+		if m.id == id:
+			return _or(m.get("lv"), 1.0)
+	return 0.0
+
+
+func method_power(state: Dictionary) -> float:
+	for p in get_personalities(state):
+		if p.id == "talent":
+			return 1.10
+	return 1.0
+
+
+func get_personalities(state: Dictionary) -> Array:
+	var hs: Array = state.get("hobbies", [])
+	var out: Array = []
+	for p in PERSONALITIES:
+		if hs.has(p.combo[0]) and hs.has(p.combo[1]):
+			out.append(p)
+	return out
+
+
+func method_up_need(lv: float) -> float:
+	return lv + 1.0
+
+# ============ 学段 / 课表 ============
+func stage_of(state: Dictionary) -> Dictionary:
+	return STAGE_CONFIG.get(state.stageId, STAGE_CONFIG[STAGE_ORDER[0]])
+
+
+func unit_of(state: Dictionary) -> Dictionary:
+	return stage_of(state).units[int(_or0(state.get("unitIndex")))]
+
+
+## 选科后课表：三门各加 scheduleTrackEach（键顺序：原课表 + 新增）
+func schedule_of(state: Dictionary) -> Dictionary:
+	var stg := stage_of(state)
+	var sch: Dictionary = stg.schedule.duplicate()
+	if stg.get("scheduleTrackEach") and state.get("track") is Array:
+		for sid in state.track.slice(0, 3):
+			sch[sid] = _or0(sch.get(sid)) + float(stg.scheduleTrackEach)
+	return sch
+
+
+## 考试计分科目：gaokao = 语数英 + 选科 3；只考本学段课表开过的科目
+func exam_subjects_of(state: Dictionary, unit: Dictionary) -> Array:
+	var subs: Array
+	if str(unit.get("subjects")) == "gaokao":
+		subs = ["chinese", "math", "english"]
+		var trk: Array = state.get("track") if state.get("track") is Array else []
+		for s in trk.slice(0, 3):
+			subs.append(s)
+	else:
+		subs = _or(unit.get("subjects"), ["chinese", "math", "english"])
+	var sch := schedule_of(state)
+	var learned: Array = []
+	for s in subs:
+		if sch.get(s):
+			learned.append(s)
+	return learned if not learned.is_empty() else subs.slice(0, 3)
+
+
+func next_stage_id(stageId: String):
+	var i := STAGE_ORDER.find(stageId)
+	return STAGE_ORDER[i + 1] if i >= 0 and i < STAGE_ORDER.size() - 1 else null
+
+
+func school_feature(state: Dictionary) -> Dictionary:
+	var id: String = str(state.get("schoolId")) if state.get("schoolId") != null else ""
+	return {
+		"playBonus": 1.0 if id == "j_putong" else 0.0,
+		"courseBonus": 1.0 if (id == "j_zhongdian" or id == "s_zhongdian") else 0.0,
+		"hardBias": 1.3 if id == "j_shiyan" else 1.0,
+		"weightMod": (
+			{"english": 1.4} if id == "j_waiyu"
+			else ({"chinese": 1.3, "english": 1.3} if id == "s_wenke"
+			else ({"math": 1.3, "physics": 1.3} if id == "s_lique" else null))
+		),
+	}
+
+
+# ============ 棋盘几何 ============
+static func zone_of(r: int, c: int) -> String:
+	if r >= 1 and r <= 3 and c >= 1 and c <= 3:
+		return "course"
+	if (r == 0 or r == 4) and (c == 0 or c == 4):
+		return "method"
+	return "habit"
+
+
+func make_board(methods) -> Array:
+	var board: Array = []
+	for i in range(25):
+		var r := i / 5
+		var c := i % 5
+		var zone := zone_of(r, c)
+		board.append({
+			"idx": i, "r": r, "c": c, "zone": zone,
+			"kind": "method" if zone == "method" else ("habit" if zone == "habit" else "empty"),
+			"method": null,
+		})
+	var list: Array = methods if methods is Array else []
+	for i in range(METHOD_IDX.size()):
+		if i >= list.size():
+			break
+		# JS list[i].id：元素为字符串时取到 undefined → null（与 oracle 行为一致：日常盘方法角为空）
+		board[METHOD_IDX[i]].method = list[i].get("id") if list[i] is Dictionary else null
+	return board
+
+
+# ============ meta / state 桥 ============
+func default_meta() -> Dictionary:
+	var exp := {}
+	for s in SUBJECT_IDS:
+		exp[s] = 0.0
+	var starters: Array = []
+	for id in STARTER_METHODS:
+		starters.append({"id": id, "lv": 1.0, "progress": 0.0})
+	return {
+		"version": VERSION,
+		"stageId": STAGE_ORDER[0],
+		"life": 1.0, "runs": 0.0,
+		"track": null,
+		"hobbies": [], "personalities": [],
+		"habits": [], "habitTrack": {}, "genericTrack": {},
+		"negativeHabits": [], "negativeTrack": {},
+		"methods": starters,
+		"equippedMethods": STARTER_METHODS.duplicate(),
+		"equipSlots": 2.0,
+		"bag": {"level": 0.0, "placed": []},
+		"prep": 0.0,
+		"statsCarry": {"stamina": 0.0, "brain": 0.0, "mood": 0.0, "stress": 0.0, "efficiency": 0.0},
+		"thinking": 0.0, "logic": 0.0, "logics": [],
+		"exp": exp,
+		"counters": {"clears": 0.0, "readingHits": 0.0, "mathThink": 0.0, "calmStreak": 0.0, "contestEvents": 0.0, "morningPlaced": 0.0, "playHeavyStreak": 0.0, "weekClears": 0.0, "genericTimemanage": 0.0, "genericReview": 0.0, "genericExercise": 0.0, "listenHomework": 0.0, "handupPlaced": 0.0, "notesPlaced": 0.0},
+		"schoolHistory": [], "currentSchool": null,
+		"bestTierRank": 0.0, "bestTierName": "", "endings": [],
+		"pastLife": {"grade": "D-", "examGrade": "D", "habits": 0.0, "mindset": "心态崩了", "ending": "加班猝死"},
+		"storySeen": false,
+	}
+
+
+func apply_meta_to_state(state: Dictionary, meta) -> void:
+	var m: Dictionary = meta if meta is Dictionary else {}
+	var habits_in: Array = m.get("habits", [])
+	var h_out: Array = []
+	for h in habits_in:
+		if HABITS.has(h):
+			h_out.append(h)
+	state.habits = h_out
+	state.habitTrack = (m.get("habitTrack") if m.get("habitTrack") is Dictionary else {}).duplicate()
+	state.genericTrack = (m.get("genericTrack") if m.get("genericTrack") is Dictionary else {}).duplicate()
+	var neg_in: Array = m.get("negativeHabits", [])
+	var n_out: Array = []
+	for h in neg_in:
+		if NEG_HABITS.has(h):
+			n_out.append(h)
+	state.negativeHabits = n_out
+	state.negativeTrack = (m.get("negativeTrack") if m.get("negativeTrack") is Dictionary else {}).duplicate()
+	var m_in: Array = m.get("methods", [])
+	var owned: Array = []
+	if m_in is Array and not m_in.is_empty():
+		for x in m_in:
+			if METHODS.has(x.id):
+				owned.append({"id": x.id, "lv": clamp((1.0 if x.get("lv") == null else _num(x.get("lv"))), 1.0, float(METHODS[x.id].maxLv)), "progress": _or0(x.get("progress"))})
+	else:
+		for id in STARTER_METHODS:
+			owned.append({"id": id, "lv": 1.0, "progress": 0.0})
+	state.methods = owned
+	var eq_in: Array = m.get("equippedMethods") if m.get("equippedMethods") is Array else STARTER_METHODS.duplicate()
+	var eq_out: Array = []
+	for id in eq_in:
+		var has := false
+		for x in owned:
+			if x.id == id:
+				has = true
+				break
+		if has and eq_out.size() < 4:
+			eq_out.append(id)
+	state.equippedMethods = eq_out
+	state.counters = {
+		"clears": 0.0, "readingHits": 0.0, "mathThink": 0.0, "calmStreak": 0.0, "contestEvents": 0.0, "morningPlaced": 0.0, "playHeavyStreak": 0.0, "weekClears": 0.0, "genericTimemanage": 0.0, "genericReview": 0.0, "genericExercise": 0.0, "listenHomework": 0.0, "handupPlaced": 0.0, "notesPlaced": 0.0,
+	}
+	var mc: Dictionary = m.get("counters") if m.get("counters") is Dictionary else {}
+	for k in mc:
+		state.counters[k] = mc[k]
+	state.prep = clamp(_num(m.get("prep")), 0.0, PREP_MAX)
+	var bag: Dictionary = m.get("bag") if m.get("bag") is Dictionary else {}
+	var placed_in: Array = bag.get("placed") if bag.get("placed") is Array else []
+	var placed: Array = []
+	for p in placed_in:
+		if p is Dictionary and BAG_EQUIPS.has(p.get("id")):
+			placed.append({"id": p.id, "x": _num(p.get("x")), "y": _num(p.get("y")), "rot": 1 if p.get("rot") else 0, "prof": _num(p.get("prof"))})
+	state.bag = {"level": clamp(_num(bag.get("level")), 0.0, 4.0), "placed": placed}
+	normalize_bag(state.bag)
+
+
+func normalize_bag(bag) -> void:
+	if bag == null:
+		return
+	for p in bag.get("placed", []):
+		p.x = clamp(float(int(p.x)), 0.0, 5.0)
+		p.y = clamp(float(int(p.y)), 0.0, 3.0)
+		p.rot = 1 if p.get("rot") else 0
+		p.prof = _num(p.get("prof"))
+
+
+## 学段结束：自然恢复 + 继承（app 层写回 meta）
+func end_stage(state: Dictionary) -> Dictionary:
+	var st: Dictionary = state.stats
+	var sbon: Dictionary = state.get("schoolBonus") if state.get("schoolBonus") is Dictionary else {}
+	var recover: float = _or(sbon.get("moodRecover"), 1.0)
+	st.stamina = clamp(r1(st.stamina + 10.0), 0.0, 100.0)
+	st.stress = clamp(r1(st.stress - 8.0), 0.0, 100.0)
+	st.mood = clamp(r1(st.mood + 8.0 * recover), 0.0, 100.0)
+	var b: Dictionary = sbon
+	if b.get("stress"):
+		st.stress = clamp(r1(st.stress + float(b.stress)), 0.0, 100.0)
+	if b.get("brain"):
+		st.brain = clamp(r1(st.brain + float(b.brain)), 0.0, 100.0)
+	if b.get("mood"):
+		st.mood = clamp(r1(st.mood + float(b.mood)), 0.0, 100.0)
+	var exp := {}
+	for s in SUBJECT_IDS:
+		exp[s] = r1(max(0.0, _num(state.exp.get(s))))
+	return {
+		"statsCarry": {
+			"stamina": r1((st.stamina - 50.0) * 0.5),
+			"brain": r1((st.brain - 50.0) * 0.7),
+			"mood": r1((st.mood - 60.0) * 0.5),
+			"stress": r1((st.stress - 40.0) * 0.5),
+			"efficiency": r1((st.efficiency - 50.0) * 0.7),
+		},
+		"thinking": r1(state.thinking),
+		"logic": r1(_or0(state.get("logic"))),
+		"logics": (state.get("logics") if state.get("logics") is Array else []).duplicate(),
+		"prep": clamp(_or0(state.get("prep")), 0.0, PREP_MAX),
+		"exp": exp,
+	}
+
+
+# ============ 背包工具 ============
+func bag_size(state: Dictionary) -> Dictionary:
+	var bag: Dictionary = state.get("bag") if state.get("bag") is Dictionary else {}
+	var lvl: float = clamp(_or0(bag.get("level")), 0.0, 4.0)
+	var bl: Dictionary = BAG_LEVELS[int(lvl)]
+	var w := float(bl.w)
+	var h := float(bl.h)
+	var placed: Array = bag.get("placed") if bag.get("placed") is Array else []
+	for p in placed:
+		if p.id == "bagpack":
+			w = min(6.0, w + 1.0)
+	return {"w": w, "h": h}
+
+
+func equip_cells(p: Dictionary) -> Dictionary:
+	var d: Dictionary = BAG_EQUIPS[p.id]
+	var w: float = float(d.h) if p.get("rot") else float(d.w)
+	var h: float = float(d.w) if p.get("rot") else float(d.h)
+	var cells: Array = []
+	for dy in range(int(h)):
+		for dx in range(int(w)):
+			cells.append([p.x + float(dx), p.y + float(dy)])
+	return {"w": w, "h": h, "cells": cells}
+
+
+func can_place_bag(state: Dictionary, id, x: float, y: float, rot) -> bool:
+	if not BAG_EQUIPS.has(id):
+		return false
+	var d: Dictionary = BAG_EQUIPS[id]
+	var size := bag_size(state)
+	var ew := float(d.h) if rot else float(d.w)
+	var eh := float(d.w) if rot else float(d.h)
+	if x < 0.0 or y < 0.0 or x + ew > size.w or y + eh > size.h:
+		return false
+	var occupied := {}
+	for p in state.bag.placed:
+		for cell in equip_cells(p).cells:
+			occupied["%d,%d" % [cell[0], cell[1]]] = true
+	for dy in range(int(eh)):
+		for dx in range(int(ew)):
+			if occupied.has("%d,%d" % [x + float(dx), y + float(dy)]):
+				return false
+	return true
+
+
+func place_bag_item(state: Dictionary, id, x: float, y: float, rot) -> Dictionary:
+	if not can_place_bag(state, id, x, y, rot):
+		return {"ok": false, "error": "放不下（空间被占用或越界），试试旋转或换位置"}
+	state.bag.placed.append({"id": id, "x": x, "y": y, "rot": 1 if rot else 0, "prof": 0.0})
+	return {"ok": true}
+
+
+func remove_bag_item(state: Dictionary, pid) -> Dictionary:
+	var i := -1
+	for j in range(state.bag.placed.size()):
+		if state.bag.placed[j].id == pid:
+			i = j
+			break
+	if i < 0:
+		return {"ok": false, "error": "背包里没有这件装备"}
+	return {"ok": true, "item": state.bag.placed.pop_at(i)}
+
+
+## 背包效果汇总：仅「触底边出口行」的装备生效
+func bag_effects(state: Dictionary) -> Dictionary:
+	var out := {"replace": {}, "courseWeight": {}, "perWeek": {}, "lockCells": 0.0, "rerollBonus": 0.0, "cuoBonus": 0.0, "clearBonus": 0.0}
+	if state == null or not state.get("bag") is Dictionary:
+		return out
+	var h: float = bag_size(state).h
+	for p in state.bag.placed:
+		if not BAG_EQUIPS.has(p.id):
+			continue
+		var d: Dictionary = BAG_EQUIPS[p.id]
+		var ec := equip_cells(p)
+		var touch := false
+		for cell in ec.cells:
+			if cell[1] == h - 1.0:
+				touch = true
+				break
+		if not touch:
+			continue
+		var fx: Dictionary = d.get("fx") if d.get("fx") is Dictionary else {}
+		if fx.get("replace") is Dictionary:
+			for k in fx.replace:
+				out.replace[k] = r2(_or0(out.replace.get(k)) + float(fx.replace[k]))
+		if fx.get("courseWeight") is Dictionary:
+			for k in fx.courseWeight:
+				out.courseWeight[k] = r2(_or(out.courseWeight.get(k), 1.0) * float(fx.courseWeight[k]))
+		if fx.get("perWeek") is Dictionary:
+			for k in fx.perWeek:
+				out.perWeek[k] = r2(_or0(out.perWeek.get(k)) + float(fx.perWeek[k]))
+		if fx.get("lockCells"):
+			out.lockCells += float(fx.lockCells)
+		if fx.get("rerollBonus"):
+			out.rerollBonus += float(fx.rerollBonus)
+		if fx.get("cuoBonus"):
+			out.cuoBonus = r2(out.cuoBonus + float(fx.cuoBonus))
+		if fx.get("clearBonus"):
+			out.clearBonus += float(fx.clearBonus)
+	return out
+
+# ============ 习惯系统 ============
+func get_active_habits(state: Dictionary) -> Array:
+	var out: Array = []
+	for id in state.get("habits", []):
+		if HABITS.has(id):
+			out.append(HABITS[id])
+	return out
+
+
+## 某个落位行为与「安排」（课时）的交互点数
+func behavior_interactions(state: Dictionary, idx: int, bid: String) -> int:
+	var def: Dictionary = BEHAVIORS.get(bid, {})
+	if def.is_empty() or not def.positive:
+		return 0
+	var count_courses := func(fn: Callable) -> int:
+		var n := 0
+		for m in NEIGHBORS[idx]:
+			var c: Dictionary = state.board[m]
+			if c.zone == "course" and c.kind == "course" and fn.call(c.content):
+				n += 1
+		return n
+	if bid == "listen" or bid == "notes":
+		return count_courses.call(func(c): return c == "chinese" or c == "math" or c == "english" or c == "self")
+	if bid == "homework":
+		return count_courses.call(func(c): return c == "chinese" or c == "math" or c == "english")
+	if bid == "handup":
+		return count_courses.call(func(c): return c == "math")
+	if bid == "morning":
+		return count_courses.call(func(c): return c == "chinese" or c == "english")
+	if bid == "sleep":
+		return 1
+	return 0
+
+
+func compute_habit_interactions(state: Dictionary) -> Dictionary:
+	var out := {}
+	var habits: Array = state.get("habits", [])
+	for idx in HABIT_IDX:
+		var cell: Dictionary = state.board[idx]
+		var b = cell.get("behavior")
+		if b == null:
+			continue
+		if habits.has(b.id):
+			continue
+		var pts := behavior_interactions(state, idx, b.id)
+		if pts > 0:
+			out[b.id] = _or0(out.get(b.id)) + pts
+	for k in out:
+		out[k] = min(float(HABIT_ROUND_CAP), out[k])
+	return out
+
+
+func habit_track_of(state: Dictionary, bid: String) -> float:
+	var t: Dictionary = state.get("habitTrack") if state.get("habitTrack") is Dictionary else {}
+	return max(0.0, min(float(HABIT_NEED), _or0(t.get(bid))))
+
+
+func ready_habit_behaviors(state: Dictionary) -> Array:
+	var habits: Array = state.get("habits", [])
+	var out: Array = []
+	for bid in HABIT_SOURCE_ORDER:
+		if not habits.has(bid) and habit_track_of(state, bid) >= HABIT_NEED:
+			out.append(bid)
+	return out
+
+
+## 交互点满自动点亮（0.6 起无三选一），跨周跨学段累计
+func accumulate_habits(state: Dictionary, events: Array) -> Array:
+	if not state.get("habitTrack") is Dictionary:
+		state.habitTrack = {}
+	if not state.get("genericTrack") is Dictionary:
+		state.genericTrack = {}
+	var inc := compute_habit_interactions(state)
+	for bid in inc:
+		var before: float = _or0(state.habitTrack.get(bid))
+		var after: float = min(float(HABIT_NEED), before + inc[bid])
+		state.habitTrack[bid] = after
+		if after >= HABIT_NEED and before < HABIT_NEED and not state.habits.has(bid):
+			state.habits.append(bid)
+			state.habitTrack[bid] = 0.0
+			var h: Dictionary = HABITS[bid]
+			state.roundNotes.append({"type": "habit", "text": "💡 习惯点亮：「%s」——%s" % [h.name, h.desc], "tone": "hobby"})
+			events.append({"type": "habitAwaken", "id": bid})
+	# 通用习惯（时间管理/错题复盘/运动）——累计在 applyDaily/操作处
+	for gid in GENERIC_HABIT_ORDER:
+		var track: float = _or0(state.genericTrack.get(gid))
+		if track >= HABIT_NEED and not state.habits.has(gid):
+			state.habits.append(gid)
+			state.genericTrack[gid] = 0.0
+			var h: Dictionary = HABITS[gid]
+			state.roundNotes.append({"type": "habit", "text": "💡 习惯点亮：「%s」——%s" % [h.name, h.desc], "tone": "hobby"})
+			events.append({"type": "habitAwaken", "id": gid})
+	if state.get("usedLockOrReroll"):
+		state.genericTrack.timemanage = _or0(state.genericTrack.get("timemanage")) + 1.0
+		state.usedLockOrReroll = false
+	return events
+
+
+func draw_habit_offer(state: Dictionary, rng: Callable):
+	var habits: Array = state.get("habits", [])
+	var ready := ready_habit_behaviors(state)
+	var cards: Array = []
+	for bid in ready.slice(0, HABIT_MAX_OFFER):
+		cards.append("h:" + bid)
+	for gid in GENERIC_HABIT_ORDER:
+		if cards.size() >= HABIT_MAX_OFFER:
+			break
+		if not habits.has(gid):
+			cards.append("g:" + gid)
+	if rng.is_valid() and cards.size() > 1:
+		shuffle(cards, rng)
+	return cards if not cards.is_empty() else null
+
+
+## 习惯效果汇总（含负面习惯 debuff）
+func habit_fx_of(state: Dictionary) -> Dictionary:
+	var out := {"expAll": 1.0, "expCore": 1.0, "expMath": 1.0, "expLang": 1.0, "think": 0.0, "stamina": 0.0, "stress": 0.0, "mood": 0.0, "efficiency": 0.0, "brain": 0.0, "spMult": 1.0, "selfMult": 1.0, "brainMult": 1.0, "posDrawMod": 1.0}
+	for h in get_active_habits(state):
+		var fx: Dictionary = h.get("fx") if h.get("fx") is Dictionary else {}
+		if fx.get("expAll"):
+			out.expAll *= float(fx.expAll)
+		if fx.get("expCore"):
+			out.expCore *= float(fx.expCore)
+		if fx.get("expMath"):
+			out.expMath *= float(fx.expMath)
+		if fx.get("expLang"):
+			out.expLang *= float(fx.expLang)
+		if fx.get("spMult"):
+			out.spMult *= float(fx.spMult)
+		if fx.get("selfMult"):
+			out.selfMult *= float(fx.selfMult)
+		for k in ["think", "stamina", "stress", "mood", "efficiency", "brain"]:
+			if fx.get(k):
+				out[k] += float(fx[k])
+	for nid in state.get("negativeHabits", []):
+		var n: Dictionary = NEG_HABITS.get(nid, {})
+		if n.is_empty() or not n.get("fx") is Dictionary:
+			continue
+		if n.fx.get("brainMult"):
+			out.brainMult *= float(n.fx.brainMult)
+		if n.fx.get("posDrawMod"):
+			out.posDrawMod *= float(n.fx.posDrawMod)
+		if n.fx.get("spMult"):
+			out.spMult *= float(n.fx.spMult)
+	return out
+
+
+## 习惯对某科考试题目的得分乘数
+func exam_habit(state: Dictionary, subject: String) -> Dictionary:
+	var mult := 1.0
+	var notes: Array = []
+	for h in get_active_habits(state):
+		var ex: Dictionary = h.get("examFx") if h.get("examFx") is Dictionary else {}
+		var m := 1.0
+		if ex.get("all"):
+			m *= float(ex.all)
+		if ex.get("math") and subject == "math":
+			m *= float(ex.math)
+		if ex.get("lang") and (subject == "chinese" or subject == "english"):
+			m *= float(ex.lang)
+		if m != 1.0:
+			mult *= m
+			notes.append("%s%s×%s" % [str(h.icon), str(h.name), to_fixed(m, 3)])
+	return {"mult": mult, "notes": notes}
+
+
+# ============ 负面习惯 ============
+func _neg_by_source(bid: String):
+	for id in NEG_HABIT_ORDER:
+		if NEG_HABITS[id].get("source") == bid:
+			return NEG_HABITS[id]
+	return null
+
+
+func compute_negative_interactions(state: Dictionary) -> Dictionary:
+	var out := {}
+	for idx in HABIT_IDX:
+		var cell: Dictionary = state.board[idx]
+		var b = cell.get("behavior")
+		if b == null:
+			continue
+		var def: Dictionary = BEHAVIORS.get(b.id, {})
+		if def.is_empty() or def.positive:
+			continue
+		var touches := false
+		for n in NEIGHBORS[idx]:
+			var c: Dictionary = state.board[n]
+			if c.zone == "course" and c.kind == "course":
+				touches = true
+				break
+		if not touches:
+			continue
+		if _neg_by_source(b.id) == null:
+			continue
+		out[b.id] = _or0(out.get(b.id)) + 1.0
+	for k in out:
+		out[k] = min(float(HABIT_ROUND_CAP), out[k])
+	return out
+
+
+func accumulate_negative_habits(state: Dictionary, events: Array) -> void:
+	if not state.get("negativeTrack") is Dictionary:
+		state.negativeTrack = {}
+	var inc := compute_negative_interactions(state)
+	for bid in inc:
+		var src2 = _neg_by_source(bid)
+		if src2 == null or state.negativeHabits.has(src2.id):
+			continue
+		var before: float = _or0(state.negativeTrack.get(bid))
+		var after: float = min(float(HABIT_NEED), before + inc[bid])
+		state.negativeTrack[bid] = after
+		if after >= HABIT_NEED and before < HABIT_NEED:
+			state.negativeHabits.append(src2.id)
+			state.negativeTrack[bid] = 0.0
+			state.roundNotes.append({"type": "negative", "text": "💢 负面固化：「%s」——%s" % [src2.name, src2.desc], "tone": "bad"})
+			events.append({"type": "negHabit", "id": src2.id})
+
+
+# ============ 方法解锁 / 逻辑解锁 ============
+func unlock_cond_met(state: Dictionary, cond: Variant) -> bool:
+	if cond == null:
+		return true
+	var c: Dictionary = cond
+	if c.get("level") is Dictionary:
+		for s in c.level:
+			if level_of_exp(_or0(state.exp.get(s))) < float(c.level[s]):
+				return false
+	if c.get("countersGe") is Dictionary:
+		for k in c.countersGe:
+			if _or0(state.counters.get(k)) < float(c.countersGe[k]):
+				return false
+	if c.get("thinking") != null and state.thinking < float(c.thinking):
+		return false
+	if c.get("habit") and not state.get("habits", []).has(c.habit):
+		return false
+	if c.get("prep") != null and _or0(state.get("prep")) < float(c.prep):
+		return false
+	return true
+
+
+func check_method_unlocks(state: Dictionary, rng: Callable, events: Array) -> Array:
+	var satisfied := 0
+	for id in METHOD_ORDER:
+		if not METHOD_UNLOCK.has(id):
+			continue
+		var cond: Dictionary = METHOD_UNLOCK[id]
+		var met := unlock_cond_met(state, cond.cond)
+		var owned = null
+		for m in state.methods:
+			if m.id == id:
+				owned = m
+				break
+		if owned == null:
+			if met:
+				satisfied += 1
+				state.methods.append({"id": id, "lv": 1.0, "progress": 0.0})
+				state.roundNotes.append({"type": "method", "text": "🔓 方法解锁：%s %s Lv1（%s）" % [str(METHODS[id].icon), str(METHODS[id].name), str(cond.desc)], "tone": "item"})
+				events.append({"type": "methodUnlock", "id": id})
+		elif float(owned.lv) < float(METHODS[id].maxLv) and met:
+			satisfied += 1
+			owned.progress = _or0(owned.get("progress")) + 1.0
+			if float(owned.progress) >= method_up_need(float(owned.lv)):
+				owned.lv = float(owned.lv) + 1.0
+				owned.progress = 0.0
+				state.roundNotes.append({"type": "method", "text": "🔼 %s %s 升到 Lv%s（条件达成）" % [str(METHODS[id].icon), str(METHODS[id].name), str(owned.lv)], "tone": "item"})
+				events.append({"type": "methodUp", "id": id, "lv": owned.lv, "byCondition": true})
+			else:
+				events.append({"type": "methodProgress", "id": id, "progress": owned.progress})
+	# 顿悟：本周 ≥2 个方法同时满足条件 → 5% 直获进展
+	if satisfied >= 2 and rng.call() < EPIPHANY_RATE:
+		var cands: Array = []
+		for id in METHOD_ORDER:
+			if not METHOD_UNLOCK.has(id):
+				continue
+			var owned2 = null
+			for m in state.methods:
+				if m.id == id:
+					owned2 = m
+					break
+			if unlock_cond_met(state, METHOD_UNLOCK[id].cond) and (owned2 == null or float(owned2.lv) < float(METHODS[id].maxLv)):
+				cands.append({"id": id, "owned": owned2})
+		if not cands.is_empty():
+			var pick: Dictionary = pick_one(cands, rng)
+			var p_owned = pick.owned
+			if p_owned == null:
+				state.methods.append({"id": pick.id, "lv": 1.0, "progress": 0.0})
+				events.append({"type": "methodUnlock", "id": pick.id, "epiphany": true})
+			else:
+				p_owned.progress = _or0(p_owned.get("progress")) + 1.0
+				if float(p_owned.progress) >= method_up_need(float(p_owned.lv)):
+					p_owned.lv = float(p_owned.lv) + 1.0
+					p_owned.progress = 0.0
+					events.append({"type": "methodUp", "id": pick.id, "lv": p_owned.lv, "epiphany": true})
+				else:
+					events.append({"type": "methodProgress", "id": pick.id, "progress": p_owned.progress, "epiphany": true})
+			state.roundNotes.append({"type": "method", "text": "💡 顿悟！%s %s 直获进展" % [str(METHODS[pick.id].icon), str(METHODS[pick.id].name)], "tone": "item"})
+	return events
+
+
+func check_logic_unlocks(state: Dictionary, events: Array) -> void:
+	if not state.get("logics") is Array:
+		state.logics = []
+	for id in LOGIC_ORDER:
+		if state.logics.has(id):
+			continue
+		var def: Dictionary = LOGICS[id]
+		var cond: Variant = def.get("unlock", {}).get("cond") if def.get("unlock") is Dictionary else null
+		var met := true
+		if cond != null:
+			var c: Dictionary = cond
+			if c.get("level") is Dictionary:
+				for s in c.level:
+					if level_of_exp(_or0(state.exp.get(s))) < float(c.level[s]):
+						met = false
+			if c.get("countersGe") is Dictionary:
+				for k in c.countersGe:
+					if _or0(state.counters.get(k)) < float(c.countersGe[k]):
+						met = false
+			if c.get("school") and state.get("schoolId") != c.school:
+				met = false
+		if met:
+			state.logics.append(id)
+			state.logic = clamp(r1(_or0(state.get("logic")) + 10.0), 0.0, 100.0)
+			state.roundNotes.append({"type": "method", "text": "%s 逻辑解锁「%s」：逻辑 +10（%s）" % [str(def.icon), str(def.name), str(def.unlock.desc)], "tone": "item"})
+			events.append({"type": "logicUnlock", "id": id})
+
+
+# ============ 任务系统 ============
+## rng 兜底：无注入时用全局随机（不影响 parity 路径——驱动始终注入）
+func _randf() -> float:
+	return randf()
+
+
+func draw_quest_offer(state: Dictionary, rng: Callable) -> Array:
+	var events: Array = []
+	var r: Callable = rng if rng.is_valid() else Callable(self, "_randf")
+	var warn_stamina_ok: bool = float(state.stats.stamina) < 35.0
+	var warn_mind_ok: bool = state.negativeHabits.size() >= 2
+	var challenge_ok: bool = r.call() < 0.22
+	var pool: Array = []
+	for id in QUEST_ORDER:
+		var k: String = QUESTS[id].kind
+		if k != "challenge" and k != "hidden" and k != "warn":
+			pool.append(id)
+	if challenge_ok:
+		pool = []
+		for id in QUEST_ORDER:
+			if QUESTS[id].kind == "challenge":
+				pool.append(id)
+	if warn_stamina_ok and r.call() < 0.5:
+		pool = ["warnStamina"]
+	if warn_mind_ok and r.call() < 0.5:
+		pool = ["warnMind"]
+	if pool.is_empty():
+		return events
+	var id: String = pick_one(pool, r)
+	state.questOffer = id
+	events.append({"type": "questOffer", "id": id})
+	return events
+
+
+func accept_quest(state: Dictionary, id: String) -> Dictionary:
+	if state.get("questOffer") == null or state.questOffer != id:
+		return {"ok": false, "error": "没有这个任务"}
+	state.quest = {"id": id, "accepted": true}
+	state.questOffer = null
+	return {"ok": true, "events": [{"type": "questAccept", "id": id}]}
+
+
+func reject_quest(state: Dictionary) -> Dictionary:
+	var q: Dictionary = QUESTS.get(state.get("questOffer"), {})
+	state.questOffer = null
+	var events: Array = [{"type": "questReject", "id": q.get("id") if not q.is_empty() else null}]
+	if not q.is_empty() and q.get("penalty") is Dictionary and q.penalty.get("efficiency"):
+		state.stats.efficiency = clamp(r1(state.stats.efficiency + float(q.penalty.efficiency)), 0.0, 100.0)
+		events.append({"type": "questPenalty", "id": q.id})
+	if not q.is_empty() and q.get("penalty") is Dictionary and q.penalty.get("spNext"):
+		state.pendingSpMult = 1.0 + float(q.penalty.spNext) / 100.0 * 2.0
+		events.append({"type": "questPenalty", "id": q.id, "spNext": true})
+	return {"ok": true, "events": events}
+
+
+func evaluate_quest(state: Dictionary, summary: Dictionary, events: Array) -> void:
+	var qst = state.get("quest")
+	if not (qst is Dictionary):
+		return
+	if not qst.accepted:
+		return
+	var q: Dictionary = QUESTS.get(qst.id, {})
+	if q.is_empty():
+		state.quest = null
+		return
+	var done := false
+	if q.id == "mathBoost":
+		done = _or0(summary.get("mathBoostCount")) >= 2.0
+	if q.id == "langAcc":
+		done = _or0(summary.get("langAccCount")) >= 1.0
+	if q.id == "exclaim":
+		done = _or0(summary.get("exclaimCount")) >= 3.0
+	if q.id == "purify":
+		done = _or0(state.counters.get("weekClears")) >= 2.0
+	if q.id == "warnMind":
+		done = _or0(state.counters.get("weekClears")) >= 1.0
+	if q.id == "combo":
+		done = true if summary.get("comboOk") else false
+	if q.id == "steady":
+		done = state.stats.stress <= 45.0
+	if q.id == "warnStamina":
+		done = state.get("weekCourses", []).has("pe")
+	if not done:
+		return
+	state.quest = null
+	var reward: Dictionary = q.get("reward") if q.get("reward") is Dictionary else {}
+	if reward.get("expMathMult"):
+		summary.pendingMathMult = float(reward.expMathMult)
+	if reward.get("think"):
+		state.thinking = clamp(r1(state.thinking + float(reward.think)), 0.0, 100.0)
+	if reward.get("sp"):
+		state.sp = r1(state.sp + float(reward.sp))
+	if reward.get("methodProgress"):
+		for m in state.methods:
+			if m.id == reward.methodProgress:
+				m.progress = _or0(m.get("progress")) + 1.0
+				break
+	if reward.get("methodProgressAny"):
+		var best = null
+		for m in state.methods:
+			if float(m.lv) >= float(METHODS[m.id].maxLv):
+				continue
+			if best == null or float(m.lv) < float(best.lv):
+				best = m
+		if best != null:
+			best.progress = _or0(best.get("progress")) + 1.0
+			events.append({"type": "methodProgress", "id": best.id, "progress": best.progress})
+	state.roundNotes.append({"type": "event", "text": "✅ 任务完成「%s」：%s" % [str(q.name), str(q.rewardText)], "tone": "gain"})
+	events.append({"type": "questDone", "id": q.id})
+
+
+# ============ 显示辅助（toFixed） ============
+static func to_fixed(v, d: int) -> String:
+	var f := float(v)
+	var s := "%.*f" % [d, f]
+	return s
+
+# ============ 周事件 / 日常盘面 ============
+func _week_cond_met(ev: Dictionary, state: Dictionary) -> bool:
+	var c = ev.get("cond")
+	return true if c == null else (true if c.call(state) else false)
+
+
+func pick_week_event(state: Dictionary, rng: Callable):
+	var all_neg := NEG_WEEK_EVENTS.duplicate()
+	for e in EXTRA_NEG_EVENTS:
+		all_neg.append(e)
+	for ev in all_neg:
+		var rate: float = _or(ev.get("rate"), NEG_EVENT_RATE)
+		if _week_cond_met(ev, state) and rng.call() < rate:
+			return ev
+	if rng.call() < WEEK_EVENT_RATE:
+		var pool := WEEK_EVENTS.duplicate()
+		for ev in EXTRA_WEEK_EVENTS:
+			if _week_cond_met(ev, state):
+				pool.append(ev)
+		return pick_one(pool, rng)
+	return null
+
+
+func build_week_course_pool(state: Dictionary, rng: Callable) -> Array:
+	var fx := bag_effects(state)
+	var sch := schedule_of(state)
+	var feat := school_feature(state)
+	var pool: Array = []
+	for cid in sch:
+		var w: float = _or(fx.courseWeight.get(cid), 1.0)
+		if feat.get("weightMod") is Dictionary and feat.weightMod.get(cid):
+			w *= float(feat.weightMod[cid])
+		var times := int(max(1.0, js_round(float(sch[cid]) * w)))
+		for i in range(times):
+			pool.append(cid)
+	return shuffle(pool, rng)
+
+
+func play_weight_pick(rng: Callable) -> String:
+	var total := 0.0
+	for id in BASE_PLAY_IDS:
+		total += float(PLAY_SYMBOLS[id].weight)
+	var x: float = rng.call() * total
+	for id in BASE_PLAY_IDS:
+		x -= float(PLAY_SYMBOLS[id].weight)
+		if x <= 0.0:
+			return id
+	return "play"
+
+
+## 行为副本随机落进外圈
+func behavior_pool_landing(state: Dictionary, copies: Variant, rng: Callable, max_slots: int) -> Array:
+	var list: Array = copies.duplicate() if copies is Array else []
+	if list.size() > max_slots:
+		list = shuffle(list, rng).slice(0, max_slots)
+	var slots := shuffle(HABIT_IDX.duplicate(), rng).slice(0, list.size())
+	for i in range(list.size()):
+		state.board[slots[i]].behavior = {"uid": list[i].uid, "id": list[i].id, "tier": _or(list[i].get("tier"), 1.0)}
+	return slots.duplicate()
+
+
+func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
+	state.board = make_board(state.equippedMethods)
+	state.roundNotes = []
+	# 周随机事件（负面条件事件优先）
+	state.weekEvent = null
+	var ev = pick_week_event(state, rng)
+	if ev != null:
+		state.weekEvent = ev
+		state.roundNotes.append({"type": "event", "text": "%s 周事件「%s」：%s" % [str(ev.icon), str(ev.name), str(ev.desc)], "tone": "bad" if ev.get("neg") else "event"})
+		events.append({"type": "weekEvent", "id": ev.id, "neg": (true if ev.get("neg") else false)})
+	var ev_id = ev.get("id") if ev is Dictionary else null
+	var feat := school_feature(state)
+	var base_course_n: float = 6.0 + _or0(feat.get("courseBonus"))
+	var course_n := base_course_n - 1.0 if (ev_id == "sick" or ev_id == "activity" or ev_id == "phone") else base_course_n
+	var play_n := CENTER_IDX.size() - course_n
+	var course_pool := build_week_course_pool(state, rng).slice(0, int(course_n))
+	var shuffled := shuffle(CENTER_IDX.duplicate(), rng)
+	var play_set := {}
+	for idx in shuffled.slice(0, int(play_n)):
+		play_set[idx] = true
+	var course_set: Array = []
+	var ci := 0
+	for idx in CENTER_IDX:
+		var cell: Dictionary = state.board[idx]
+		if play_set.has(idx):
+			cell.kind = "play"
+			cell.content = play_weight_pick(rng)
+			cell.replacedBy = null
+		else:
+			var course: String = course_pool[ci] if ci < course_pool.size() else "self"
+			ci += 1
+			cell.kind = "course"
+			cell.content = course
+			cell.replacedBy = null
+			course_set.append(course)
+	state.weekCourses = course_set
+
+	# 1) 玩耍替换：背包装备效果（触出口）+ 锁定夹/锁定券
+	var fx := bag_effects(state)
+	var locked := {}
+	var lock_n: float = _or0(fx.get("lockCells")) + (1.0 if state.get("lockTicketActive") else 0.0)
+	var play_idxs: Array = []
+	for i in CENTER_IDX:
+		if state.board[i].kind == "play":
+			play_idxs.append(i)
+	var lock_pick := shuffle(play_idxs.duplicate(), rng).slice(0, int(lock_n))
+	for i in lock_pick:
+		locked[i] = true
+	state.lockTicketActive = false
+	for idx in play_idxs:
+		var cell: Dictionary = state.board[idx]
+		if locked.has(idx):
+			state.roundNotes.append({"type": "replace", "text": "🔒 锁定：%s 本周不被替换" % str(PLAY_SYMBOLS[cell.content].name), "tone": "info", "cellIdx": idx})
+			continue
+		var replaceable: bool = cell.content == "play" or cell.content == "daze" or cell.content == "chat"
+		if not replaceable:
+			continue
+		for sym in fx.replace:
+			var rate := float(fx.replace[sym])
+			if rng.call() < rate:
+				var from: String = cell.content
+				cell.content = sym
+				cell.replacedBy = "bag:" + str(sym)
+				var eq_id = null
+				for e in BAG_EQUIP_ORDER:
+					var e_def: Dictionary = BAG_EQUIPS[e]
+					var e_fx: Dictionary = e_def.get("fx") if e_def.get("fx") is Dictionary else {}
+					if e_fx.get("replace") is Dictionary and e_fx.replace.has(sym):
+						eq_id = e
+						break
+				if eq_id != null:
+					var eq: Dictionary = BAG_EQUIPS[eq_id]
+					var placed_p = null
+					for p in state.bag.placed:
+						if p.id == eq_id:
+							placed_p = p
+							break
+					if placed_p != null:
+						placed_p.prof = _or0(placed_p.get("prof")) + 1.0
+						if eq.get("hobby") and float(placed_p.prof) >= float(_or(eq.get("profNeed"), 10.0)) and not state.hobbies.has(eq.hobby):
+							state.hobbies.append(eq.hobby)
+							var h: Dictionary = HOBBIES[eq.hobby]
+							state.roundNotes.append({"type": "habit", "text": "✨ 爱好觉醒：%s —— %s" % [str(h.name), str(h.desc)], "tone": "hobby"})
+							events.append({"type": "hobby", "hobby": eq.hobby})
+				if sym == "reading":
+					state.counters.readingHits = _or0(state.counters.get("readingHits")) + 1.0
+				state.roundNotes.append({"type": "replace", "text": "🎒 装备生效：%s → %s" % [str(PLAY_SYMBOLS[from].name), str(PLAY_SYMBOLS[sym].name)], "tone": "item", "cellIdx": idx})
+				events.append({"type": "replace", "to": sym, "from": from})
+				break
+
+	# 2) 已觉醒爱好：每周自动把 1 个尚未替换的玩耍格变成对应符号
+	for hid in HOBBY_ORDER:
+		if not state.hobbies.has(hid):
+			continue
+		var candidates: Array = []
+		for idx in CENTER_IDX:
+			var c: Dictionary = state.board[idx]
+			if c.kind == "play" and c.get("replacedBy") == null:
+				candidates.append(idx)
+		if candidates.is_empty():
+			continue
+		var idx = pick_one(candidates, rng)
+		var cell: Dictionary = state.board[idx]
+		var from: String = cell.content
+		var to: String = HOBBIES[hid].symbol
+		cell.content = to
+		cell.replacedBy = "hobby:" + str(hid)
+		state.roundNotes.append({"type": "replace", "text": "%s 爱好·%s：%s → %s" % [str(HOBBIES[hid].icon), str(HOBBIES[hid].name), str(PLAY_SYMBOLS[from].name), str(PLAY_SYMBOLS[to].name)], "tone": "hobby", "cellIdx": idx})
+		events.append({"type": "hobbyConvert", "hobby": hid, "from": from, "to": to})
+
+	# 3) 行为落位（cold 少 1 张；seat 强制重摇一次）
+	var max_slots := OUTER_SLOTS - (1 if ev_id == "cold" else 0)
+	state.behaviorLanding = behavior_pool_landing(state, state.habitPool, rng, max_slots)
+	if ev_id == "seat":
+		for hi in HABIT_IDX:
+			if state.board[hi] is Dictionary:
+				state.board[hi].behavior = null
+		state.behaviorLanding = behavior_pool_landing(state, state.habitPool, rng, max_slots)
+		state.roundNotes.append({"type": "event", "text": "🔄 换座位：行为落位已重新随机", "tone": "event"})
+	return events
+
+
+func setup_daily_round(state: Dictionary, rng: Callable) -> Array:
+	var events := spin_daily_board(state, rng, [])
+	state.settled = false
+	state.lastSummary = null
+	state.energyUsedThisRound = false
+	var fx := bag_effects(state)
+	state.weeklyDraws = DRAW_FREE_PER_WEEK
+	state.rerollsThisWeek = _or0(fx.get("rerollBonus"))
+	state.quest = state.get("quest")
+	for e in draw_quest_offer(state, rng):
+		events.append(e)
+	state.spin = _or0(state.get("spin")) + 1.0
+	return events
+
+
+# ============ 日常结算描述 ============
+func describe_course_list(state: Dictionary, cell_idx: int, filter_fn: Callable = Callable()) -> Dictionary:
+	var counts := {}
+	for n in NEIGHBORS[cell_idx]:
+		var c: Dictionary = state.board[n]
+		if c.zone != "course" or c.kind != "course":
+			continue
+		if filter_fn.is_valid() and not filter_fn.call(c.content):
+			continue
+		counts[c.content] = _or0(counts.get(c.content)) + 1.0
+	var parts: Array = []
+	for k in counts:
+		parts.append("%s×%s" % [str(COURSES[k].name), str(counts[k])])
+	return {"counts": counts, "text": "、".join(parts)}
+
+
+func describe_daily_behavior(state: Dictionary, b: Dictionary) -> Dictionary:
+	var r := _describe_daily_behavior_inner(state, b)
+	if not r.is_empty():
+		r.type = "behavior"
+	return r
+
+
+func _describe_daily_behavior_inner(state: Dictionary, b: Dictionary) -> Dictionary:
+	var idx = b.get("placedAt")
+	if idx == null:
+		return {}
+	var bid: String = b.id
+	var def: Dictionary = BEHAVIORS.get(bid, {})
+	var t: float = _or(b.get("tier"), 1.0)
+	var exp_course := func(c): return c == "chinese" or c == "math" or c == "english"
+	var any_exp_course := func(c): return exp_course.call(c) or c == "self"
+	if bid == "listen":
+		var a := describe_course_list(state, idx, any_exp_course)
+		return {"text": "👂 认真听讲·F → 邻接 %s：每格经验等效 +%s；心情 -0.5" % [a.text, to_fixed(0.3 * t, 1)] if a.text else "👂 认真听讲·F → 未邻接课时（无经验加成）；心情 -0.5", "tone": "gain" if a.text else "info"}
+	if bid == "homework":
+		var a := describe_course_list(state, idx, exp_course)
+		return {"text": "✍️ 按时作业·F → 邻接 %s：经验 +%s/格" % [a.text, str(t)] if a.text else "✍️ 按时作业·F → 未邻接语/数/英课时（无经验加成）", "tone": "gain" if a.text else "info"}
+	if bid == "handup":
+		var a := describe_course_list(state, idx, func(c): return c == "math")
+		var n: float = _or0(a.counts.get("math"))
+		return {"text": "🙋 举手发言·F → 邻接数学课×%s：思考 +%s；压力 +0.5" % [str(int(n)), str(t * n)] if n else "🙋 举手发言·F → 未邻接数学课：无思考加成；压力 +0.5", "tone": "gain" if n else "info"}
+	if bid == "sleep":
+		return {"text": "🌙 早睡早起 → 全局：体力 +1，压力 -1，效率 +1", "tone": "gain"}
+	if bid == "roughhouse":
+		var a := describe_course_list(state, idx, exp_course)
+		var pe := describe_course_list(state, idx, func(c): return c == "pe")
+		var pe_n: float = _or0(pe.counts.get("pe"))
+		return {"text": "💥 课间打闹 → %s；心情 +2，体力 -1，脑力 -1%s" % ["邻接 %s：经验 -1/格" % a.text if a.text else "未邻接语/数/英课时", ("；邻体育课×%s 额外心情 +%s" % [str(int(pe_n)), str(int(pe_n))]) if pe_n else ""], "tone": "bad"}
+	if bid == "daydream":
+		var a := describe_course_list(state, idx, any_exp_course)
+		return {"text": "🌫️ 走神发呆 → %s；脑力 -1" % ("邻接 %s：每格经验等效 -0.5" % a.text if a.text else "未邻接课时（无经验惩罚）"), "tone": "bad"}
+	if bid == "chatBeh":
+		return {"text": "🗣️ 闲聊 → 全局：心情 +1", "tone": "info"}
+	if bid == "notes":
+		var a := describe_course_list(state, idx, any_exp_course)
+		return {"text": "📝 整理笔记·F → 邻接 %s：每格经验等效 +%s；脑力 +0.5" % [a.text, to_fixed(0.25 * t, 2)] if a.text else "📝 整理笔记·F → 未邻接课时（无经验加成）；脑力 +0.5", "tone": "gain" if a.text else "info"}
+	if bid == "morning":
+		var a := describe_course_list(state, idx, func(c): return c == "chinese" or c == "english")
+		return {"text": "☀️ 晨读·F → 邻接 %s：每格经验等效 +%s；心情 -0.3" % [a.text, to_fixed(0.2 * t, 1)] if a.text else "☀️ 晨读·F → 未邻接语文/英语课（无经验加成）；心情 -0.3", "tone": "gain" if a.text else "info"}
+	return {"text": "%s %s·F" % [str(def.get("icon", "")), str(def.get("name", ""))], "tone": "gain" if def.get("positive") else "bad"}
+
+# ============ 日常结算（纯函数） ============
+func compute_daily(state: Dictionary) -> Dictionary:
+	var st: Dictionary = state.stats
+	var pers := get_personalities(state)
+	var pers_ids: Array = []
+	for p in pers:
+		pers_ids.append(p.id)
+	var power := 1.15 if pers_ids.has("talent") else 1.0
+	var eff_eff: float = (st.efficiency + (10.0 if state.energyRounds > 0 else 0.0)) * (0.95 if state.negativeHabits.has("nightOwl") else 1.0)
+	var pers_exp_mod := (1.05 if pers_ids.has("balanced") else 1.0) * (0.95 if pers_ids.has("sunny") else 1.0)
+	var habits_on := get_active_habits(state)
+	var habit_fx := habit_fx_of(state)
+	# 周事件
+	var ev: Dictionary = state.weekEvent if state.weekEvent is Dictionary else {}
+	var ev_id = ev.get("id") if not ev.is_empty() else null
+	var week_math_mult := 1.3 if ev_id == "quiz" else (1.15 if ev_id == "contestEv" else 1.0)
+	var sp_event_mod := 0.9 if ev_id == "phone" else 1.0
+	# 负面 debuff：脑雾
+	var brain_fog := 0.7 if st.brain < 30.0 else 1.0
+	var eq_lvs := {}
+	for id in state.get("equippedMethods", []):
+		var lv := 1.0
+		for m in state.methods:
+			if m.id == id:
+				lv = _or(m.get("lv"), 1.0)
+				break
+		eq_lvs[id] = lv
+	var sch_bonus: Dictionary = state.schoolBonus if state.schoolBonus is Dictionary else {}
+	var cornell_base := 1.05 if eq_lvs.has("cornell") else 1.0
+	var lv_ebing_pre: float = _or(eq_lvs.get("ebbinghaus"), 0.0)
+	var ebing_exp_base := (1.0 + 0.01 + 0.01 * lv_ebing_pre) if lv_ebing_pre else 1.0
+	var exp_mod: float = (st.brain / 50.0) * (eff_eff / 50.0) * pers_exp_mod * brain_fog * _or(habit_fx.get("brainMult"), 1.0) * cornell_base * ebing_exp_base * _or(sch_bonus.get("expMult"), 1.0)
+	var subj_exp_mult = sch_bonus.get("subjectExp") if sch_bonus.get("subjectExp") is Dictionary else null
+	# 疲惫：行为等效 ×0.7
+	var tired := 0.7 if st.stamina < 30.0 else 1.0
+	var spring: float = 0.9 if state.get("springTripActive") else 1.0
+	# 双轨：佩戴（邻接/全局倍率） vs 已解锁（盘外小加成）
+	var un_eq := {}
+	for m in state.methods:
+		un_eq[m.id] = m.lv
+	var lv_kewai: float = _or(eq_lvs.get("kewai"), 0.0)
+	var lv_cuo: float = _or(eq_lvs.get("cuotiben"), 0.0)
+	var lv_mind: float = _or(eq_lvs.get("mindmap"), 0.0)
+	var lv_pomo: float = _or(eq_lvs.get("pomodoro"), 0.0)
+	var lv_contest: float = _or(eq_lvs.get("contest"), 0.0)
+	var lv_morning: float = _or(eq_lvs.get("morning"), 0.0)
+	var lv_feyn: float = _or(eq_lvs.get("feynman"), 0.0)
+	var lv_corn: float = _or(eq_lvs.get("cornell"), 0.0)
+	var kewai_mult := (1.0 + (0.5 + 0.1 * (lv_kewai - 1.0)) * power) if lv_kewai else 1.0
+	var cuo_mult := (1.0 + (1.0 + 0.5 * (lv_cuo - 1.0)) * power) if lv_cuo else 1.0
+	var mind_think := ((0.5 + 0.25 * (lv_mind - 1.0)) * power) if lv_mind else 0.0
+	var mind_flat := (0.4 * lv_mind * power) if lv_mind else 0.0
+	var pomo_mult := (1.0 + (0.15 + 0.03 * (lv_pomo - 1.0)) * power) if lv_pomo else 1.0
+	var contest_mult := (1.0 + (0.2 + 0.05 * (lv_contest - 1.0)) * power) if lv_contest else 1.0
+	var morning_mult := (1.0 + (0.15 + 0.05 * (lv_morning - 1.0)) * power) if lv_morning else 1.0
+	var morning_think := (0.3 * lv_morning * power) if lv_morning else 0.0
+	var kewai_base := 1.05 if un_eq.has("kewai") else 1.0
+	var contest_base := 1.08 if un_eq.has("contest") else 1.0
+	var mind_think_base := 1.10 if un_eq.has("mindmap") else 1.0
+	var morning_base := 1.05 if un_eq.has("morning") else 1.0
+	var feyn_think_base := 1.08 if un_eq.has("feynman") else 1.0
+	var ebing_sp_base := 1.10 if un_eq.has("ebbinghaus") else 1.0
+	var cornell_mult := (1.0 + 0.05 + 0.01 * lv_corn) if lv_corn else 1.0
+	var bag_fx := bag_effects(state)
+	var d_logic := 0.0
+	var d_exp := {}
+	for s in SUBJECT_IDS:
+		d_exp[s] = 0.0
+	var d_stat := {"stamina": 0.0, "brain": 0.0, "mood": 0.0, "stress": 0.0, "efficiency": 0.0}
+	var d_think := 0.0
+	var sp_bonus := 0.0
+	var combo_kewai := false
+	var combo_math := false
+	var lines: Array = []
+	for note in state.get("roundNotes", []):
+		lines.append({"type": _or(note.get("type"), "info"), "value": note.get("value"), "subject": note.get("subject"), "cellIdx": note.get("cellIdx"), "text": note.get("text"), "tone": _or(note.get("tone"), "info")})
+
+	var placed: Array = []
+	var by_cell := {}
+	for idx in HABIT_IDX:
+		var cell: Dictionary = state.board[idx]
+		var b = cell.get("behavior")
+		if b == null:
+			continue
+		var inst: Dictionary = {"uid": b.uid, "id": b.id, "tier": _or(b.get("tier"), 1.0), "placedAt": idx}
+		placed.append(inst)
+		by_cell[idx] = inst
+	var cell_info := {}
+	var has_method_at := func(idx: int, id: String) -> bool:
+		for n in NEIGHBORS[idx]:
+			var c: Dictionary = state.board[n]
+			if c.zone == "method" and c.method == id:
+				return true
+		return false
+	# 任务统计
+	var math_boost_tiles := 0.0
+	var lang_acc_tiles := 0.0
+	var exclaim_count := 0.0
+	var math_think_gain := 0.0
+	var morning_placed := 0.0
+	var adj_positive_count := func(idx: int) -> int:
+		var n := 0
+		for i in NEIGHBORS[idx]:
+			var b = by_cell.get(i)
+			if b != null and BEHAVIORS.get(b.id, {}).get("positive"):
+				n += 1
+		return n
+	var adj_lang_acc := func(idx: int) -> bool:
+		for i in NEIGHBORS[idx]:
+			var b = by_cell.get(i)
+			if b != null and b.id == "morning":
+				return true
+			var c: Dictionary = state.board[i]
+			if c.kind == "play" and c.content == "reading":
+				return true
+		return false
+
+	# 当前学段在修科目
+	var active_subjects: Array = []
+	for s in schedule_of(state):
+		if SUBJECT_IDS.has(s):
+			active_subjects.append(s)
+	var agg := {"self": {"tiles": 0.0, "expBy": {}, "cuotibenTiles": 0.0, "pomoTiles": 0.0, "habitMult": 1.0}, "pe": {"tiles": 0.0, "roughBonus": 0.0}, "meeting": {"tiles": 0.0}}
+	for s in active_subjects:
+		agg.self.expBy[s] = 0.0
+	var beh_tags := func(idx: int, filter_fn: Callable) -> Array:
+		var out: Array = []
+		for n in NEIGHBORS[idx]:
+			var b = by_cell.get(n)
+			if b == null:
+				continue
+			if filter_fn.is_valid() and not filter_fn.call(b):
+				continue
+			if b.id == "listen":
+				out.append("👂+" + to_fixed(0.3 * float(b.tier), 1))
+			elif b.id == "notes":
+				out.append("📝+" + to_fixed(0.25 * float(b.tier), 2))
+			elif b.id == "morning":
+				out.append("☀️+" + to_fixed(0.2 * float(b.tier), 1))
+			elif b.id == "homework":
+				out.append("✍️+" + str(b.tier))
+			elif b.id == "daydream":
+				out.append("🌫️-0.5")
+			elif b.id == "roughhouse":
+				out.append("💥-1")
+			elif b.id == "handup":
+				out.append("🙋思考+" + str(b.tier))
+		return out
+
+	for idx in CENTER_IDX:
+		var cell: Dictionary = state.board[idx]
+		if cell.kind != "course":
+			continue
+		var course: String = cell.content
+		if course == "pe":
+			agg.pe.tiles += 1.0
+			d_stat.stamina += 2.0
+			d_stat.stress -= 1.0
+			var rough := 0
+			for n in NEIGHBORS[idx]:
+				var b = by_cell.get(n)
+				if b != null and b.id == "roughhouse":
+					d_stat.mood += 1.0
+					agg.pe.roughBonus += 1.0
+					rough += 1
+			cell_info[idx] = {
+				"title": "⚽ 体育课：体力 +2，压力 -1",
+				"text": ("邻接：%s → 打闹额外心情 +%s" % ["、".join(beh_tags.call(idx, func(b): return b.id == "roughhouse")), str(rough)]) if rough else "邻接课间打闹可额外心情 +1/格",
+				"tone": "stat", "type": "course", "subject": "pe", "value": 0.0, "cellIdx": idx,
+			}
+		elif course == "self":
+			agg.self.tiles += 1.0
+			var self_base := float(COURSES.self.base)
+			var mult := 1.0
+			var has_cuo := false
+			var has_pomo := false
+			for n in NEIGHBORS[idx]:
+				var c: Dictionary = state.board[n]
+				if c.zone == "method":
+					if c.method == "cuotiben":
+						has_cuo = true
+					if c.method == "pomodoro":
+						has_pomo = true
+				var b = by_cell.get(n)
+				if b == null:
+					continue
+				if b.id == "listen":
+					mult += 0.3 * float(b.tier)
+				elif b.id == "notes":
+					mult += 0.25 * float(b.tier)
+				elif b.id == "daydream":
+					mult -= 0.5
+			mult = max(0.0, mult)
+			var m_mult := 1.0
+			if has_cuo:
+				m_mult *= cuo_mult
+				agg.self.cuotibenTiles += 1.0
+			if has_pomo:
+				m_mult *= pomo_mult
+				agg.self.pomoTiles += 1.0
+			var b_mult := float(habit_fx.expAll) * float(habit_fx.selfMult)
+			agg.self.habitMult = b_mult
+			var per := 0.0
+			for s in active_subjects:
+				var gain := self_base * mult * tired * exp_mod * m_mult * b_mult * spring
+				d_exp[s] += gain
+				agg.self.expBy[s] = _or0(agg.self.expBy.get(s)) + gain
+				per = gain
+			if per >= 1.0:
+				exclaim_count += 1.0
+			var tags: Array = beh_tags.call(idx, func(b): return b.id == "listen" or b.id == "notes" or b.id == "daydream")
+			var m_parts: Array = []
+			if has_cuo:
+				m_parts.append("📕错题本×" + to_fixed(cuo_mult, 2))
+			if has_pomo:
+				m_parts.append("⏱️番茄钟×" + to_fixed(pomo_mult, 2))
+			var m_txt := "、".join(m_parts)
+			cell_info[idx] = {
+				"title": "📝 自习课：在修科目各 +%s" % to_fixed(r1(per), 1),
+				"text": "邻接：%s%s%s → 等效 ×%s" % ["、".join(tags) if not tags.is_empty() else "无", ("、" + m_txt) if m_txt else "", ("、习惯 ×%s" % to_fixed(b_mult, 2)) if b_mult != 1.0 else "", to_fixed(mult, 2)],
+				"tone": "gain", "type": "course", "subject": "self", "value": r1(per), "cellIdx": idx,
+			}
+		elif course == "meeting":
+			agg.meeting.tiles += 1.0
+			d_stat.mood += 1.0
+			d_stat.stress -= 1.0
+			cell_info[idx] = {
+				"title": "🧑‍🏫 班会课：心情 +1，压力 -1",
+				"text": "每格：心情 +1，压力 -1",
+				"tone": "stat", "type": "course", "subject": "meeting", "value": 0.0, "cellIdx": idx,
+			}
+		else:
+			if not COURSES.has(course) or not SUBJECT_IDS.has(course):
+				continue
+			var def: Dictionary = COURSES[course]
+			var base := float(def.base)
+			if not agg.has(course):
+				agg[course] = {"tiles": 0.0, "base": 0.0, "rawBase": 0.0, "exp": 0.0, "methodParts": [], "habitMult": 1.0}
+			var a: Dictionary = agg[course]
+			a.tiles += 1.0
+			a.base += base
+			var mult := 1.0
+			var flat := 0.0
+			for n in NEIGHBORS[idx]:
+				var b = by_cell.get(n)
+				if b == null:
+					continue
+				if b.id == "listen":
+					mult += 0.3 * float(b.tier)
+				elif b.id == "notes":
+					mult += 0.25 * float(b.tier)
+				elif b.id == "homework":
+					flat += float(b.tier)
+				elif b.id == "daydream":
+					mult -= 0.5
+				elif b.id == "roughhouse":
+					flat -= 1.0
+				elif b.id == "morning" and (course == "chinese" or course == "english"):
+					mult += 0.2 * float(b.tier)
+				elif b.id == "handup" and course == "math":
+					d_think += float(b.tier) * mind_think_base
+					math_think_gain += float(b.tier)
+			mult = max(0.0, mult)
+			var method_mult := 1.0
+			var m_parts: Array = []
+			if course == "chinese" or course == "english":
+				if kewai_mult != 1.0:
+					method_mult *= kewai_mult
+					m_parts.append("课外阅读×" + to_fixed(kewai_mult, 2))
+					combo_kewai = true
+			if course == "math":
+				if contest_mult != 1.0:
+					method_mult *= contest_mult
+					m_parts.append("竞赛训练×" + to_fixed(contest_mult, 2))
+					combo_math = true
+			if course == "chinese":
+				if morning_mult != 1.0:
+					method_mult *= morning_mult
+					m_parts.append("晨读计划×" + to_fixed(morning_mult, 2))
+			if has_method_at.call(idx, "pomodoro") and pomo_mult != 1.0:
+				method_mult *= pomo_mult
+				m_parts.append("番茄钟×" + to_fixed(pomo_mult, 2))
+			if has_method_at.call(idx, "cornell") and cornell_mult != 1.0:
+				method_mult *= cornell_mult
+				m_parts.append("康奈尔×" + to_fixed(cornell_mult, 2))
+			if has_method_at.call(idx, "feynman"):
+				d_think += 0.4 * lv_feyn
+			var method_flat := 0.0
+			if course == "math" and has_method_at.call(idx, "mindmap") and mind_flat > 0.0:
+				method_flat += mind_flat
+				m_parts.append("思维导图+" + to_fixed(mind_flat, 1))
+			var habit_mult := float(habit_fx.expAll)
+			if course == "math":
+				habit_mult *= float(habit_fx.expCore) * float(habit_fx.expMath)
+			else:
+				habit_mult *= float(habit_fx.expCore)
+			if course == "chinese" or course == "english":
+				habit_mult *= float(habit_fx.expLang)
+			a.habitMult = habit_mult
+			for p in m_parts:
+				if not a.methodParts.has(p):
+					a.methodParts.append(p)
+			var tile_base: float = max(0.0, base * mult * tired + flat + method_flat)
+			a.rawBase += tile_base
+			# 周事件数学 ×1.3；盘外小加成
+			var base_mod := 1.0
+			if course == "math":
+				base_mod *= contest_base * week_math_mult
+			if course == "chinese" or course == "english":
+				base_mod *= kewai_base
+			if course == "chinese":
+				base_mod *= morning_base
+			var subj_mult: float = float(subj_exp_mult.get(course)) if (subj_exp_mult is Dictionary and subj_exp_mult.get(course)) else 1.0
+			var gain: float = tile_base * exp_mod * base_mod * method_mult * habit_mult * spring * subj_mult
+			d_exp[course] += gain
+			a.exp += gain
+			if course == "math" and adj_positive_count.call(idx) >= 2:
+				math_boost_tiles += 1.0
+			if (course == "chinese" or course == "english") and adj_lang_acc.call(idx):
+				lang_acc_tiles += 1.0
+			if gain >= 1.0:
+				exclaim_count += 1.0
+			var tags: Array = beh_tags.call(idx, func(b): return b.id == "listen" or b.id == "notes" or b.id == "homework" or b.id == "daydream" or b.id == "roughhouse" or (b.id == "morning" and (course == "chinese" or course == "english")) or (b.id == "handup" and course == "math"))
+			cell_info[idx] = {
+				"title": "%s %s：%s经验 +%s" % [str(def.icon), str(def.name), str(SUBJECTS[course].name), to_fixed(r1(gain), 1)],
+				"text": "邻接：%s → 基础 %s × 等效 %s%s%s" % ["、".join(tags) if not tags.is_empty() else "无", str(base), to_fixed(tile_base / base if base else 1.0, 2), ("，方法 " + " ".join(m_parts)) if not m_parts.is_empty() else "", ("，习惯 ×" + to_fixed(habit_mult, 2)) if habit_mult != 1.0 else ""],
+				"tone": "gain" if gain > 0 else "info", "type": "course", "subject": course, "value": r1(gain), "cellIdx": idx,
+			}
+
+	# 玩耍 / 被替换的玩耍格
+	var play_counts := {}
+	for idx in CENTER_IDX:
+		var cell: Dictionary = state.board[idx]
+		if cell.kind != "play":
+			continue
+		var c: String = cell.content
+		play_counts[c] = _or0(play_counts.get(c)) + 1.0
+		if c == "play":
+			d_stat.mood += 1.0
+		elif c == "chat":
+			d_stat.mood += 0.5
+			d_stat.efficiency -= 0.5
+		elif c == "reading":
+			d_exp.chinese += 1.0 * exp_mod
+			d_stat.brain += 0.5
+		elif c == "sports":
+			d_stat.stamina += 1.0
+			d_stat.efficiency += 1.0
+			d_stat.stress -= 0.5
+		elif c == "grind":
+			d_exp.math += 1.0 * exp_mod
+			d_exp.english += 1.0 * exp_mod
+			d_stat.stress += 0.5
+		elif c == "hobbyact":
+			d_stat.mood += 2.0
+			d_think += 0.5
+			sp_bonus += 0.3
+		var pdef: Dictionary = PLAY_SYMBOLS[c]
+		var src := ""
+		var rep = cell.get("replacedBy")
+		if rep is String and rep.begins_with("item:"):
+			var it: Dictionary = ITEMS.get(rep.substr(5), {})
+			if not it.is_empty():
+				src = "（由「%s」替换而来）" % str(it.name)
+		elif rep is String and rep.begins_with("hobby:"):
+			var hb: Dictionary = HOBBIES.get(rep.substr(6), {})
+			if not hb.is_empty():
+				src = "（由爱好「%s」转化）" % str(hb.name)
+		cell_info[idx] = {
+			"title": "%s %s%s" % [str(pdef.icon), str(pdef.name), src],
+			"text": str(pdef.desc) + ((" → 当前属性下约 +%s/格" % to_fixed(r1(exp_mod), 2)) if (c == "reading" or c == "grind") else ""),
+			"tone": "info" if (c == "daze" or c == "chat") else ("stat" if c == "play" else "gain"),
+			"type": "course", "subject": null, "value": 0.0, "cellIdx": idx,
+		}
+
+	# 行为全局副作用
+	for b in placed:
+		if b.id == "morning":
+			morning_placed += 1.0
+		if b.id == "listen":
+			d_stat.mood -= 0.5
+		elif b.id == "notes":
+			d_stat.brain += 0.5
+		elif b.id == "morning":
+			d_stat.mood -= 0.3
+		elif b.id == "handup":
+			d_stat.stress += 0.5
+		elif b.id == "sleep":
+			d_stat.stamina += 1.0
+			d_stat.stress -= 1.0
+			d_stat.efficiency += 1.0
+		elif b.id == "roughhouse":
+			d_stat.mood += 2.0
+			d_stat.stamina -= 1.0
+			d_stat.brain -= 1.0
+		elif b.id == "daydream":
+			d_stat.brain -= 1.0
+		elif b.id == "chatBeh":
+			d_stat.mood += 1.0
+
+	# 已觉醒爱好（回合末效果）
+	var hobbies: Array = state.get("hobbies", [])
+	if hobbies.has("reading"):
+		d_stat.brain += 0.5
+		d_think += 1.0
+	if hobbies.has("sports"):
+		d_stat.stamina += 0.5
+		d_stat.stress -= 0.5
+	if hobbies.has("grind"):
+		d_exp.math += 0.5 * exp_mod
+		d_exp.english += 0.5 * exp_mod
+		d_stat.brain -= 0.3
+	if hobbies.has("hobby"):
+		d_stat.mood += 1.0
+		d_think += 0.5
+
+	# 学习方法：全局属性/思考部分
+	if lv_corn:
+		d_stat.brain += 0.3
+	if lv_pomo:
+		d_stat.stress -= 0.5
+	if un_eq.has("pomodoro"):
+		d_stat.stress -= 1.0
+	if lv_contest:
+		d_stat.stress += 1.0
+	if lv_mind:
+		d_think += mind_think
+	if lv_morning:
+		d_think += morning_think
+		d_stat.mood += 0.3
+	d_think *= feyn_think_base * _or(sch_bonus.get("thinkMult"), 1.0)
+
+	# 背包装备每周效果（触出口）
+	if bag_fx.perWeek.get("stress"):
+		d_stat.stress += float(bag_fx.perWeek.stress)
+	if bag_fx.perWeek.get("mood"):
+		d_stat.mood += float(bag_fx.perWeek.mood)
+	if bag_fx.perWeek.get("brain"):
+		d_stat.brain += float(bag_fx.perWeek.brain)
+	if bag_fx.perWeek.get("stamina"):
+		d_stat.stamina += float(bag_fx.perWeek.stamina)
+	if bag_fx.perWeek.get("efficiency"):
+		d_stat.efficiency += float(bag_fx.perWeek.efficiency)
+	if bag_fx.perWeek.get("logic"):
+		d_logic = d_logic + float(bag_fx.perWeek.logic)
+	if bag_fx.perWeek.get("hobby"):
+		for p in state.bag.placed:
+			p.prof = _or0(p.get("prof")) + float(bag_fx.perWeek.hobby)
+
+	# 周事件固定效果
+	if ev_id == "quiz":
+		d_stat.stress += 2.0
+	if ev_id == "praise":
+		d_stat.mood += 5.0
+		d_think += 1.0
+	if ev_id == "sick":
+		d_stat.stamina -= 5.0
+	if ev_id == "parent":
+		d_stat.stress += 3.0
+	if ev_id == "rebel":
+		d_stat.mood -= 2.0
+	if ev_id == "cold":
+		d_stat.stamina -= 6.0
+	if ev_id == "doubt":
+		d_think *= 0.5
+	if ev_id == "artFest":
+		d_stat.mood += 10.0
+		sp_bonus += 20.0
+	if ev_id == "love":
+		d_stat.mood += 10.0
+		d_stat.efficiency -= 5.0
+	if ev_id == "peExam":
+		d_stat.mood += 5.0 if st.stamina >= 60.0 else (-3.0 if st.stamina < 40.0 else 0.0)
+	if ev_id == "familyStorm":
+		d_stat.stress += 10.0
+		sp_bonus -= 20.0
+
+	# 习惯：全局属性/思考部分
+	d_stat.stamina += float(habit_fx.stamina)
+	d_stat.stress += float(habit_fx.stress)
+	d_stat.mood += float(habit_fx.mood)
+	d_stat.efficiency += float(habit_fx.efficiency)
+	d_stat.brain += float(habit_fx.brain)
+	d_think += float(habit_fx.think)
+
+	# 性格
+	if pers_ids.has("nerd"):
+		d_stat.mood -= 0.5
+	if pers_ids.has("sunny"):
+		d_stat.stress -= 1.0
+		d_stat.mood += 1.0
+	if pers_ids.has("arts"):
+		d_think += 0.3
+		d_exp.chinese *= 1.08
+	if pers_ids.has("doer"):
+		d_stat.stamina += 0.5
+		d_stat.efficiency += 1.0
+	if pers_ids.has("nerd"):
+		d_think *= 1.15
+
+	# 日志（学科课时汇总）
+	for cid in active_subjects:
+		var a: Dictionary = agg.get(cid, {})
+		if a.is_empty() or a.tiles == 0.0:
+			continue
+		var beh_factor := float(a.rawBase) / float(a.base) if float(a.base) else 1.0
+		var parts: Array = ["行为等效 ×" + to_fixed(beh_factor, 2), "属性 ×" + to_fixed(exp_mod, 2)]
+		if not a.methodParts.is_empty():
+			parts.append("方法 " + " ".join(a.methodParts))
+		if float(a.habitMult) != 1.0:
+			parts.append("习惯 ×" + to_fixed(a.habitMult, 2))
+		if spring != 1.0:
+			parts.append("春游 ×" + to_fixed(spring, 2))
+		lines.append({"type": "course", "subject": cid, "value": r1(a.exp), "text": "%s %s×%s：%s → %s经验 +%s" % [str(COURSES[cid].icon), str(COURSES[cid].name), str(int(a.tiles)), "，".join(parts), str(SUBJECTS[cid].name), to_fixed(r1(a.exp), 1)], "tone": "gain"})
+	var self_agg: Dictionary = agg.self
+	if self_agg.tiles > 0.0:
+		var parts: Array = ["属性 ×" + to_fixed(exp_mod, 2)]
+		if self_agg.cuotibenTiles > 0.0:
+			parts.append("错题本邻接 ×%s（%s 格）" % [to_fixed(cuo_mult, 2), str(int(self_agg.cuotibenTiles))])
+		if self_agg.pomoTiles > 0.0:
+			parts.append("番茄钟邻接 ×%s（%s 格）" % [to_fixed(pomo_mult, 2), str(int(self_agg.pomoTiles))])
+		if float(self_agg.habitMult) != 1.0:
+			parts.append("习惯 ×" + to_fixed(self_agg.habitMult, 2))
+		if spring != 1.0:
+			parts.append("春游 ×" + to_fixed(spring, 2))
+		var by_txt_parts: Array = []
+		var by_sum := 0.0
+		for sid in active_subjects:
+			by_txt_parts.append("%s +%s" % [str(SUBJECTS[sid].name), to_fixed(r1(self_agg.expBy.get(sid, 0.0)), 1)])
+			by_sum += r1(self_agg.expBy.get(sid, 0.0))
+		lines.append({"type": "course", "subject": "self", "value": r1(by_sum), "text": "📝 自习课×%s：%s（%s）" % [str(int(self_agg.tiles)), "、".join(by_txt_parts), "，".join(parts)], "tone": "gain"})
+	var meeting_agg: Dictionary = agg.meeting
+	if meeting_agg.tiles > 0.0:
+		lines.append({"type": "course", "subject": "meeting", "value": 0.0, "text": "🧑‍🏫 班会课×%s：心情 +%s，压力 -%s" % [str(int(meeting_agg.tiles)), str(int(meeting_agg.tiles)), str(int(meeting_agg.tiles))], "tone": "stat"})
+	var pe_agg: Dictionary = agg.pe
+	if pe_agg.tiles > 0.0:
+		lines.append({"type": "course", "subject": "pe", "value": 0.0, "text": "⚽ 体育课×%s：体力 +%s，压力 -%s%s" % [str(int(pe_agg.tiles)), str(int(pe_agg.tiles) * 2), str(int(pe_agg.tiles)), ("；邻接打闹额外心情 +%s" % str(int(pe_agg.roughBonus))) if pe_agg.roughBonus else ""], "tone": "stat"})
+	for pid in play_counts:
+		var n := float(play_counts[pid])
+		if pid == "play":
+			lines.append({"type": "replace", "text": "🎈 课间玩耍×%s：心情 +%s" % [str(int(n)), str(int(n))], "tone": "stat"})
+		elif pid == "daze":
+			lines.append({"type": "negative", "text": "💭 发呆×%s：占格，无产出" % str(int(n)), "tone": "info"})
+		elif pid == "chat":
+			lines.append({"type": "negative", "text": "💬 闲聊×%s：心情 +%s，效率 -%s" % [str(int(n)), str(r1(n * 0.5)), str(r1(n * 0.5))], "tone": "bad"})
+		elif pid == "reading":
+			lines.append({"type": "replace", "text": "📚 阅读课外书×%s：语文经验 +%s，脑力 +%s" % [str(int(n)), to_fixed(r1(n * exp_mod), 1), str(r1(n * 0.5))], "tone": "gain"})
+		elif pid == "sports":
+			lines.append({"type": "replace", "text": "🏃 体育运动×%s：体力 +%s，效率 +%s，压力 -%s" % [str(int(n)), str(int(n)), str(int(n)), str(r1(n * 0.5))], "tone": "stat"})
+		elif pid == "grind":
+			lines.append({"type": "replace", "text": "💻 刷题机×%s：数学 +%s、英语 +%s，压力 +%s" % [str(int(n)), to_fixed(r1(n * exp_mod), 1), to_fixed(r1(n * exp_mod), 1), str(r1(n * 0.5))], "tone": "gain"})
+		elif pid == "hobbyact":
+			lines.append({"type": "replace", "text": "🎨 爱好活动×%s：心情 +%s，思考 +%s，积分 +%s" % [str(int(n)), str(int(n * 2)), str(r1(n * 0.5)), str(r1(n * 0.3))], "tone": "hobby"})
+	for b in placed:
+		var line := describe_daily_behavior(state, b)
+		if not line.is_empty():
+			lines.append(line)
+	if hobbies.has("reading"):
+		lines.append({"type": "habit", "text": "📖 爱好·喜爱阅读：思考 +1，脑力 +0.5", "tone": "hobby"})
+	if hobbies.has("sports"):
+		lines.append({"type": "habit", "text": "🏃 爱好·喜爱运动：体力 +0.5，压力 -0.5", "tone": "hobby"})
+	if hobbies.has("grind"):
+		lines.append({"type": "habit", "text": "🧠 爱好·习惯刷题：数学 +%s、英语 +%s，脑力 -0.3" % [to_fixed(r1(0.5 * exp_mod), 1), to_fixed(r1(0.5 * exp_mod), 1)], "tone": "hobby"})
+	if hobbies.has("hobby"):
+		lines.append({"type": "habit", "text": "🎨 爱好·有爱好：心情 +1，思考 +0.5", "tone": "hobby"})
+	for mm in state.get("methods", []):
+		var md: Dictionary = METHODS.get(mm.id, {})
+		if md.is_empty():
+			continue
+		var worn: bool = state.get("equippedMethods", []).has(mm.id)
+		lines.append({"type": "method", "text": "%s 方法·%s Lv%s%s%s" % [str(md.icon), str(md.name), str(mm.lv), ("（佩戴中）：%s" % str(md.desc)) if worn else "（已解锁·未佩戴，仅盘外小加成）", ("（特长生 +10% 已计入）" if power != 1.0 else "")], "tone": "item"})
+	for h in habits_on:
+		lines.append({"type": "habit", "text": "%s 习惯·%s：%s" % [str(h.icon), str(h.name), str(h.desc)], "tone": "hobby"})
+	for p in pers:
+		lines.append({"type": "habit", "text": "🎭 性格·%s：%s" % [str(p.name), str(p.desc)], "tone": "hobby"})
+
+	var gains := {}
+	for s in SUBJECT_IDS:
+		gains[s] = r1(d_exp[s])
+	var total_exp := 0.0
+	for s in SUBJECT_IDS:
+		total_exp += float(gains[s])
+	total_exp = r1(total_exp)
+	var neg_sp_mult := 0.95 if state.negativeHabits.has("chatter") else 1.0
+	var sp_gain: float = r1(total_exp * SP_PER_EXP * float(habit_fx.spMult) * neg_sp_mult * sp_event_mod * ebing_sp_base * _or(sch_bonus.get("spMult"), 1.0) + sp_bonus)
+	var stat_delta := {"stamina": r1(d_stat.stamina), "brain": r1(d_stat.brain), "mood": r1(d_stat.mood), "stress": r1(d_stat.stress), "efficiency": r1(d_stat.efficiency)}
+	var thinking_gain := r1(d_think)
+
+	var week_event_out = null
+	if state.weekEvent is Dictionary and not state.weekEvent.is_empty():
+		var we: Dictionary = state.weekEvent
+		week_event_out = {"id": we.id, "name": we.name, "icon": we.icon, "desc": we.desc, "neg": (true if we.get("neg") else false)}
+
+	return {
+		"round": state.round, "weekEvent": week_event_out,
+		"weekCourses": (state.get("weekCourses", []) if state.get("weekCourses") is Array else []).duplicate(),
+		"gains": gains, "totalExp": total_exp, "spGain": sp_gain, "spBonus": r1(sp_bonus), "statDelta": stat_delta, "thinkingGain": thinking_gain, "logicGain": r1(d_logic),
+		"lines": lines, "expMod": r2(exp_mod), "effEff": eff_eff, "spring": spring,
+		"habits": habits_on.map(func(h): return h.id), "personalities": pers_ids.duplicate(),
+		"playCounts": play_counts, "cellInfo": cell_info, "placedCount": placed.size(),
+		"mathThinkGain": r1(math_think_gain), "morningPlaced": morning_placed, "exclaimCount": exclaim_count,
+		"mathBoostCount": math_boost_tiles, "langAccCount": lang_acc_tiles,
+		"comboOk": combo_kewai and combo_math,
+	}
+
+
+func apply_daily(state: Dictionary, summary: Dictionary) -> void:
+	for s in SUBJECT_IDS:
+		state.exp[s] = r1(float(state.exp[s]) + float(summary.gains[s]))
+	state.sp = r1((float(state.sp) + float(summary.spGain)) * float(_or(summary.get("spMultEvent"), 1.0)))
+	state.thinking = clamp(r1(float(state.thinking) + float(summary.thinkingGain)), 0.0, 100.0)
+	state.logic = clamp(r1(_or0(state.get("logic")) + _or0(summary.get("logicGain"))), 0.0, 100.0)
+	for k in STAT_KEYS:
+		state.stats[k] = clamp(r1(float(state.stats[k]) + float(summary.statDelta[k])), 0.0, 100.0)
+	if state.energyRounds > 0:
+		state.energyRounds -= 1.0
+	state.pendingSpMult = 1.0
+	# 任务奖励：数学强化（当周数学经验 ×1.15）
+	if summary.get("pendingMathMult"):
+		state.exp.math = r1(float(state.exp.math) + float(summary.gains.math) * (float(summary.pendingMathMult) - 1.0))
+	# counters
+	var placed_ids: Array = []
+	for i in HABIT_IDX:
+		var b = state.board[i].get("behavior")
+		if b != null:
+			placed_ids.append(b.id)
+	if placed_ids.has("listen") or placed_ids.has("homework"):
+		state.counters.listenHomework = _or0(state.counters.get("listenHomework")) + 1.0
+	if placed_ids.has("handup"):
+		state.counters.handupPlaced = _or0(state.counters.get("handupPlaced")) + 1.0
+	if placed_ids.has("notes"):
+		state.counters.notesPlaced = _or0(state.counters.get("notesPlaced")) + 1.0
+	state.counters.mathThink = r1(_or0(state.counters.get("mathThink")) + _or0(summary.get("mathThinkGain")))
+	state.counters.morningPlaced = _or0(state.counters.get("morningPlaced")) + _or0(summary.get("morningPlaced"))
+	if state.get("equippedMethods", []).has("contest"):
+		state.counters.contestEvents = _or0(state.counters.get("contestEvents")) + 1.0
+	state.counters.calmStreak = _or0(state.counters.get("calmStreak")) + 1.0 if state.stats.stress <= 50.0 else 0.0
+	# 通用习惯累计：错题复盘=自习课时格；运动习惯=体育运动玩耍格
+	if state.get("weekCourses", []).has("self"):
+		state.genericTrack.review = _or0(state.genericTrack.get("review")) + 1.0
+	var sports_plays := 0
+	for i in CENTER_IDX:
+		var c: Dictionary = state.board[i]
+		if c.kind == "play" and c.content == "sports":
+			sports_plays += 1
+	if sports_plays > 0:
+		state.genericTrack.exercise = _or0(state.genericTrack.get("exercise")) + sports_plays
+	# 熬夜成瘾：连续 3 周刷题格 ≥2 固化；固化后连续 3 周早睡自愈
+	var grind_n := 0
+	for i in CENTER_IDX:
+		var c: Dictionary = state.board[i]
+		if c.kind == "play" and c.content == "grind":
+			grind_n += 1
+	var sleep_n := 0
+	for i in HABIT_IDX:
+		var b = state.board[i].get("behavior")
+		if b != null and b.id == "sleep":
+			sleep_n += 1
+	state.counters.nightStreak = _or0(state.counters.get("nightStreak")) + 1.0 if grind_n >= 2 else 0.0
+	state.counters.earlySleepStreak = _or0(state.counters.get("earlySleepStreak")) + 1.0 if sleep_n >= 1 else 0.0
+	if not state.negativeHabits.has("nightOwl") and _or0(state.counters.get("nightStreak")) >= 3.0:
+		state.negativeHabits.append("nightOwl")
+		state.counters.nightStreak = 0.0
+		state.roundNotes.append({"type": "negative", "text": "💢 负面固化：「熬夜成瘾」——效率 -5%，连续 3 周早睡可自愈", "tone": "bad"})
+	elif state.negativeHabits.has("nightOwl") and _or0(state.counters.get("earlySleepStreak")) >= 3.0:
+		var nh: Array = []
+		for h in state.negativeHabits:
+			if h != "nightOwl":
+				nh.append(h)
+		state.negativeHabits = nh
+		state.counters.earlySleepStreak = 0.0
+		state.thinking = clamp(r1(float(state.thinking) + 2.0), 0.0, 100.0)
+		state.roundNotes.append({"type": "negative", "text": "🌅 连续 3 周早睡：「熬夜成瘾」自愈，转化为思考 +2", "tone": "gain"})
+	# 沉迷手机统计：本周未替换的玩耍格过半
+	var play_cells: Array = []
+	for i in CENTER_IDX:
+		if state.board[i].kind == "play":
+			play_cells.append(i)
+	var unreplaced := 0
+	for i in play_cells:
+		if state.board[i].get("replacedBy") == null:
+			unreplaced += 1
+	if not play_cells.is_empty() and unreplaced >= ceil(float(play_cells.size()) / 2.0):
+		state.counters.playHeavyStreak = _or0(state.counters.get("playHeavyStreak")) + 1.0
+	else:
+		state.counters.playHeavyStreak = 0.0
+	# 学习准备度：无负向落位 且 压力≤50 且 心情≥50 → +1
+	var has_neg := false
+	var landing: Array = state.get("behaviorLanding") if state.get("behaviorLanding") is Array else []
+	for idx in landing:
+		var b = state.board[idx].get("behavior")
+		if b != null and BEHAVIORS.get(b.id, {}).get("positive") == false:
+			has_neg = true
+			break
+	if not has_neg and state.stats.stress <= 50.0 and state.stats.mood >= 50.0 and float(state.prep) < PREP_MAX:
+		state.prep = float(state.prep) + 1.0
+		summary.prepGain = 1.0
+		state.roundNotes.append({"type": "prep", "text": "🎒 学习准备度 +%s（%s/%s）：本周无负向行为、压力≤50、心情≥50" % [str(int(state.prep)), str(int(state.prep)), str(int(PREP_MAX))], "tone": "gain"})
+
+# ============ 考试局 ============
+func weighted_subject_pick(weights: Dictionary, rng: Callable):
+	var total := 0.0
+	for k in SUBJECT_IDS:
+		total += max(0.0, _or0(weights.get(k)))
+	if total <= 0.0:
+		return null
+	var x: float = rng.call() * total
+	for k in SUBJECT_IDS:
+		x -= max(0.0, _or0(weights.get(k)))
+		if x <= 0.0:
+			return k
+	return SUBJECT_IDS[0]
+
+
+func exam_week_base(round) -> float:
+	return 0.5 + 0.1 * (max(1.0, float(round)) - 1.0)
+
+
+func spin_exam_board(state: Dictionary, rng: Callable, events: Array) -> Array:
+	state.board = make_board(state.methods)
+	state.roundNotes = []
+	var subs: Array = state.examSubjects if state.examSubjects is Array else ["chinese", "math", "english"]
+	var weights := {}
+	for s in subs:
+		if state.exam.full.get(s):
+			weights[s] = 0.0
+		else:
+			weights[s] = BOSS_MATH_WEIGHT if s == "math" else 1.0
+	var feat := school_feature(state)
+	var mock_star: bool = state.get("mockEvent") is Dictionary and state.mockEvent.id == "mockStar"
+	var week_base: float = exam_week_base(state.round) * (1.2 if mock_star else 1.0) * (feat.hardBias if (_or(feat.get("hardBias"), 1.0) != 1.0 and state.examType != "final") else 1.0)
+	for idx in CENTER_IDX:
+		var cell: Dictionary = state.board[idx]
+		var subject = weighted_subject_pick(weights, rng)
+		if subject == null:
+			cell.kind = "empty"
+			cell.content = null
+			continue
+		var types: Array = []
+		for q in QUESTION_TYPES:
+			if q.subject == subject:
+				types.append(q)
+		var qt: Dictionary = pick_one(types, rng)
+		cell.kind = "question"
+		cell.content = subject
+		cell.question = {"id": qt.id, "subject": qt.subject, "name": qt.name, "base": r1(float(qt.base) * week_base), "simple": (true if qt.get("simple") else false), "hard": (true if qt.get("hard") else false), "calc": (true if qt.get("calc") else false), "icon": str(SUBJECTS[qt.subject].icon)}
+	state.behaviorLanding = behavior_pool_landing(state, state.exam.pool, rng, OUTER_SLOTS)
+	return events
+
+
+func setup_exam_round(state: Dictionary, rng: Callable) -> Array:
+	spin_exam_board(state, rng, [])
+	state.settled = false
+	state.lastSummary = null
+	state.spin = _or0(state.get("spin")) + 1.0
+	return []
+
+
+func start_exam(state: Dictionary, rng: Callable) -> Array:
+	var events: Array = [{"type": "examStart"}]
+	var unit := unit_of(state)
+	state.phase = "exam"
+	state.round = 1.0
+	state.maxRound = _or(unit.get("weeks"), 6.0)
+	state.examType = _or(unit.get("examType"), "final")
+	state.examSubjects = exam_subjects_of(state, unit)
+	state.examFull = state.examSubjects.size() * FULL_SCORE
+	# 考前休整
+	state.stats.brain = clamp(r1(float(state.stats.brain) + 10.0), 0.0, 100.0)
+	state.stats.stamina = clamp(r1(float(state.stats.stamina) + 5.0), 0.0, 100.0)
+	state.stats.stress = clamp(r1(float(state.stats.stress) - 5.0), 0.0, 100.0)
+	state.sessionLog = []
+	state.usedClearing = false
+	state.shop = null
+	state.settled = false
+	state.awaitingOffer = false
+	state.offer = null
+	state.awaitingHabitOffer = false
+	state.habitOffer = null
+	state.lastSummary = null
+	state.examPrepUsed = false
+	state.sprintSubject = null
+	# 考场紧张：压力>70 首回合答题池正向全变「紧张」
+	var start_pool: Array = EXAM_START_POOL.duplicate()
+	if float(state.stats.stress) > 70.0:
+		var mapped: Array = []
+		for id in start_pool:
+			mapped.append("nervous" if (id == "review" or id == "check" or id == "focus") else id)
+		start_pool = mapped
+	# 模考事件：12% 黑马 / 10% 失利
+	if unit.get("examType") == "mock":
+		var roll: float = rng.call()
+		if roll < 0.12:
+			state.mockEvent = {"id": "mockStar", "name": "模考黑马", "mult": 1.2}
+		elif roll < 0.22:
+			state.mockEvent = {"id": "mockFail", "name": "模考失利", "stress": 8.0}
+			state.stats.stress = clamp(r1(float(state.stats.stress) + 8.0), 0.0, 100.0)
+		else:
+			state.mockEvent = null
+		if state.get("mockEvent") is Dictionary:
+			events.append({"type": "mockEvent", "mock": state.mockEvent})
+	else:
+		state.mockEvent = null
+	var scores := {}
+	var full := {}
+	var raw_by := {}
+	for s in state.examSubjects:
+		scores[s] = 0.0
+		full[s] = false
+		raw_by[s] = 0.0
+	var pool: Array = []
+	for id in start_pool:
+		pool.append({"uid": "a" + str(int(state.nextUid)), "id": id})
+		state.nextUid = float(state.nextUid) + 1.0
+	state.exam = {
+		"sprintSubject": null,
+		"sprintMult": 1.1,
+		"examType": state.examType,
+		"subjects": state.examSubjects.duplicate(),
+		"scores": scores,
+		"full": full,
+		"answered": 0.0,
+		"finished": false,
+		"total": 0.0,
+		"rawTotal": 0.0,
+		"rawBySubject": raw_by,
+		"pool": pool,
+	}
+	if float(state.stats.stress) > 70.0:
+		events.append({"type": "examNervous"})
+	for e in setup_exam_round(state, rng):
+		events.append(e)
+	return events
+
+
+func stat_mods(st: Dictionary) -> Dictionary:
+	return {
+		"brain": r2(max(0.5, float(st.brain) / 50.0)),
+		"mood": 1.2 if float(st.mood) >= 70.0 else (0.8 if float(st.mood) < 30.0 else 1.0),
+		"stress": 0.8 if float(st.stress) > 70.0 else 1.0,
+		"stamina": 0.8 if float(st.stamina) < 30.0 else 1.0,
+	}
+
+
+func exam_stat(state: Dictionary) -> Dictionary:
+	var st_snap: Dictionary = state.stats.duplicate()
+	if state.negativeHabits.has("fidget"):
+		st_snap.brain = r1(float(st_snap.brain) * 0.95)
+	var sm := stat_mods(st_snap)
+	var bal := 1.0
+	for p in get_personalities(state):
+		if p.id == "balanced":
+			bal = 1.05
+	var stat_mod := float(sm.brain) * float(sm.mood) * float(sm.stress) * float(sm.stamina) * bal
+	return {"sm": sm, "bal": bal, "statMod": stat_mod}
+
+
+func exam_method(state: Dictionary, subject: String) -> Dictionary:
+	var power := method_power(state)
+	var lv_kewai := method_lv(state, "kewai")
+	var lv_mind := method_lv(state, "mindmap")
+	var lv_pomo := method_lv(state, "pomodoro")
+	var lv_contest := method_lv(state, "contest")
+	var lv_morning := method_lv(state, "morning")
+	var mult := 1.0
+	var notes: Array = []
+	if lv_pomo:
+		var m := 1.0 + (0.04 + 0.015 * (lv_pomo - 1.0)) * power
+		mult *= m
+		notes.append("⏱️番茄钟×" + to_fixed(m, 3))
+	if subject == "chinese" or subject == "english":
+		if lv_kewai:
+			var m := 1.0 + (0.15 + 0.02 * (lv_kewai - 1.0)) * power
+			mult *= m
+			notes.append("📗课外阅读×" + to_fixed(m, 2))
+	if subject == "chinese" and lv_morning:
+		var m := 1.0 + (0.15 + 0.04 * (lv_morning - 1.0)) * power
+		mult *= m
+		notes.append("☀️晨读计划×" + to_fixed(m, 2))
+	if subject == "math":
+		if lv_mind:
+			var m := 1.0 + (0.08 + 0.03 * (lv_mind - 1.0)) * power
+			mult *= m
+			notes.append("🧭思维导图×" + to_fixed(m, 2))
+		if lv_contest:
+			var m := 1.0 + (0.15 + 0.04 * (lv_contest - 1.0)) * power
+			mult *= m
+			notes.append("🏆竞赛训练×" + to_fixed(m, 2))
+	return {"mult": mult, "notes": notes}
+
+
+func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
+	var st: Dictionary = state.stats
+	var es := exam_stat(state)
+	var sm: Dictionary = es.sm
+	var stat_mod := float(es.statMod)
+	var pers := get_personalities(state)
+	# 崩溃边缘（压力>85）思考减半
+	var thinking_mult := (1.0 + float(state.thinking) / 100.0) * (0.5 if float(st.stress) > 85.0 else 1.0)
+	var logic_mult: float = 1.0 + _or0(state.get("logic")) / 200.0
+	var sprint_subject = state.exam.get("sprintSubject")
+	var temp_scores := {}
+	for k in state.exam.scores:
+		temp_scores[k] = state.exam.scores[k]
+	var answers: Array = []
+	var lines: Array = []
+	var d_stamina := 0.0
+	var d_stress := 0.0
+	var gain_by_subject := {}
+	var raw_by_subject := {}
+	for s in state.examSubjects:
+		gain_by_subject[s] = 0.0
+		raw_by_subject[s] = 0.0
+	var raw_total := 0.0
+
+	var q_cells: Array = []
+	for i in CENTER_IDX:
+		if state.board[i].kind == "question":
+			q_cells.append(i)
+	var q_map := {}
+	for qc in q_cells:
+		q_map[qc] = {"idx": qc, "mult": 1.0, "skip": false, "notes": [], "checkHit": false, "checkTried": false, "checkP": 0.0}
+	var stamina_left := float(st.stamina)
+	var behavior_infos: Array = []
+
+	for idx in HABIT_IDX:
+		var b = state.board[idx].get("behavior")
+		if b == null:
+			continue
+		var def: Dictionary = ANSWER_BEHAVIORS[b.id]
+		var affected: Array = []
+		for n in NEIGHBORS[idx]:
+			if q_map.has(n):
+				affected.append(n)
+		var info := {"idx": idx, "id": b.id, "name": def.name, "icon": def.icon, "kind": def.kind, "affected": affected.duplicate(), "triggered": false, "note": ""}
+		if affected.is_empty():
+			info.note = "未邻接题目，未触发"
+			behavior_infos.append(info)
+			continue
+		if b.id == "review":
+			if stamina_left >= 1.0:
+				stamina_left -= 1.0
+				d_stamina -= 1.0
+				info.triggered = true
+				for qc in affected:
+					var q: Dictionary = state.board[qc].question
+					var m := 1.2 * 1.1 if q.id == "yingyong" else 1.2
+					q_map[qc].mult *= m
+					q_map[qc].notes.append("🔍审题×" + to_fixed(m, 2))
+				info.note = "邻接 %s 题，体力 -1" % str(affected.size())
+			else:
+				info.note = "体力不足，未能审题"
+		elif b.id == "check":
+			if stamina_left >= 1.0:
+				stamina_left -= 1.0
+				d_stamina -= 1.0
+				info.triggered = true
+				var hits := 0
+				for qc in affected:
+					var q: Dictionary = state.board[qc].question
+					var p: float = 0.5 if q.get("calc") else 0.3
+					q_map[qc].checkTried = true
+					q_map[qc].checkP = p
+					if rng.call() < p:
+						q_map[qc].mult *= 1.25
+						q_map[qc].checkHit = true
+						q_map[qc].notes.append("✅检查×1.25")
+						hits += 1
+				info.note = "邻接 %s 题，重算命中 %s 题，体力 -1" % [str(affected.size()), str(hits)]
+			else:
+				info.note = "体力不足，未能检查"
+		elif b.id == "focus":
+			info.triggered = true
+			for qc in affected:
+				q_map[qc].mult *= 1.3
+				q_map[qc].notes.append("🎯专注×1.30")
+			var all_hard := true
+			for qc in affected:
+				if not state.board[qc].question.get("hard"):
+					all_hard = false
+					break
+			var stress_add := 0.5 if all_hard else 1.0
+			d_stress += stress_add
+			info.note = "邻接 %s 题（×1.3），压力 +%s%s" % [str(affected.size()), str(stress_add), "（全是难题）" if all_hard else ""]
+		elif b.id == "guess":
+			info.triggered = true
+			for qc in affected:
+				q_map[qc].mult *= 0.6
+				q_map[qc].notes.append("🎲蒙题×0.60")
+			info.note = "邻接 %s 题（×0.6）" % str(affected.size())
+		elif b.id == "nervous":
+			info.triggered = true
+			for qc in affected:
+				q_map[qc].mult *= 0.8
+				q_map[qc].notes.append("😰紧张×0.80")
+			var all_simple := true
+			for qc in affected:
+				if not state.board[qc].question.get("simple"):
+					all_simple = false
+					break
+			var stress_add := 0.5 if all_simple else 1.0
+			d_stress += stress_add
+			info.note = "邻接 %s 题（×0.8），压力 +%s%s" % [str(affected.size()), str(stress_add), "（全是简单题）" if all_simple else ""]
+		elif b.id == "skip":
+			info.triggered = true
+			var target = affected[0]
+			for qc in affected:
+				if float(state.board[qc].question.base) > float(state.board[target].question.base):
+					target = qc
+			q_map[target].skip = true
+			q_map[target].notes.append("⏭️跳过")
+			d_stamina += 1.0
+			stamina_left += 1.0
+			info.skipTarget = target
+			info.note = "跳过邻接题目中基础分最高的一题（%s），体力 +1" % str(state.board[target].question.name)
+		behavior_infos.append(info)
+
+	for qc in q_cells:
+		var cell: Dictionary = state.board[qc]
+		var q: Dictionary = cell.question
+		var sub: Dictionary = SUBJECTS[q.subject]
+		var lvl_idx: int = level_of_exp(state.exp.get(q.subject))
+		var k_coeff := float(LEVELS[lvl_idx].coeff)
+		var em := exam_method(state, q.subject)
+		var method_mult := float(em.mult)
+		var method_notes: Array = em.notes
+		var lv_meta_e := method_lv(state, "metacog")
+		if lv_meta_e:
+			var m := 1.0 + 0.02 + 0.01 * lv_meta_e
+			method_mult *= m
+			method_notes.append("🪞元认知×" + to_fixed(m, 2))
+		var hm := exam_habit(state, q.subject)
+		var habit_mult := float(hm.mult)
+		var habit_notes: Array = hm.notes
+		var qm: Dictionary = q_map[qc]
+		var behavior_mult := 0.0 if qm.skip else float(qm.mult)
+		var sprint_mult: float = _or(state.exam.get("sprintMult"), 1.1)
+		var sprint := sprint_mult if sprint_subject == q.subject else 1.0
+		var raw: float = r1(float(q.base) * sprint * k_coeff * thinking_mult * logic_mult * stat_mod * method_mult * habit_mult * behavior_mult)
+		var remaining: float = max(0.0, r1(FULL_SCORE - float(temp_scores[q.subject])))
+		var gain: float = r1(min(raw, remaining))
+		temp_scores[q.subject] = r1(min(FULL_SCORE, float(temp_scores[q.subject]) + gain))
+		gain_by_subject[q.subject] = r1(float(gain_by_subject[q.subject]) + gain)
+		raw_by_subject[q.subject] = r1(float(raw_by_subject[q.subject]) + raw)
+		raw_total = r1(raw_total + raw)
+
+		answers.append({
+			"cellIdx": qc, "subject": q.subject, "q": q, "behaviors": qm.notes.duplicate(), "skip": qm.skip, "checkHit": qm.checkHit, "checkTried": qm.checkTried,
+			"base": q.base, "kCoeff": k_coeff, "thinkingMult": r2(thinking_mult), "statMod": r2(stat_mod), "methodMult": r2(method_mult), "methodNotes": method_notes.duplicate(), "habitMult": r2(habit_mult), "habitNotes": habit_notes.duplicate(), "behaviorMult": r2(behavior_mult),
+			"raw": raw, "gain": gain, "capped": raw > gain + 1e-9,
+		})
+
+		if qm.skip:
+			lines.append({"type": "behavior", "value": 0.0, "text": "⏭️ %s %s·%s：邻接「跳过」，放弃作答记 0 分" % [str(sub.icon), str(sub.name), str(q.name)], "tone": "bad"})
+		else:
+			var factors: Array = []
+			factors.append(("基础 %s 🎒冲刺×1.10" % str(q.base)) if sprint != 1.0 else ("基础 %s" % str(q.base)))
+			factors.append("等级 ×" + to_fixed(k_coeff, 2))
+			factors.append("思考 ×" + to_fixed(thinking_mult, 2))
+			factors.append("属性 ×" + to_fixed(stat_mod, 2))
+			if method_mult != 1.0:
+				factors.append("方法 %s ×%s" % [" ".join(method_notes), to_fixed(method_mult, 2)])
+			if habit_mult != 1.0:
+				factors.append("习惯 %s ×%s" % [" ".join(habit_notes), to_fixed(habit_mult, 3)])
+			if not qm.notes.is_empty():
+				factors.append("行为 %s = ×%s" % [" ".join(qm.notes), to_fixed(qm.mult, 2)])
+			var t := "%s %s·%s：%s = %s 分" % [str(sub.icon), str(sub.name), str(q.name), " × ".join(factors), to_fixed(raw, 1)]
+			if gain < raw:
+				t += " → 封顶 +" + to_fixed(gain, 1)
+			else:
+				t += " → +" + to_fixed(gain, 1)
+			lines.append({"type": "course", "subject": q.subject, "value": gain, "cellIdx": qc, "text": t, "tone": "gain" if gain > 0 else "bad"})
+
+	for info in behavior_infos:
+		var is_neg: bool = info.kind == "negative"
+		lines.append({"type": "behavior", "value": 0.0, "text": "%s %s：%s" % [str(info.icon), str(info.name), str(info.note)], "tone": ("bad" if is_neg else "gain") if info.triggered else "info"})
+
+	for s in state.examSubjects:
+		if float(state.exam.scores[s]) < FULL_SCORE and float(temp_scores[s]) >= FULL_SCORE:
+			lines.append({"type": "event", "text": "🎉 %s已达满分 %s，之后不再刷新%s题！" % [str(SUBJECTS[s].name), str(int(FULL_SCORE)), str(SUBJECTS[s].name)], "tone": "hobby"})
+
+	# 元认知复盘：每场 1 次（首周触发）
+	var lv_meta_d := method_lv(state, "metacog")
+	if lv_meta_d and float(state.round) == 1.0:
+		var low = null
+		for a in answers:
+			if a.skip:
+				continue
+			if low == null or float(a.kCoeff) < float(low.kCoeff):
+				low = a
+		if low != null:
+			var bonus := r1(float(low.raw) * 1.25 - float(low.raw))
+			var sub: String = low.subject
+			var remain: float = max(0.0, r1(FULL_SCORE - float(temp_scores[sub])))
+			var add: float = r1(min(bonus, remain))
+			temp_scores[sub] = r1(float(temp_scores[sub]) + add)
+			gain_by_subject[sub] = r1(float(gain_by_subject[sub]) + add)
+			raw_total = r1(raw_total + bonus)
+			low.methodNotes.append("🪞复盘重算×1.25")
+			low.raw = r1(float(low.raw) * 1.25)
+			low.gain = r1(float(low.gain) + add)
+			lines.append({"type": "method", "text": "🪞 元认知复盘：%s·%s 重算 ×1.25（+%s）" % [str(SUBJECTS[sub].name), str(low.q.name), to_fixed(add, 1)], "tone": "gain"})
+
+	var total_before := r1(float(state.exam.total))
+	var total_gain := 0.0
+	for s in state.examSubjects:
+		total_gain += _or0(gain_by_subject.get(s))
+	total_gain = r1(total_gain)
+	return {
+		"round": state.round, "answers": answers, "behaviors": behavior_infos, "lines": lines, "gainBySubject": gain_by_subject, "totalGain": total_gain, "totalBefore": total_before,
+		"rawBySubject": raw_by_subject, "rawTotal": raw_total, "rawGainBySubject": raw_by_subject.duplicate(),
+		"totalAfter": r1(total_before + total_gain),
+		"statDelta": {"stamina": r1(d_stamina), "stress": r1(d_stress)},
+		"statMod": r2(stat_mod), "statMods": sm, "thinkingMult": r2(thinking_mult),
+	}
+
+
+func apply_exam(state: Dictionary, summary: Dictionary) -> void:
+	var subs: Array = state.examSubjects
+	for s in subs:
+		state.exam.scores[s] = r1(clamp(float(state.exam.scores[s]) + _or0(summary.gainBySubject.get(s)), 0.0, FULL_SCORE))
+		if float(state.exam.scores[s]) >= FULL_SCORE - 1e-9:
+			state.exam.scores[s] = FULL_SCORE
+			state.exam.full[s] = true
+	var total := 0.0
+	for s in subs:
+		total += float(state.exam.scores[s])
+	state.exam.total = r1(total)
+	state.exam.rawTotal = r1(_or0(state.exam.get("rawTotal")) + float(summary.rawTotal))
+	for s in subs:
+		state.exam.rawBySubject[s] = r1(_or0(state.exam.rawBySubject.get(s)) + _or0(summary.rawBySubject.get(s)))
+	state.exam.answered = float(state.exam.answered) + summary.answers.size()
+	state.stats.stamina = clamp(r1(float(state.stats.stamina) + float(summary.statDelta.stamina)), 0.0, 100.0)
+	state.stats.stress = clamp(r1(float(state.stats.stress) + float(summary.statDelta.stress)), 0.0, 100.0)
+	var all_full := true
+	for s in subs:
+		if not state.exam.full[s]:
+			all_full = false
+			break
+	if all_full:
+		state.exam.finished = true
+	state.exam.sprintSubject = null
+	summary.totalAfter = float(state.exam.total)
+	var full_now: Array = []
+	for s in subs:
+		if state.exam.full[s]:
+			full_now.append(s)
+	summary.fullNow = full_now
+	summary.allFull = all_full
+
+# ============ 推进 / 结算 ============
+func advance(state: Dictionary, rng: Callable) -> Dictionary:
+	var events: Array = []
+	if state.phase == "daily":
+		if float(state.round) < float(state.maxRound):
+			state.round = float(state.round) + 1.0
+			for e in setup_daily_round(state, rng):
+				events.append(e)
+			return {"ok": true, "events": events}
+		for e in end_daily(state, rng):
+			events.append(e)
+		return {"ok": true, "events": events}
+	if state.phase == "exam":
+		if float(state.round) < float(state.maxRound) and not state.exam.finished:
+			state.round = float(state.round) + 1.0
+			for e in setup_exam_round(state, rng):
+				events.append(e)
+			return {"ok": true, "events": events}
+		# 考试局结束 → 下一 unit / 学段收尾
+		var stg := stage_of(state)
+		var next_idx: int = int(_or0(state.get("unitIndex"))) + 1
+		if next_idx < stg.units.size():
+			state.unitIndex = next_idx
+			var unit: Dictionary = stg.units[next_idx]
+			if unit.kind == "exam":
+				for e in start_exam(state, rng):
+					events.append(e)
+			else:
+				state.phase = "daily"
+				events.append({"type": "newDaily", "dailyIndex": next_idx})
+				for e in start_daily(state, rng):
+					events.append(e)
+			return {"ok": true, "events": events}
+		for e in finish_stage(state):
+			events.append(e)
+		return {"ok": true, "events": events}
+	return {"ok": false, "error": "当前阶段无法推进"}
+
+
+func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
+	if state.settled:
+		return {"ok": false, "error": "本周已经结算过了"}
+	if state.phase == "daily":
+		var events: Array = []
+		accumulate_habits(state, events)
+		accumulate_negative_habits(state, events)
+		var summary := compute_daily(state)
+		evaluate_quest(state, summary, events)
+		apply_daily(state, summary)
+		check_method_unlocks(state, rng, events)
+		check_logic_unlocks(state, events)
+		state.counters.weekClears = 0.0
+		state.lastSummary = summary
+		state.settled = true
+		state.sessionLog.append({"round": state.round, "title": "第 %s 周 · 课程周结算" % str(int(state.round)), "lines": summary.lines, "summary": {"totalExp": summary.totalExp, "spGain": summary.spGain, "statDelta": summary.statDelta, "thinkingGain": summary.thinkingGain, "gains": summary.gains}})
+		if int(state.round) % SHOP_EVERY == 0:
+			events.append({"type": "shopHint"})
+		return {"ok": true, "summary": summary, "events": events}
+	if state.phase == "exam":
+		var summary := compute_exam_round(state, rng)
+		apply_exam(state, summary)
+		state.lastSummary = summary
+		state.settled = true
+		state.sessionLog.append({"round": state.round, "title": "第 %s 周 · 期末作答" % str(int(state.round)), "lines": summary.lines, "summary": {"totalGain": summary.totalGain, "totalAfter": summary.totalAfter, "gainBySubject": summary.gainBySubject, "statDelta": summary.statDelta}})
+		return {"ok": true, "summary": summary, "events": []}
+	return {"ok": false, "error": "当前阶段无法结算"}
+
+
+func next_round(state: Dictionary, rng: Callable) -> Dictionary:
+	if not state.settled:
+		return {"ok": false, "error": "请先结算本周"}
+	return advance(state, rng)
+
+
+func start_daily(state: Dictionary, rng: Callable) -> Array:
+	var events: Array = []
+	var unit := unit_of(state)
+	state.phase = "daily"
+	state.round = 1.0
+	state.maxRound = _or(unit.get("weeks"), 8.0)
+	state.sessionLog = []
+	state.shop = null
+	state.usedClearing = false
+	state.posDryStreak = 0.0
+	state.springTripActive = false
+	state.settled = false
+	state.awaitingOffer = false
+	state.offer = null
+	state.awaitingHabitOffer = false
+	state.habitOffer = null
+	state.lastSummary = null
+	for e in setup_daily_round(state, rng):
+		events.append(e)
+	return events
+
+
+func end_daily(state: Dictionary, rng: Callable) -> Array:
+	var events: Array = []
+	state.sessionLog.append({
+		"round": "转换", "title": "本局结束",
+		"lines": [{"type": "stat", "text": "📚 知识经验、积分、背包与方法直接带入下一局；自然恢复改到学段结束（体力 +10 / 压力 -8 / 心情 +8）", "tone": "stat"}],
+		"summary": null,
+	})
+	var stg := stage_of(state)
+	var next_idx: int = int(_or0(state.get("unitIndex"))) + 1
+	if next_idx < stg.units.size():
+		state.unitIndex = next_idx
+		var unit: Dictionary = stg.units[next_idx]
+		if unit.kind == "exam":
+			for e in start_exam(state, rng):
+				events.append(e)
+		else:
+			state.phase = "daily"
+			events.append({"type": "newDaily", "dailyIndex": next_idx})
+			for e in start_daily(state, rng):
+				events.append(e)
+		return events
+	for e in finish_stage(state):
+		events.append(e)
+	return events
+
+
+func finish_stage(state: Dictionary) -> Array:
+	var events: Array = []
+	var stg := stage_of(state)
+	var unit: Dictionary = stg.units[int(_or0(state.get("unitIndex")))]
+	if not unit.is_empty() and unit.kind == "exam" and state.phase == "exam":
+		state.result = compute_result(state)
+		events.append({"type": "examFinished", "result": state.result})
+		if unit.get("examType") == "gaokao":
+			state.stageAfter = "ending"
+	else:
+		state.result = stage_report(state)
+		events.append({"type": "stageFinished", "result": state.result})
+	state.phase = "result"
+	state.stageAfter = stg.after.type if stg.get("after") is Dictionary else "stage"
+	state.shop = null
+	return events
+
+
+# ============ 抽取 / 移除 / 消耗品 ============
+func draw_method_pick(state: Dictionary, rng: Callable):
+	var owned: Array = state.get("methods", [])
+	var equipped: Array = state.get("equippedMethods", [])
+	var cands: Array = []
+	for m in owned:
+		if float(m.lv) < float(METHODS[m.id].maxLv):
+			cands.append({"id": m.id, "w": 6.0 if equipped.has(m.id) else 4.0})
+	if cands.is_empty():
+		return null
+	var total := 0.0
+	for c in cands:
+		total += float(c.w)
+	var x: float = rng.call() * total
+	var pick: Dictionary = cands[cands.size() - 1]
+	for c in cands:
+		x -= float(c.w)
+		if x <= 0.0:
+			pick = c
+			break
+	return pick.id
+
+
+func draw_behavior_pick(state: Dictionary, rng: Callable) -> Dictionary:
+	var is_exam: bool = state.phase == "exam"
+	var pool: Array = state.exam.pool if is_exam else state.habitPool
+	if pool.size() >= OUTER_SLOTS:
+		return {"ok": false, "needReplace": true, "error": "池子已满 12 张，请在池子里选一张替换"}
+	if rng.call() < METHOD_OFFER_RATE:
+		var mid = draw_method_pick(state, rng)
+		if mid != null:
+			var cur = null
+			for m in state.methods:
+				if m.id == mid:
+					cur = m
+					break
+			cur.progress = _or0(cur.get("progress")) + 1.0
+			var ev: Dictionary
+			if float(cur.progress) >= method_up_need(float(cur.lv)):
+				cur.lv = float(cur.lv) + 1.0
+				cur.progress = 0.0
+				ev = {"type": "methodUp", "id": mid, "lv": cur.lv, "byDraw": true}
+			else:
+				ev = {"type": "methodProgress", "id": mid, "progress": cur.progress}
+			return {"ok": true, "method": true, "event": ev}
+	var weights: Dictionary = ANSWER_OFFER_W if is_exam else BEHAVIOR_OFFER_W
+	var all: Array = ANSWER_POOL if is_exam else BEHAVIOR_POOL
+	var neg_habits: Array = state.get("negativeHabits", [])
+	var week_ev: Dictionary = state.get("weekEvent") if state.get("weekEvent") is Dictionary else {}
+	var pos_mod: float = (0.5 if float(state.stats.mood) < 30.0 else 1.0) * (0.5 if week_ev.get("id") == "rebel" else 1.0) * (0.9 if neg_habits.has("distract") else 1.0)
+	var weighted: Array = []
+	for b in all:
+		var w: float = _or(weights.get(b.id), 10.0)
+		var is_neg: bool = (b.kind == "negative") if is_exam else (not b.positive)
+		weighted.append({"b": b, "w": w * (1.0 if is_neg else pos_mod)})
+	var total := 0.0
+	for wv in weighted:
+		total += float(wv.w)
+	var x: float = rng.call() * total
+	var pick: Dictionary = weighted[weighted.size() - 1]
+	for wv in weighted:
+		x -= float(wv.w)
+		if x <= 0.0:
+			pick = wv
+			break
+	var id: String = pick.b.id
+	if is_exam:
+		pool.append({"uid": "a" + str(int(state.nextUid)), "id": id})
+	else:
+		pool.append({"uid": "h" + str(int(state.nextUid)), "id": id, "tier": 1.0})
+	state.nextUid = float(state.nextUid) + 1.0
+	return {"ok": true, "id": id, "event": {"type": "pick", "kind": state.phase, "id": id}}
+
+
+func complete_draw_replace(state: Dictionary, uid, rng: Callable) -> Dictionary:
+	if state.get("pendingPick") == null:
+		return {"ok": false, "error": "没有待完成的抽取"}
+	var pool: Array = state.exam.pool if state.phase == "exam" else state.habitPool
+	var idx := -1
+	for i in range(pool.size()):
+		if pool[i].uid == uid:
+			idx = i
+			break
+	if idx < 0:
+		return {"ok": false, "error": "找不到要替换的行为"}
+	pool.pop_at(idx)
+	state.pendingPick = null
+	var r := draw_behavior_pick(state, rng)
+	if not r.ok:
+		state.pendingPick = {"kind": "draw"}
+		return r
+	return r
+
+
+func pool_of(state: Dictionary) -> Array:
+	return state.exam.pool if state.phase == "exam" else _or(state.get("habitPool"), [])
+
+
+func pool_def(state: Dictionary, id: String) -> Dictionary:
+	return ANSWER_BEHAVIORS.get(id, {}) if state.phase == "exam" else BEHAVIORS.get(id, {})
+
+
+func is_negative_copy(state: Dictionary, copy: Dictionary) -> bool:
+	var def := pool_def(state, copy.id)
+	return def.get("kind") == "negative" if state.phase == "exam" else not def.get("positive")
+
+
+func remove_negative_copy(state: Dictionary, uid) -> Dictionary:
+	var pool := pool_of(state)
+	var idx := -1
+	for i in range(pool.size()):
+		if pool[i].uid == uid:
+			idx = i
+			break
+	if idx < 0:
+		return {"ok": false, "error": "池子里找不到这张行为"}
+	var copy: Dictionary = pool[idx]
+	if not is_negative_copy(state, copy):
+		return {"ok": false, "error": "只能移除负向行为"}
+	pool.pop_at(idx)
+	for ci in HABIT_IDX:
+		var b = state.board[ci].get("behavior")
+		if b != null and b.uid == uid:
+			state.board[ci].behavior = null
+	state.counters.weekClears = _or0(state.counters.get("weekClears")) + 1.0
+	state.counters.clears = _or0(state.counters.get("clears")) + 1.0
+	var cured = null
+	var src2 = _neg_by_source(copy.id)
+	var still_in_pool := false
+	for c in pool:
+		if c.id == copy.id:
+			still_in_pool = true
+			break
+	if src2 != null and state.negativeHabits.has(src2.id) and not still_in_pool:
+		var nh: Array = []
+		for x in state.negativeHabits:
+			if x != src2.id:
+				nh.append(x)
+		state.negativeHabits = nh
+		state.negativeTrack[copy.id] = 0.0
+		cured = src2.id
+		state.thinking = clamp(r1(float(state.thinking) + 2.0), 0.0, 100.0)
+	return {"ok": true, "copy": copy, "cured": cured}
+
+
+func use_sticker(state: Dictionary, uid) -> Dictionary:
+	if state.settled:
+		return {"ok": false, "error": "本回合已经结算"}
+	if state.phase != "daily" and state.phase != "exam":
+		return {"ok": false, "error": "当前阶段不能使用"}
+	if float(state.consumables.sticker) <= 0.0:
+		return {"ok": false, "error": "没有错题订正贴了（小卖部 25 学习点/张）"}
+	var r := remove_negative_copy(state, uid)
+	if not r.ok:
+		return r
+	state.consumables.sticker = float(state.consumables.sticker) - 1.0
+	var events: Array = [{"type": "sticker", "id": r.copy.id, "kind": state.phase}]
+	if r.cured != null:
+		events.append({"type": "negCured", "id": r.cured})
+	return {"ok": true, "events": events}
+
+
+func use_mindcard(state: Dictionary, uid) -> Dictionary:
+	if state.settled:
+		return {"ok": false, "error": "本回合已经结算"}
+	if float(state.consumables.mindcard) <= 0.0:
+		return {"ok": false, "error": "没有心魔吞噬卡了（商城 60 积分）"}
+	var r := remove_negative_copy(state, uid)
+	if not r.ok:
+		return r
+	state.consumables.mindcard = float(state.consumables.mindcard) - 1.0
+	state.thinking = clamp(r1(float(state.thinking) + 2.0), 0.0, 100.0)
+	var events: Array = [{"type": "sticker", "id": r.copy.id, "kind": state.phase, "mindcard": true}]
+	if r.cured != null:
+		events.append({"type": "negCured", "id": r.cured})
+	events.append({"type": "mindcard", "think": 2.0})
+	return {"ok": true, "events": events}
+
+
+func use_checkup(state: Dictionary) -> Dictionary:
+	if float(state.consumables.checkup) <= 0.0:
+		return {"ok": false, "error": "没有体检卡了（商城 40 积分）"}
+	state.consumables.checkup = float(state.consumables.checkup) - 1.0
+	state.stats.stamina = clamp(r1(float(state.stats.stamina) + 15.0), 0.0, 100.0)
+	state.stats.brain = clamp(r1(float(state.stats.brain) + 15.0), 0.0, 100.0)
+	state.stats.stress = clamp(r1(float(state.stats.stress) - 15.0), 0.0, 100.0)
+	return {"ok": true, "events": [{"type": "checkup"}]}
+
+
+func use_sprint_card(state: Dictionary, subject: String) -> Dictionary:
+	if state.phase != "exam":
+		return {"ok": false, "error": "只能在考试中使用"}
+	if state.settled:
+		return {"ok": false, "error": "本周已结算，请下周再用"}
+	if float(state.consumables.sprint) <= 0.0:
+		return {"ok": false, "error": "没有考前冲刺卡了（商城 30 积分）"}
+	if not SUBJECT_IDS.has(subject):
+		return {"ok": false, "error": "未知科目"}
+	state.consumables.sprint = float(state.consumables.sprint) - 1.0
+	state.exam.sprintSubject = subject
+	state.exam.sprintMult = 1.2
+	return {"ok": true, "events": [{"type": "prepSprint", "subject": subject, "mult": 1.2}]}
+
+
+func use_quest_refresh(state: Dictionary, rng: Callable) -> Dictionary:
+	if float(state.consumables.questRefresh) <= 0.0:
+		return {"ok": false, "error": "没有任务刷新券了（商城 20 积分）"}
+	if state.get("questOffer") == null and state.get("quest") == null:
+		return {"ok": false, "error": "本周没有任务可刷新"}
+	state.consumables.questRefresh = float(state.consumables.questRefresh) - 1.0
+	state.questOffer = null
+	state.quest = null
+	var events := draw_quest_offer(state, rng)
+	events.append({"type": "questRefresh"})
+	return {"ok": true, "events": events}
+
+
+func use_talk(state: Dictionary) -> Dictionary:
+	if float(state.consumables.talk) <= 0.0:
+		return {"ok": false, "error": "没有谈心次数了（商城 25 积分）"}
+	state.consumables.talk = float(state.consumables.talk) - 1.0
+	state.stats.stress = clamp(r1(float(state.stats.stress) - 5.0), 0.0, 100.0)
+	state.stats.mood = clamp(r1(float(state.stats.mood) + 5.0), 0.0, 100.0)
+	return {"ok": true, "events": [{"type": "talk"}]}
+
+
+func use_method_clear(state: Dictionary, uid, _rng: Callable) -> Dictionary:
+	if state.settled:
+		return {"ok": false, "error": "本回合已经结算"}
+	if state.phase != "daily" and state.phase != "exam":
+		return {"ok": false, "error": "当前阶段不能使用错题本"}
+	if not state.get("equippedMethods", []).has("cuotiben"):
+		return {"ok": false, "error": "错题本未佩戴（主菜单「学习方法」里佩戴）"}
+	if state.usedClearing:
+		return {"ok": false, "error": ("错题本本场已经用过了" if state.phase == "exam" else "错题本本局已经用过了")}
+	var r := remove_negative_copy(state, uid)
+	if not r.ok:
+		return r
+	state.usedClearing = true
+	var events: Array = [{"type": "clear", "from": r.copy.id, "kind": state.phase}]
+	if r.cured != null:
+		events.append({"type": "negCured", "id": r.cured})
+	return {"ok": true, "events": events}
+
+
+func use_prep_sprint(state: Dictionary, subject: String) -> Dictionary:
+	if state.phase != "exam":
+		return {"ok": false, "error": "只能在期末考试中使用"}
+	if state.settled:
+		return {"ok": false, "error": "本周已结算，请下周再用"}
+	if state.get("examPrepUsed"):
+		return {"ok": false, "error": "本场冲刺已经用过了"}
+	if not SUBJECT_IDS.has(subject):
+		return {"ok": false, "error": "未知科目"}
+	if _or0(state.get("prep")) < PREP_SPRINT_COST:
+		return {"ok": false, "error": "准备度不足（需 %s，当前 %s）" % [str(int(PREP_SPRINT_COST)), str(int(_or0(state.get("prep"))))]}
+	state.prep = float(state.prep) - PREP_SPRINT_COST
+	state.examPrepUsed = true
+	state.exam.sprintSubject = subject
+	return {"ok": true, "events": [{"type": "prepSprint", "subject": subject}]}
+
+
+func use_lock_ticket(state: Dictionary) -> Dictionary:
+	if state.settled:
+		return {"ok": false, "error": "本周已经结算"}
+	if state.phase != "daily":
+		return {"ok": false, "error": "只能在日常局使用"}
+	if _or0(state.consumables.get("lockticket")) <= 0.0:
+		return {"ok": false, "error": "没有锁定券了（商城 20 积分/张）"}
+	state.consumables.lockticket = float(state.consumables.lockticket) - 1.0
+	state.lockTicketActive = true
+	state.usedLockOrReroll = true
+	return {"ok": true, "events": [{"type": "lockTicket"}]}
+
+
+func reroll_board(state: Dictionary, rng: Callable) -> Dictionary:
+	if state.settled:
+		return {"ok": false, "error": "本周已经结算"}
+	if state.phase != "daily" and state.phase != "exam":
+		return {"ok": false, "error": "当前阶段不能重摇"}
+	if _or0(state.get("rerollsThisWeek")) > 0.0:
+		state.rerollsThisWeek = float(state.rerollsThisWeek) - 1.0
+	elif float(state.consumables.reroll) > 0.0:
+		state.consumables.reroll = float(state.consumables.reroll) - 1.0
+	else:
+		return {"ok": false, "error": "没有重摇次数了（商城 15 积分/张，重摇核心每周 +1）"}
+	state.usedLockOrReroll = true
+	var events: Array = []
+	if state.phase == "daily":
+		spin_daily_board(state, rng, events)
+	else:
+		spin_exam_board(state, rng, events)
+	state.spin = _or0(state.get("spin")) + 1.0
+	events.append({"type": "reroll"})
+	return {"ok": true, "events": events}
+
+
+func close_shop(state: Dictionary) -> Dictionary:
+	var shop: Dictionary = state.get("shop") if state.get("shop") is Dictionary else {}
+	if shop.is_empty() or not shop.get("open"):
+		return {"ok": false, "error": "商城没有打开"}
+	state.shop = null
+	return {"ok": true, "events": []}
+
+# ============ 商城 ============
+func buy_item(state: Dictionary, item_id: String) -> Dictionary:
+	# 背包装备
+	if BAG_EQUIPS.has(item_id):
+		var d: Dictionary = BAG_EQUIPS[item_id]
+		var shop: Dictionary = state.get("shop") if state.get("shop") is Dictionary else {}
+		if shop.is_empty() or not shop.get("open"):
+			return {"ok": false, "error": "只能在商城营业时购买"}
+		if float(state.sp) < float(d.price):
+			return {"ok": false, "error": "积分不足（需要 %s，当前 %s）" % [str(d.price), str(state.sp)]}
+		var stash: Array = state.get("bagStash", [])
+		var count := 0
+		for p in state.bag.placed:
+			if p.id == item_id:
+				count += 1
+		for x in stash:
+			if x == item_id:
+				count += 1
+		if count >= 2:
+			return {"ok": false, "error": "同类装备最多 2 件"}
+		var fx: Dictionary = d.get("fx") if d.get("fx") is Dictionary else {}
+		if fx.get("expand"):
+			var w: float = bag_size(state).w
+			if w >= 6.0:
+				return {"ok": false, "error": "背包列数已达上限 6"}
+			state.sp = r1(float(state.sp) - float(d.price))
+			state.bag.placed.append({"id": item_id, "x": w, "y": 0.0, "rot": 0.0, "prof": 0.0})
+			return {"ok": true, "events": [{"type": "buyEquip", "item": item_id, "autoPlaced": true}]}
+		state.sp = r1(float(state.sp) - float(d.price))
+		if not state.get("bagStash") is Array:
+			state.bagStash = []
+		state.bagStash.append(item_id)
+		return {"ok": true, "events": [{"type": "buyEquip", "item": item_id}]}
+	var def: Dictionary = ITEMS.get(item_id, {})
+	if def.is_empty():
+		return {"ok": false, "error": "未知物品"}
+	var shop: Dictionary = state.get("shop") if state.get("shop") is Dictionary else {}
+	if shop.is_empty() or not shop.get("open"):
+		return {"ok": false, "error": "只能在商城营业时购买"}
+	if float(state.sp) < float(def.price):
+		return {"ok": false, "error": "积分不足（需要 %s，当前 %s）" % [str(def.price), str(state.sp)]}
+	if def.get("kind") == "bagup":
+		var target := float(item_id.substr(3))
+		if float(state.bag.level) >= target:
+			return {"ok": false, "error": "背包已经是更高级了"}
+		if float(state.bag.level) != target - 1.0:
+			return {"ok": false, "error": "请先购买更低级的扩容"}
+		state.sp = r1(float(state.sp) - float(def.price))
+		state.bag.level = target
+		return {"ok": true, "events": [{"type": "bagUp", "lv": target}]}
+	if def.get("kind") == "replace":
+		for i in state.items:
+			if i.id == item_id:
+				return {"ok": false, "error": "已经拥有这件物品了"}
+		state.sp = r1(float(state.sp) - float(def.price))
+		state.items.append({"id": item_id, "prof": 0.0})
+		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
+	if item_id == "spring":
+		if state.get("springTripUsed"):
+			return {"ok": false, "error": "春游每局只能去一次"}
+		state.sp = r1(float(state.sp) - float(def.price))
+		state.springTripUsed = true
+		state.springTripActive = true
+		state.stats.mood = clamp(r1(float(state.stats.mood) + 20.0), 0.0, 100.0)
+		state.stats.stress = clamp(r1(float(state.stats.stress) - 10.0), 0.0, 100.0)
+		return {"ok": true, "events": [{"type": "buy", "item": item_id}, {"type": "spring"}]}
+	if item_id == "sticker":
+		state.sp = r1(float(state.sp) - float(def.price))
+		state.consumables.sticker = float(state.consumables.sticker) + 1.0
+		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
+	if item_id == "reroll":
+		state.sp = r1(float(state.sp) - float(def.price))
+		state.consumables.reroll = float(state.consumables.reroll) + 1.0
+		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
+	if item_id == "energy":
+		state.sp = r1(float(state.sp) - float(def.price))
+		state.energyRounds = float(state.energyRounds) + 2.0
+		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
+	if item_id == "lockticket":
+		state.sp = r1(float(state.sp) - float(def.price))
+		state.consumables.lockticket = float(state.consumables.lockticket) + 1.0
+		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
+	if item_id == "mindcard":
+		state.sp = r1(float(state.sp) - float(def.price))
+		state.consumables.mindcard = float(state.consumables.mindcard) + 1.0
+		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
+	if item_id == "checkup":
+		state.sp = r1(float(state.sp) - float(def.price))
+		var r := use_checkup(state)
+		if not r.ok:
+			state.sp = r1(float(state.sp) + float(def.price))
+			return r
+		r.events.push_front({"type": "buy", "item": item_id})
+		return {"ok": true, "events": r.events}
+	if item_id == "sprint":
+		state.sp = r1(float(state.sp) - float(def.price))
+		state.consumables.sprint = float(state.consumables.sprint) + 1.0
+		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
+	if item_id == "questRefresh":
+		state.sp = r1(float(state.sp) - float(def.price))
+		var r := use_quest_refresh(state, Callable())
+		if not r.ok:
+			state.sp = r1(float(state.sp) + float(def.price))
+			return r
+		r.events.push_front({"type": "buy", "item": item_id})
+		return {"ok": true, "events": r.events}
+	if item_id == "talk":
+		state.sp = r1(float(state.sp) - float(def.price))
+		var r := use_talk(state)
+		if not r.ok:
+			state.sp = r1(float(state.sp) + float(def.price))
+			return r
+		r.events.push_front({"type": "buy", "item": item_id})
+		return {"ok": true, "events": r.events}
+	if item_id == "intel":
+		state.sp = r1(float(state.sp) - float(def.price))
+		state.consumables.intel = float(state.consumables.intel) + 1.0
+		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
+	if item_id == "xueba":
+		var owned: Array = state.get("methods", [])
+		var best = null
+		for m in owned:
+			if float(m.lv) >= float(METHODS[m.id].maxLv):
+				continue
+			if best == null or float(m.lv) < float(best.lv) or (float(m.lv) == float(best.lv) and _or0(m.get("progress")) < _or0(best.get("progress"))):
+				best = m
+		if best == null:
+			return {"ok": false, "error": "所有已解锁方法都已满级，不需要再买了"}
+		state.sp = r1(float(state.sp) - float(def.price))
+		best.progress = _or0(best.get("progress")) + 1.0
+		if float(best.progress) >= method_up_need(float(best.lv)):
+			best.lv = float(best.lv) + 1.0
+			best.progress = 0.0
+			return {"ok": true, "events": [{"type": "buy", "item": item_id}, {"type": "methodUp", "id": best.id, "lv": best.lv, "fromShop": true}]}
+		return {"ok": true, "events": [{"type": "buy", "item": item_id}, {"type": "methodProgress", "id": best.id, "progress": best.progress, "fromShop": true}]}
+	return {"ok": false, "error": "该物品尚未实装"}
+
+
+# ============ 结算 / 录取 ============
+func tier_req_met(state: Dictionary, tier: Dictionary, know_idx: Dictionary) -> bool:
+	var req: Dictionary = tier.get("req") if tier.get("req") is Dictionary else {}
+	if req.get("subjects") is Array:
+		for r in req.subjects:
+			if _or0(know_idx.get(r.subject)) < _or0(r.get("levelIdx")):
+				return false
+	if req.get("subjectsOne") is Array:
+		var ok := false
+		for r in req.subjectsOne:
+			if r.subject == "any":
+				for s in SUBJECT_IDS:
+					if _or0(know_idx.get(s)) >= _or0(r.get("levelIdx")):
+						ok = true
+						break
+			elif _or0(know_idx.get(r.subject)) >= _or0(r.get("levelIdx")):
+				ok = true
+			if ok:
+				break
+		if not ok:
+			return false
+	if req.get("subjectsCount") is Dictionary:
+		var n := 0
+		for s in SUBJECT_IDS:
+			if _or0(know_idx.get(s)) >= _or0(req.subjectsCount.get("levelIdx")):
+				n += 1
+		if n < _or0(req.subjectsCount.get("count", 1.0)):
+			return false
+	if req.get("thinking") != null and float(state.thinking) < float(req.thinking):
+		return false
+	if req.get("stats") is Dictionary:
+		for k in req.stats:
+			if _or0(state.stats.get(k)) < float(req.stats[k]):
+				return false
+	if req.get("statsAny") is Array:
+		var ok := false
+		for cond in req.statsAny:
+			var all_met := true
+			for k in cond:
+				if _or0(state.stats.get(k)) < float(cond[k]):
+					all_met = false
+					break
+			if all_met:
+				ok = true
+				break
+		if not ok:
+			return false
+	if req.get("hobby") and state.get("hobbies", []).is_empty():
+		return false
+	return true
+
+
+## 通用分档：ratio + req 判（评价/选校/高考共用）
+func rank_by_ratio(state: Dictionary, table: Array, total: float, full: float) -> Dictionary:
+	var know := get_knowledge(state)
+	var know_idx := {}
+	for k in know:
+		know_idx[k.subject] = k.idx
+	var sorted := stable_sort_rank_desc(table)
+	var tier: Dictionary = sorted[sorted.size() - 1]
+	for t in sorted:
+		if total >= r1(_or0(t.get("minRatio")) * full) and tier_req_met(state, t, know_idx):
+			tier = t
+			break
+	var next_tier = null
+	var higher: Array = []
+	for t in sorted:
+		if float(t.rank) > float(tier.rank):
+			higher.append(t)
+	higher = stable_sort_rank_asc(higher)
+	if not higher.is_empty():
+		var h: Dictionary = higher[0]
+		var gaps: Array = []
+		var need: float = r1(_or0(h.get("minRatio")) * full)
+		if total < need:
+			gaps.append("总分还差 %s 分" % str(r1(need - total)))
+		var hreq: Dictionary = h.get("req") if h.get("req") is Dictionary else {}
+		for r in hreq.get("subjects", []):
+			if _or0(know_idx.get(r.subject)) < _or0(r.get("levelIdx")):
+				gaps.append("%s需 %s 级（当前 %s 级）" % [str(SUBJECTS[r.subject].name), str(LEVELS[int(_or0(r.get("levelIdx")))].key), str(LEVELS[int(_or0(know_idx.get(r.subject)))].key)])
+		if hreq.get("thinking") != null and float(state.thinking) < float(hreq.thinking):
+			gaps.append("思考需 ≥%s（当前 %s）" % [str(hreq.thinking), str(r1(float(state.thinking)))])
+		if hreq.get("stats") is Dictionary:
+			for k in hreq.stats:
+				if _or0(state.stats.get(k)) < float(hreq.stats[k]):
+					var names := {"stamina": "体力", "brain": "脑力", "mood": "心情", "stress": "压力", "efficiency": "效率"}
+					gaps.append("%s需 ≥%s" % [str(names.get(k, k)), str(hreq.stats[k])])
+		if hreq.get("hobby") and state.get("hobbies", []).is_empty():
+			gaps.append("需要一项爱好凭证")
+		next_tier = {"tier": h, "gaps": gaps}
+	return {"tier": tier, "nextTier": next_tier}
+
+
+func compute_result(state: Dictionary) -> Dictionary:
+	var scores: Dictionary = state.exam.scores.duplicate()
+	var subs: Array = state.examSubjects if state.examSubjects is Array else ["chinese", "math", "english"]
+	var total := 0.0
+	for s in subs:
+		total += float(scores[s])
+	total = r1(total)
+	var full := float(subs.size()) * FULL_SCORE
+	var know := get_knowledge(state)
+	var know_map := {}
+	for k in know:
+		know_map[k.subject] = k
+	var exam_type: String = _or(state.get("examType"), "final")
+	var table: Array = GAOKAO_TIERS if exam_type == "gaokao" else TIERS.grades
+	var ranked := rank_by_ratio(state, table, total, full)
+	return {
+		"examType": exam_type, "examSubjects": subs.duplicate(), "total": total, "full": full,
+		"scores": scores, "fullScore": FULL_SCORE, "knowledge": know_map, "thinking": r1(float(state.thinking)), "logic": r1(_or0(state.get("logic"))),
+		"stats": state.stats.duplicate(), "hobbies": state.hobbies.duplicate(), "items": (state.bag.get("placed", []) if state.bag is Dictionary else []).map(func(i): return i.duplicate()),
+		"methods": state.get("methods", []).map(func(m): return m.duplicate()), "personalities": get_personalities(state).map(func(p): return p.id),
+		"habits": state.get("habits", []).duplicate(), "habitTrack": (state.get("habitTrack") if state.get("habitTrack") is Dictionary else {}).duplicate(),
+		"tier": ranked.tier, "nextTier": ranked.nextTier, "spLeft": float(state.sp), "answered": float(state.exam.answered), "examRounds": float(state.round),
+		"rawTotal": _or0(state.exam.get("rawTotal")), "rawBySubject": (state.exam.get("rawBySubject") if state.exam.get("rawBySubject") is Dictionary else {}).duplicate(),
+	}
+
+
+const STAGE_REPORT_TIER := {"id": "report", "rank": 1.0, "name": "学段报告", "stamp": "进行中", "desc": "本学段无考试，直接升学"}
+
+
+func stage_report(state: Dictionary) -> Dictionary:
+	var know := get_knowledge(state)
+	var know_map := {}
+	for k in know:
+		know_map[k.subject] = k
+	return {
+		"stageReport": true, "tier": STAGE_REPORT_TIER, "nextTier": null, "total": null, "scores": null, "fullScore": FULL_SCORE, "knowledge": know_map,
+		"stats": state.stats.duplicate(), "thinking": r1(float(state.thinking)), "spLeft": float(state.sp),
+		"habits": state.get("habits", []).duplicate(), "methods": state.get("methods", []).map(func(m): return m.duplicate()),
+		"hobbies": state.get("hobbies", []).duplicate(), "personalities": get_personalities(state).map(func(p): return p.id),
+		"items": [], "answered": 0.0, "examRounds": 0.0, "rawTotal": 0.0, "rawBySubject": {},
+	}
+
+
+# ============ 选校 / 选科 ============
+func school_gate_of(state: Dictionary):
+	var after: Dictionary = stage_of(state).get("after") if stage_of(state).get("after") is Dictionary else {}
+	return after.get("gate") if after.get("type") == "school" else null
+
+
+func school_table_of(state: Dictionary):
+	var gate = school_gate_of(state)
+	return JUNIOR_TIERS if gate == "junior" else (SENIOR_TIERS if gate == "senior" else null)
+
+
+func school_options(state: Dictionary, discount: float) -> Array:
+	var table = school_table_of(state)
+	if table == null:
+		return []
+	var r: Dictionary = state.result if state.result is Dictionary else {}
+	var total: float = _or0(r.get("total"))
+	var full: float = _or0(r.get("full"))
+	if not full:
+		var es: Array = r.get("examSubjects") if r.get("examSubjects") is Array else []
+		full = float(es.size()) * FULL_SCORE
+	var out: Array = []
+	for t in table:
+		var need: float = r1(_or0(t.get("minRatio")) * full * (1.0 - discount))
+		var know_idx := {}
+		for x in get_knowledge(state):
+			know_idx[x.subject] = x.idx
+		var req_ok := tier_req_met(state, t, know_idx)
+		out.append({"id": t.id, "name": t.name, "icon": t.icon, "rank": t.rank, "need": need, "total": total, "meetScore": total >= need, "meetReq": req_ok, "eligible": total >= need and req_ok, "bonus": t.bonus, "feature": t.feature, "gives": t.gives})
+	return stable_sort_rank_desc(out)
+
+
+func choose_school(state: Dictionary, school_id: String, discount: float) -> Dictionary:
+	var opts := school_options(state, discount)
+	var t = null
+	for o in opts:
+		if o.id == school_id:
+			t = o
+			break
+	if t == null:
+		return {"ok": false, "error": "没有这所学校"}
+	if not t.eligible:
+		return {"ok": false, "error": "未达到该校门槛（总分/单科/属性）"}
+	var def = null
+	var tbl = school_table_of(state)
+	for x in tbl:
+		if x.id == school_id:
+			def = x
+			break
+	state.schoolId = school_id
+	state.schoolName = def.name
+	state.schoolBonus = def.bonus if def.get("bonus") is Dictionary else {}
+	return {"ok": true, "school": def, "events": [{"type": "schoolChosen", "id": school_id, "name": def.name}]}
+
+
+func validate_track(track) -> Dictionary:
+	if not (track is Array) or track.size() != 3:
+		return {"ok": false, "error": "需选择 3 门科目"}
+	var seen := {}
+	for s in track:
+		if not TRACK_POOL.has(s):
+			return {"ok": false, "error": "不可选科目：%s" % str(s)}
+		if seen.has(s):
+			return {"ok": false, "error": "科目重复"}
+		seen[s] = true
+	if track.has("physics") and track.has("history"):
+		return {"ok": false, "error": "物理与历史只能二选一（3+1+2）"}
+	return {"ok": true}
+
+
+func set_track(state: Dictionary, track: Array) -> Dictionary:
+	var v := validate_track(track)
+	if not v.ok:
+		return v
+	var stg := stage_of(state)
+	if not stg.get("trackChoose"):
+		return {"ok": false, "error": "本学段不能选科"}
+	var cur_track: Array = state.get("track") if state.get("track") is Array else []
+	if not cur_track.is_empty():
+		if state.get("trackChanged"):
+			return {"ok": false, "error": "调整机会已用完"}
+		if float(state.sp) < 20.0:
+			return {"ok": false, "error": "调整选科需 20 积分"}
+		state.sp = r1(float(state.sp) - 20.0)
+		state.trackChanged = true
+	state.track = track.slice(0, 3)
+	return {"ok": true, "track": state.track.duplicate(), "events": [{"type": "trackSet", "track": state.track.duplicate()}]}
+
+
+# ============ 学力 / 结局 ============
+func compute_academic(state: Dictionary) -> float:
+	var know := get_knowledge(state)
+	var idx_sum := 0.0
+	for k in know:
+		idx_sum += float(k.idx)
+	return clamp(js_round(idx_sum * 1.6 + float(state.thinking) * 0.3 + _or0(state.get("logic")) * 0.3), 0.0, 100.0)
+
+
+func compute_life_score(state: Dictionary, uni_rank) -> float:
+	var uni_w_table := [0.0, 22.0, 30.0, 36.0, 40.0]
+	var uni_w: float = _or(uni_w_table[int(clamp(_or0(uni_rank), 0.0, 4.0))], 20.0)
+	var academic := compute_academic(state)
+	var habit_n: float = float(state.get("habits", []).size())
+	var pers: Array = get_personalities(state).map(func(p): return p.id)
+	var pers_match := 80.0 if pers.has("balanced") else (60.0 if not pers.is_empty() else 30.0)
+	var neg_n: float = float(state.get("negativeHabits", []).size())
+	var neg_penalty: float = clamp(neg_n * 20.0, 0.0, 60.0)
+	var track: Array = state.get("track") if state.get("track") is Array else []
+	var track_match := 100.0 if track.size() == 3 else 40.0
+	return clamp(js_round(uni_w + academic * 0.28 + habit_n * 1.3 + pers_match * 0.1 + (100.0 - neg_penalty) * 0.1 + track_match * 0.05), 0.0, 100.0)
+
+
+func compute_ending(state: Dictionary, meta) -> Dictionary:
+	var m: Dictionary = meta if meta is Dictionary else {}
+	var r: Dictionary = state.result if state.result is Dictionary else {}
+	var uni: Dictionary = r.get("tier") if r.get("tier") is Dictionary else {}
+	var academic := compute_academic(state)
+	var habit_n: float = float(state.get("habits", []).size())
+	var neg_n: float = float(state.get("negativeHabits", []).size())
+	var pers: Array = get_personalities(state).map(func(p): return p.id)
+	var stable: bool = float(state.stats.stress) < 55.0 and float(state.stats.mood) >= 55.0
+	var life_score: float = compute_life_score(state, uni.get("rank"))
+	var high_runs: float = _or0(m.get("highUniRuns")) + (1.0 if _or0(uni.get("rank")) >= 3.0 else 0.0)
+	var retained_n: float = max(_or0(state.get("retainedThisLife")), _or0(m.get("retainedThisLife")))
+	var id: String
+	if retained_n >= 2.0 or academic < 25.0 or neg_n >= 3.0:
+		id = "relapse"
+	elif high_runs >= 2.0 or life_score >= 95.0:
+		id = "judge"
+	elif (uni.get("id") == "u_top" or uni.get("id") == "u_intl") and academic >= 72.0 and habit_n >= 6.0 and stable:
+		id = "perfect"
+	elif uni.get("id") == "u_intl" and level_of_exp(state.exp.get("english")) >= 6 and not state.get("hobbies", []).is_empty():
+		id = "intl"
+	elif uni.get("id") == "u_teyi" and (not state.get("hobbies", []).is_empty() or float(state.stats.stamina) >= 70.0):
+		id = "specialty"
+	elif (uni.get("id") == "u_985" or uni.get("id") == "u_zhongdian") and habit_n >= 4.0 and (true if m.get("schoolJump") else false):
+		id = "comeback"
+	elif uni.get("id") == "u_zhongdian" and pers.has("balanced"):
+		id = "balanced"
+	else:
+		id = "ordinary"
+	var def: Dictionary = ENDINGS[id]
+	var track: Array = state.get("track") if state.get("track") is Array else []
+	return {
+		"id": id, "name": def.name, "icon": def.icon, "rank": def.rank, "text": def.text, "art": def.art,
+		"sysLine": def.sysLine, "past": def.past, "cond": def.cond,
+		"lifeScore": life_score, "academic": academic, "habitN": habit_n, "negN": neg_n, "uni": _or(uni.get("id"), "none"), "uniName": _or(uni.get("name"), "—"),
+		"nextGap": clamp(100.0 - life_score, 0.0, 100.0),
+		"track": track.duplicate(), "personalities": pers.duplicate(),
+		"stats": state.stats.duplicate(), "knowledge": get_knowledge(state), "thinking": r1(float(state.thinking)), "logic": r1(_or0(state.get("logic"))),
+	}
+
+
+# ============ 毒舌台词 / 下一世 / 序章 ============
+func sys_line(trigger: String, rng: Callable = Callable()) -> String:
+	var arr: Array = SYS_LINES.get(trigger, [])
+	if arr.is_empty():
+		return ""
+	var i := 0
+	if arr.size() > 1:
+		i = int(floor((rng.call() if rng.is_valid() else randf()) * float(arr.size())))
+	return str(arr[i])
+
+
+func new_life_reset(meta: Dictionary) -> Dictionary:
+	var m := meta
+	m.life = _or0(m.get("life")) + 1.0
+	m.stageId = STAGE_ORDER[0]
+	m.track = null
+	m.schoolId = null
+	m.currentSchool = null
+	m.schoolHistory = []
+	m.retainedThisLife = 0.0
+	m.statsCarry = {"stamina": 0.0, "brain": 0.0, "mood": 0.0, "stress": 0.0, "efficiency": 0.0}
+	m.prep = 0.0
+	return m
+
+
+func begin_life(state: Dictionary, rng: Callable) -> Dictionary:
+	if state.phase != "story":
+		return {"ok": false, "error": "序章已经结束"}
+	var events := start_daily(state, rng)
+	return {"ok": true, "events": events}
+
+
+func create_run(meta, rng: Callable) -> Dictionary:
+	var m: Dictionary = meta if meta is Dictionary else {}
+	var carry: Dictionary = m.get("statsCarry") if m.get("statsCarry") is Dictionary else {}
+	var m_exp: Dictionary = m.get("exp") if m.get("exp") is Dictionary else {}
+	var stage_id: String = m.get("stageId") if STAGE_CONFIG.has(m.get("stageId")) else STAGE_ORDER[0]
+	var exp := {}
+	for s in SUBJECT_IDS:
+		exp[s] = r1(max(0.0, _num(m_exp.get(s))))
+	var track_in: Array = m.get("track") if m.get("track") is Array else []
+	var track_out: Array = []
+	for s in track_in:
+		if SUBJECT_IDS.has(s):
+			track_out.append(s)
+	var logics_in: Array = m.get("logics") if m.get("logics") is Array else []
+	var logics_out: Array = []
+	for id in logics_in:
+		if LOGICS.has(id):
+			logics_out.append(id)
+	var hobbies_in: Array = m.get("hobbies") if m.get("hobbies") is Array else []
+	var hobbies_out: Array = []
+	for h in hobbies_in:
+		if HOBBIES.has(h):
+			hobbies_out.append(h)
+	var state := {
+		"version": VERSION,
+		"stageId": stage_id,
+		"unitIndex": 0.0,
+		"track": track_out.slice(0, 3) if not track_out.is_empty() else null,
+		"trackChanged": false,
+		"retainedThisLife": clamp(_num(m.get("retainedThisLife")), 0.0, 9.0),
+		"dailyIndex": 0.0,
+		"phase": "story",
+		"round": 0.0,
+		"maxRound": _or(STAGE_CONFIG[stage_id].units[0].get("weeks"), 8.0),
+		"equipSlots": clamp(_num(m.get("equipSlots")) if m.get("equipSlots") != null else 2.0, 2.0, 4.0),
+		"stats": {
+			"stamina": clamp(r1(float(INIT_STATS.stamina) + _num(carry.get("stamina"))), 0.0, 100.0),
+			"brain": clamp(r1(float(INIT_STATS.brain) + _num(carry.get("brain"))), 0.0, 100.0),
+			"mood": clamp(r1(float(INIT_STATS.mood) + _num(carry.get("mood"))), 0.0, 100.0),
+			"stress": clamp(r1(float(INIT_STATS.stress) + _num(carry.get("stress"))), 0.0, 100.0),
+			"efficiency": clamp(r1(float(INIT_STATS.efficiency) + _num(carry.get("efficiency"))), 0.0, 100.0),
+		},
+		"thinking": clamp(r1(_num(m.get("thinking"))), 0.0, 100.0),
+		"logic": clamp(r1(_num(m.get("logic"))), 0.0, 100.0),
+		"logics": logics_out,
+		"sp": 0.0,
+		"exp": exp,
+		"items": [],
+		"hobbies": hobbies_out,
+		"methods": [],
+		"equippedMethods": [],
+		"equipSlotsView": 0.0,
+		"bag": {"level": 0.0, "placed": []},
+		"bagStash": [],
+		"counters": {},
+		"prep": 0.0,
+		"consumables": {"sticker": 0.0, "reroll": 0.0, "lockticket": 0.0, "mindcard": 0.0, "checkup": 0.0, "sprint": 0.0, "questRefresh": 0.0, "talk": 0.0, "intel": 0.0},
+		"energyRounds": 0.0,
+		"springTripUsed": false,
+		"springTripActive": false,
+		"board": [],
+		"habitPool": [],
+		"offer": null,
+		"awaitingOffer": false,
+		"habits": [],
+		"habitTrack": {},
+		"genericTrack": {},
+		"negativeHabits": [],
+		"negativeTrack": {},
+		"weeklyDraws": 0.0,
+		"rerollsThisWeek": 0.0,
+		"quest": null,
+		"questOffer": null,
+		"lockTicketActive": false,
+		"usedLockOrReroll": false,
+		"examPrepUsed": false,
+		"sprintSubject": null,
+		"pendingPick": null,
+		"weekEvent": null,
+		"weekCourses": [],
+		"pendingSpMult": 1.0,
+		"habitOffer": null,
+		"awaitingHabitOffer": false,
+		"spin": 0.0,
+		"settled": false,
+		"lastSummary": null,
+		"roundNotes": [],
+		"sessionLog": [],
+		"usedClearing": false,
+		"posDryStreak": 0.0,
+		"shop": null,
+		"exam": null,
+		"result": null,
+		"nextUid": 1.0,
+		"schoolBonus": {},
+		"schoolId": null,
+		"schoolName": null,
+		"mockEvent": null,
+		"behaviorLanding": [],
+	}
+	apply_meta_to_state(state, m)
+	var habit_pool: Array = []
+	for id in HABIT_START_POOL:
+		habit_pool.append({"uid": "h" + str(int(state.nextUid)), "id": id, "tier": 1.0})
+		state.nextUid = float(state.nextUid) + 1.0
+	state.habitPool = habit_pool
+	var events: Array = []
+	if state.phase != "story":
+		for e in start_daily(state, rng):
+			events.append(e)
+	return {"state": state, "events": events}
+

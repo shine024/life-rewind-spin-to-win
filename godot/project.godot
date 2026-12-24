@@ -1,0 +1,26 @@
+; Engine configuration file.
+; 《重开人生：转盘逆袭》Godot 正式版 — T1 工程骨架
+config_version=5
+
+[application]
+
+config/name="重开人生：转盘逆袭"
+config/description="Life Rewind: Spin to Win — 社畜重开人生，从小学卷到高考。网页母版 V9 冻结数值的 Godot 表现层重写。"
+config/features=PackedStringArray("4.5")
+
+[autoload]
+
+Config="*res://scripts/config_autoload.gd"
+Game="*res://scripts/game.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

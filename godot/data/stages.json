@@ -1,0 +1,316 @@
+{
+  "order": [
+    "primary_low",
+    "primary_mid",
+    "primary_high",
+    "junior_y1",
+    "junior_y23",
+    "senior_y1",
+    "senior_y2",
+    "senior_y3"
+  ],
+  "stages": {
+    "primary_low": {
+      "id": "primary_low",
+      "name": "小学低年级",
+      "short": "小学低",
+      "icon": "🎒",
+      "startGrade": "一年级",
+      "units": [
+        {
+          "kind": "daily",
+          "weeks": 8,
+          "label": "日常"
+        },
+        {
+          "kind": "daily",
+          "weeks": 8,
+          "label": "日常"
+        },
+        {
+          "kind": "exam",
+          "weeks": 6,
+          "examType": "final",
+          "label": "期末考试",
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ]
+        }
+      ],
+      "schedule": {
+        "chinese": 3,
+        "math": 3,
+        "pe": 1,
+        "meeting": 1
+      },
+      "after": {
+        "type": "stage"
+      }
+    },
+    "primary_mid": {
+      "id": "primary_mid",
+      "name": "小学中年级",
+      "short": "小学中",
+      "icon": "📚",
+      "startGrade": "三年级",
+      "units": [
+        {
+          "kind": "daily",
+          "weeks": 8,
+          "label": "日常"
+        },
+        {
+          "kind": "daily",
+          "weeks": 8,
+          "label": "日常"
+        },
+        {
+          "kind": "exam",
+          "weeks": 6,
+          "examType": "final",
+          "label": "期末考试",
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ]
+        }
+      ],
+      "schedule": {
+        "chinese": 3,
+        "math": 3,
+        "english": 2,
+        "pe": 1,
+        "self": 1
+      },
+      "after": {
+        "type": "stage"
+      }
+    },
+    "primary_high": {
+      "id": "primary_high",
+      "name": "小学高年级",
+      "short": "小学高",
+      "icon": "✏️",
+      "startGrade": "五年级",
+      "units": [
+        {
+          "kind": "daily",
+          "weeks": 8,
+          "label": "日常"
+        },
+        {
+          "kind": "daily",
+          "weeks": 8,
+          "label": "日常"
+        },
+        {
+          "kind": "exam",
+          "weeks": 6,
+          "examType": "final",
+          "label": "期末考试",
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ]
+        }
+      ],
+      "schedule": {
+        "chinese": 3,
+        "math": 3,
+        "english": 3,
+        "pe": 1,
+        "self": 1,
+        "meeting": 1
+      },
+      "after": {
+        "type": "school",
+        "gate": "junior"
+      }
+    },
+    "junior_y1": {
+      "id": "junior_y1",
+      "name": "初一",
+      "short": "初一",
+      "icon": "🏫",
+      "startGrade": "七年级",
+      "units": [
+        {
+          "kind": "daily",
+          "weeks": 12,
+          "label": "日常"
+        },
+        {
+          "kind": "exam",
+          "weeks": 6,
+          "examType": "midterm",
+          "label": "期中考试",
+          "subjects": [
+            "chinese",
+            "math",
+            "english",
+            "physics",
+            "chemistry"
+          ]
+        }
+      ],
+      "schedule": {
+        "chinese": 4,
+        "math": 4,
+        "english": 4,
+        "physics": 2,
+        "chemistry": 2,
+        "pe": 1,
+        "self": 1
+      },
+      "after": {
+        "type": "stage"
+      }
+    },
+    "junior_y23": {
+      "id": "junior_y23",
+      "name": "初二·初三",
+      "short": "初二三",
+      "icon": "🏫",
+      "startGrade": "八年级",
+      "units": [
+        {
+          "kind": "daily",
+          "weeks": 12,
+          "label": "日常"
+        },
+        {
+          "kind": "exam",
+          "weeks": 6,
+          "examType": "zhongkao",
+          "label": "中考",
+          "subjects": [
+            "chinese",
+            "math",
+            "english",
+            "physics",
+            "chemistry"
+          ]
+        }
+      ],
+      "schedule": {
+        "chinese": 4,
+        "math": 4,
+        "english": 4,
+        "physics": 2,
+        "chemistry": 2,
+        "pe": 1,
+        "self": 1
+      },
+      "after": {
+        "type": "school",
+        "gate": "senior"
+      }
+    },
+    "senior_y1": {
+      "id": "senior_y1",
+      "name": "高一",
+      "short": "高一",
+      "icon": "🌆",
+      "startGrade": "高一",
+      "units": [
+        {
+          "kind": "daily",
+          "weeks": 12,
+          "label": "日常"
+        }
+      ],
+      "schedule": {
+        "chinese": 4,
+        "math": 4,
+        "english": 4,
+        "physics": 2,
+        "history": 2,
+        "chemistry": 2,
+        "politics": 2,
+        "biology": 2,
+        "geography": 2,
+        "pe": 1
+      },
+      "after": {
+        "type": "stage"
+      }
+    },
+    "senior_y2": {
+      "id": "senior_y2",
+      "name": "高二·选科",
+      "short": "高二",
+      "icon": "🧭",
+      "startGrade": "高二",
+      "trackChoose": true,
+      "units": [
+        {
+          "kind": "daily",
+          "weeks": 12,
+          "label": "日常"
+        }
+      ],
+      "schedule": {
+        "chinese": 4,
+        "math": 4,
+        "english": 4,
+        "pe": 1,
+        "self": 1
+      },
+      "scheduleTrackEach": 4,
+      "scheduleUntrackedEach": -30,
+      "after": {
+        "type": "stage"
+      }
+    },
+    "senior_y3": {
+      "id": "senior_y3",
+      "name": "高三·冲刺",
+      "short": "高三",
+      "icon": "🚀",
+      "startGrade": "高三",
+      "units": [
+        {
+          "kind": "daily",
+          "weeks": 12,
+          "label": "日常"
+        },
+        {
+          "kind": "exam",
+          "weeks": 6,
+          "examType": "mock",
+          "label": "一模",
+          "subjects": "gaokao"
+        },
+        {
+          "kind": "exam",
+          "weeks": 6,
+          "examType": "mock",
+          "label": "二模",
+          "subjects": "gaokao"
+        },
+        {
+          "kind": "exam",
+          "weeks": 6,
+          "examType": "gaokao",
+          "label": "高考",
+          "subjects": "gaokao"
+        }
+      ],
+      "schedule": {
+        "chinese": 4,
+        "math": 4,
+        "english": 4,
+        "pe": 1,
+        "self": 1
+      },
+      "scheduleTrackEach": 4,
+      "after": {
+        "type": "ending"
+      }
+    }
+  }
+}

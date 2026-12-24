@@ -1,0 +1,365 @@
+extends Node
+## Game — 全局游戏单例：持有引擎/存档/当前局，驱动 UI 场景
+## 事件流：engine 函数返回 events 数组 → handle_events 分发 → UI 层订阅信号刷新
+
+signal state_changed          # 任何 state 变更后（UI 全量刷新用）
+signal sys_line_shown(text: String)  # 毒舌台词气泡
+signal stage_event(text: String, tone: String)  # 小剧场/演出带事件
+
+const ConfigLoaderScript := preload("res://scripts/config_loader.gd")
+const EngineScript := preload("res://scripts/engine.gd")
+const SaveScript := preload("res://scripts/save_manager.gd")
+const RngScript := preload("res://scripts/rng.gd")
+
+var F  # 引擎
+var SV  # 存档
+var meta: Dictionary = {}
+var state: Dictionary = {}
+var rng_obj = null
+var rng := Callable()
+var ui_flags := {
+	"story_act": 0, "story_beat": 0,
+}
+
+
+func _ready() -> void:
+	var cfg = ConfigLoaderScript.new()
+	if not cfg.errors.is_empty():
+		push_error("数据加载错误: %s" % str(cfg.errors))
+	F = EngineScript.new(cfg.files)
+	SV = SaveScript.new(F)
+
+
+# ============ RNG ============
+func seed_rng(seed_value: int) -> void:
+	rng_obj = RngScript.new(seed_value)
+	rng = Callable(rng_obj, "next")
+
+
+# ============ 生命周期 ============
+## 新的一世（标题页「开始」）：读 meta → createRun → 序章
+func start_new_life(seed_value: int = -1) -> void:
+	seed_rng(seed_value if seed_value >= 0 else int(Time.get_unix_time_from_system() * 1000.0))
+	meta = SV.load_meta()
+	var cr: Dictionary = F.create_run(meta, rng)
+	state = cr.state
+	SV.save_run(state)
+	ui_flags.story_act = 0
+	ui_flags.story_beat = 0
+	if not meta.get("storySeen"):
+		state.phase = "story"
+	state_changed.emit()
+
+
+## 继续游戏：读 run + meta（无档返回 false）
+func continue_run() -> bool:
+	var loaded = SV.load_run()
+	if loaded == null:
+		return false
+	seed_rng(int(Time.get_unix_time_from_system() * 1000.0))
+	meta = SV.load_meta()
+	state = loaded
+	state_changed.emit()
+	return true
+
+
+# ============ 序章 ============
+func story_advance() -> void:
+	var acts: Array = F.STORY.prologue
+	var act_idx: int = ui_flags.story_act
+	var act: Dictionary = acts[act_idx]
+	if ui_flags.story_beat < act.beats.size() - 1:
+		ui_flags.story_beat += 1
+	elif act_idx < acts.size() - 1:
+		ui_flags.story_act = act_idx + 1
+		ui_flags.story_beat = 0
+	else:
+		finish_story()
+		return
+	state_changed.emit()
+
+
+func story_skip() -> void:
+	finish_story()
+
+
+func finish_story() -> void:
+	meta.storySeen = true
+	SV.save_meta(meta)
+	var r: Dictionary = F.begin_life(state, rng)
+	if not r.ok:
+		push_error("beginLife: %s" % str(r.get("error")))
+		return
+	handle_events(r.events)
+	SV.save_run(state)
+	state_changed.emit()
+
+
+# ============ 日常操作（UI 调用入口，全部带事件分发与存档） ============
+func settle_current_round() -> bool:
+	var r: Dictionary = F.settle_round(state, rng)
+	if not r.ok:
+		return false
+	handle_events(r.events)
+	# 小剧场：结算摘要 lines 进演出带（≥1 条保证有反馈）
+	var summary = r.get("summary")
+	if summary is Dictionary and summary.get("lines") is Array:
+		for line in summary.lines:
+			stage_event.emit(str(line.get("text", "")), str(line.get("tone", "info")))
+			break  # 演出带单事件：先播第一条（T5 后续做队列）
+	elif not state.get("roundNotes", []).is_empty():
+		stage_event.emit(str(state.roundNotes[0].get("text", "")), "info")
+	# 毒舌：结算后按状态播一条（对齐 app.js settle 后 sysToast）
+	var st: Dictionary = state.get("stats", {})
+	if float(st.get("stress", 0)) > 70.0:
+		sys_line_shown.emit(F.sys_line("stressHigh", rng))
+	elif float(st.get("mood", 0)) < 30.0:
+		sys_line_shown.emit(F.sys_line("moodLow", rng))
+	else:
+		sys_line_shown.emit(F.sys_line("questDone", rng))
+	SV.save_run(state)
+	state_changed.emit()
+	return true
+
+
+func next_round() -> bool:
+	var r: Dictionary = F.next_round(state, rng)
+	if not r.ok:
+		return false
+	handle_events(r.events)
+	SV.save_run(state)
+	state_changed.emit()
+	return true
+
+
+func accept_quest(id: String) -> bool:
+	var r: Dictionary = F.accept_quest(state, id)
+	if not r.ok:
+		return false
+	handle_events(r.events)
+	sys_line_shown.emit(F.sys_line("questOffer", rng))
+	SV.save_run(state)
+	state_changed.emit()
+	return true
+
+
+func reject_quest() -> bool:
+	var r: Dictionary = F.reject_quest(state)
+	if not r.ok:
+		return false
+	handle_events(r.events)
+	sys_line_shown.emit(F.sys_line("questReject", rng))
+	SV.save_run(state)
+	state_changed.emit()
+	return true
+
+
+func draw_behavior() -> Dictionary:
+	var r: Dictionary = F.draw_behavior_pick(state, rng)
+	if r.ok:
+		if r.get("event") is Dictionary:
+			handle_events([r.event])
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+func reroll() -> bool:
+	var r: Dictionary = F.reroll_board(state, rng)
+	if not r.ok:
+		return false
+	handle_events(r.events)
+	SV.save_run(state)
+	state_changed.emit()
+	return true
+
+
+func use_sticker(uid) -> bool:
+	var r: Dictionary = F.use_sticker(state, uid)
+	if not r.ok:
+		return false
+	handle_events(r.events)
+	SV.save_run(state)
+	state_changed.emit()
+	return true
+
+
+func buy_item(item_id: String) -> Dictionary:
+	var r: Dictionary = F.buy_item(state, item_id)
+	if r.ok:
+		handle_events(r.events)
+		sys_line_shown.emit(F.sys_line("buyItem", rng))
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+# ============ 事件分发 ============
+func handle_events(events: Array) -> void:
+	for e in events:
+		var t: String = str(e.get("type", ""))
+		if t == "questOffer":
+			sys_line_shown.emit(F.sys_line("questOffer", rng))
+		elif t == "habitAwaken":
+			sys_line_shown.emit("💡 习惯点亮！")
+			stage_event.emit("✨ " + habit_text(e), "hobby")
+		elif t == "negHabit":
+			stage_event.emit("💢 " + neg_text(e), "bad")
+		elif t == "methodUnlock":
+			stage_event.emit("🔓 " + method_text(e), "item")
+		elif t == "methodUp":
+			stage_event.emit("🔼 " + method_text(e), "item")
+		elif t == "shopHint":
+			sys_line_shown.emit("每 4 周系统兑换刷新——要看看商城吗？")
+		elif t == "weekEvent":
+			pass  # 盘面渲染已表达
+		if state.get("stats") is Dictionary:
+			var st: Dictionary = state.stats
+			if float(st.stress) > 70.0:
+				sys_line_shown.emit(F.sys_line("stressHigh", rng))
+			elif float(st.mood) < 30.0:
+				sys_line_shown.emit(F.sys_line("moodLow", rng))
+
+
+func habit_text(e: Dictionary) -> String:
+	var h: Dictionary = F.HABITS.get(str(e.get("id")), {})
+	if h.is_empty():
+		return "新习惯点亮"
+	return "习惯点亮：%s" % str(h.name)
+
+
+func neg_text(e: Dictionary) -> String:
+	var n: Dictionary = F.NEG_HABITS.get(str(e.get("id")), {})
+	if n.is_empty():
+		return "负面固化"
+	return "负面固化：%s" % str(n.name)
+
+
+func method_text(e: Dictionary) -> String:
+	var m: Dictionary = F.METHODS.get(str(e.get("id")), {})
+	if m.is_empty():
+		return "方法进展"
+	return "方法：%s Lv%s" % [str(m.name), str(e.get("lv", 1))]
+
+
+# ============ T7/T8：学段收尾 / 选校 / 选科 / 结局 ============
+## 结算报告确认后调用（对齐 app.js finalizeRun，返回 stageAfter 供 UI 分支）
+func finalize_stage() -> String:
+	var result: Dictionary = state.get("result") if state.get("result") is Dictionary else {}
+	if result.is_empty():
+		return ""
+	var after: String = str(state.get("stageAfter", "stage"))
+	var failed: bool = result.get("tier") is Dictionary and float(result.tier.get("rank", 0)) == 0.0
+	# hobbies 去重并入
+	for h in result.get("hobbies", []):
+		if not meta.hobbies.has(h):
+			meta.hobbies.append(h)
+	meta.runs = float(meta.get("runs", 0)) + 1.0
+	if result.get("tier") is Dictionary and float(result.tier.get("rank", 0)) > float(meta.get("bestTierRank", 0)):
+		meta.bestTierRank = result.tier.rank
+		meta.bestTierName = result.tier.name
+	# 学段继承
+	var carry: Dictionary = F.end_stage(state)
+	meta.statsCarry = carry.statsCarry
+	meta.thinking = carry.thinking
+	meta.logic = carry.logic
+	meta.logics = carry.logics
+	meta.prep = carry.prep
+	meta.exp = carry.exp
+	if after == "ending":
+		var ending: Dictionary = F.compute_ending(state, meta)
+		meta.lastEnding = ending
+		if not meta.get("endings") is Array:
+			meta.endings = []
+		meta.endings.append({"life": meta.get("life", 1), "id": ending.id, "name": ending.name, "score": ending.lifeScore})
+		if result.get("tier") is Dictionary and float(result.tier.get("rank", 0)) >= 3.0:
+			meta.highUniRuns = float(meta.get("highUniRuns", 0)) + 1.0
+		F.new_life_reset(meta)
+		meta.storySeen = false  # 每世重播序章（可跳过）
+	else:
+		var tier_rank: float = float(result.tier.get("rank", 0)) if result.get("tier") is Dictionary else 0.0
+		if not failed:
+			var nid = F.next_stage_id(str(state.stageId))
+			if nid != null:
+				meta.stageId = nid
+		meta.habits = state.habits.duplicate()
+		meta.habitTrack = state.habitTrack.duplicate()
+		meta.genericTrack = state.genericTrack.duplicate()
+		meta.negativeHabits = state.negativeHabits.duplicate()
+		meta.negativeTrack = state.negativeTrack.duplicate()
+		meta.counters = state.counters.duplicate()
+		meta.methods = []
+		for m in state.methods:
+			meta.methods.append({"id": m.id, "lv": m.lv, "progress": float(m.get("progress", 0))})
+		meta.bag = {"level": state.bag.level, "placed": []}
+		for pl in state.bag.placed:
+			meta.bag.placed.append({"id": pl.id, "x": pl.x, "y": pl.y, "rot": pl.rot, "prof": float(pl.get("prof", 0))})
+		if tier_rank >= 1.0 and float(meta.equipSlots) < 3.0:
+			meta.equipSlots = 3.0
+		if tier_rank >= 3.0:
+			meta.equipSlots = 4.0
+			if float(meta.bag.level) < 4.0:
+				meta.bag.level = 4.0
+	SV.save_meta(meta)
+	SV.clear_run()
+	# 毒舌反馈
+	if failed:
+		sys_line_shown.emit(F.sys_line("retained", rng))
+	elif result.get("tier") is Dictionary and float(result.tier.get("rank", 0)) >= 2.0:
+		sys_line_shown.emit(F.sys_line("highScore", rng))
+	return after
+
+
+## 选校（result 阶段）：返回可选项列表供 UI 渲染
+func school_options() -> Array:
+	var opts: Array = F.school_options(state, 0.0)
+	return opts
+
+
+## 选定学校：写 state 校风 + meta 记录（本学段收尾由 UI 的 finalize 按钮统一触发）
+func choose_school(school_id: String) -> bool:
+	var r: Dictionary = F.choose_school(state, school_id, 0.0)
+	if not r.ok:
+		return false
+	meta.currentSchool = {"id": school_id, "name": r.school.name, "bonus": r.school.bonus if r.school.get("bonus") is Dictionary else {}}
+	if not meta.get("schoolHistory") is Array:
+		meta.schoolHistory = []
+	meta.schoolHistory.append({"stage": str(state.stageId), "school": school_id})
+	SV.save_meta(meta)
+	state_changed.emit()
+	return true
+
+
+## finalize_stage 之后调（= app.js startNewRun）：用已推进的 meta 开新 run
+## after_ending=true 时走 start_new_life（序章重播可跳）
+func start_next_run(seed_value: int = -1) -> void:
+	seed_rng(seed_value if seed_value >= 0 else int(Time.get_unix_time_from_system() * 1000.0))
+	var cr: Dictionary = F.create_run(meta, rng)
+	state = cr.state
+	SV.save_run(state)
+	state_changed.emit()
+
+
+## 选科（高二）：返回校验+设置结果
+func set_track(track: Array) -> Dictionary:
+	var r: Dictionary = F.set_track(state, track)
+	if r.ok:
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+## 高考结算后的结局（在 finalize_stage 里已算，UI 直接取 meta.lastEnding）
+func last_ending() -> Dictionary:
+	return meta.get("lastEnding") if meta.get("lastEnding") is Dictionary else {}
+
+
+## 结局页「下一世」按钮
+func start_next_life(seed_value: int = -1) -> void:
+	start_new_life(seed_value)
+
+
+## 退出/切后台：兜底存档
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not state.is_empty():
+		SV.save_run(state)
