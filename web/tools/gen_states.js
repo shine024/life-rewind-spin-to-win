@@ -36,7 +36,7 @@ const outDir = __dirname;
 const states = {};
 
 // 1) 日常局 2 第 5 周，待结算（背包已有装备）
-states.dailyMid = make(1000, s => s.phase === 'daily' && s.dailyIndex === 1 && s.round === 5 && !s.settled);
+states.dailyMid = make(1000, s => s.phase === 'daily' && s.unitIndex === 1 && s.round === 5 && !s.settled);
 // 2) 商城打开（第 4 周结算后）
 states.shop = make(1000, s => s.phase === 'daily' && s.round === 4 && s.settled);
 states.shop.shop = { open: true, afterRound: 4 };
@@ -48,13 +48,13 @@ states.exam5 = make(1444, s => s.phase === 'exam' && s.round === 5 && !s.settled
 // 5) 完整结算
 states.result = make(1444, s => s.phase === 'result');
 // 6) 日常局 1 第 3 周：池里带负向 + 订正贴/重摇券 + 锁定券
-states.dailyNeg = make(1000, s => s.phase === 'daily' && s.dailyIndex === 0 && s.round === 3 && !s.settled, { keepNeg: true });
+states.dailyNeg = make(1000, s => s.phase === 'daily' && s.unitIndex === 0 && s.round === 3 && !s.settled, { keepNeg: true });
 states.dailyNeg.consumables.sticker = 2;
 states.dailyNeg.consumables.reroll = 2;
 states.dailyNeg.consumables.lockticket = 1;
 states.dailyNeg.weeklyDraws = 1;
 // 7) 背包场景：3×2 背包 + 一件触出口装备 + 一件待放置
-states.bag = make(2000, s => s.phase === 'daily' && s.dailyIndex === 1 && s.round === 2 && !s.settled);
+states.bag = make(2000, s => s.phase === 'daily' && s.unitIndex === 1 && s.round === 2 && !s.settled);
 states.bag.bag.level = 1;
 states.bag.bag.placed = [{ id: 'book', x: 2, y: 0, rot: 0, prof: 3 }];
 states.bag.bagStash = ['sports'];

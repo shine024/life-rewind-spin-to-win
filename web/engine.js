@@ -3,7 +3,11 @@
   if (typeof module === 'object' && module.exports) {
     // Node：从 web/data/*.json 读取配置（相对 engine.js 解析）
     const D = {
-      subjects: require('./data/subjects.json')
+      subjects: require('./data/subjects.json'),
+      knowledge: require('./data/knowledge.json'),
+      stages: require('./data/stages.json'),
+      tiers: require('./data/tiers.json'),
+      questions: require('./data/questions.json')
     };
     module.exports = factory(D);
   } else root.FMR = factory(root.FMR_DATA);
@@ -18,17 +22,34 @@
   const SP_PER_EXP = 2.0; // 0.6：1 经验 = 1.5 积分（周制经验产出减半，保障商城经济）
   const EXAM_ROUNDS = 6; // 0.6：期末 6 周
   const SHOP_EVERY = 4; // 第 4 / 8 周结算后提示进商城
-  // ============ 学段与周课表（0.6）============
-  const STAGE_CONFIG = {
-    low:    { id: 'low', name: '小学低年级', weeks: 6,  unlocked: false, schedule: { chinese: 3, math: 3, pe: 1, meeting: 1 } },
-    mid:    { id: 'mid', name: '小学中年级', weeks: 8,  unlocked: true,  schedule: { chinese: 3, math: 3, english: 2, pe: 1, self: 1 } },
-    high:   { id: 'high', name: '小学高年级', weeks: 10, unlocked: false, schedule: { chinese: 3, math: 3, english: 3, pe: 1, self: 1, meeting: 1 } },
-    junior: { id: 'junior', name: '初中', weeks: 12, unlocked: false, schedule: { chinese: 4, math: 4, english: 4, physics: 2, chemistry: 2, pe: 1, self: 1 } }
-  };
-  const STAGE_ID = 'mid';
+  // ============ 学段与周课表（V9：data/stages.json 驱动，units 序列）============
+  const STAGES_DATA = D.stages;
+  const STAGE_CONFIG = STAGES_DATA.stages;
+  const STAGE_ORDER = STAGES_DATA.order;
+  const STAGE_ID = 'primary_mid';           // 默认学段（兼容旧导出；运行时以 state.stageId 为准）
   const STAGE = STAGE_CONFIG[STAGE_ID];
-  const WEEK_SCHEDULE = STAGE.schedule;          // 每周各科名义次数（共 10，落位时抽 6）
-  const DAILY_ROUNDS = STAGE.weeks;              // 兼容旧名：日常局周数 = 8
+  const WEEK_SCHEDULE = STAGE.schedule;      // 兼容旧导出：默认学段课表
+  const DAILY_ROUNDS = 8;                    // 兼容旧导出：默认日常局周数
+  const stageOf = (state) => STAGE_CONFIG[state.stageId] || STAGE;
+  const unitOf = (state) => stageOf(state).units[state.unitIndex || 0];
+  // 考试计分科目：gaokao = 语数英 + 选科 3 门；其余按 unit.subjects；只考本学段课表开过的科目
+  const examSubjectsOf = (state, unit) => {
+    let subs;
+    if (unit.subjects === 'gaokao') subs = ['chinese', 'math', 'english'].concat((state.track || []).slice(0, 3));
+    else subs = unit.subjects || ['chinese', 'math', 'english'];
+    const sch = scheduleOf(state);
+    const learned = subs.filter(s => sch[s]);
+    return learned.length ? learned : subs.slice(0, 3);
+  };
+  // 周课表（V9）：选科后把选科三门各加 scheduleTrackEach；未选科（高二前默认全开）
+  const scheduleOf = (state) => {
+    const stg = stageOf(state);
+    const sch = { ...stg.schedule };
+    if (stg.scheduleTrackEach && Array.isArray(state.track)) {
+      for (const sid of state.track.slice(0, 3)) sch[sid] = (sch[sid] || 0) + stg.scheduleTrackEach;
+    }
+    return sch;
+  };
   const WEEK_EVENT_RATE = 0.35;                  // 正面周事件触发率
   const NEG_EVENT_RATE = 0.15;                   // 条件负面事件概率（逐个判）
   const WEEK_EVENTS = [
@@ -73,30 +94,25 @@
   ];
 
   // ============ 基础定义 ============
-  const SUBJECT_IDS = ['chinese', 'math', 'english'];
+  const SUBJECT_IDS = Object.keys(D.subjects); // V9：9 科
   const STAT_KEYS = ['stamina', 'brain', 'mood', 'stress', 'efficiency'];
 
-  const LEVELS = [
-    { key: 'F', name: 'F', coeff: 0.5, tier: 1, color: '#94a3b8' },
-    { key: 'E', name: 'E', coeff: 0.8, tier: 2, color: '#64748b' },
-    { key: 'D', name: 'D', coeff: 1.0, tier: 3, color: '#0ea5e9' },
-    { key: 'C', name: 'C', coeff: 1.3, tier: 4, color: '#10b981' },
-    { key: 'B', name: 'B', coeff: 1.6, tier: 5, color: '#f59e0b' },
-    { key: 'A', name: 'A', coeff: 2.0, tier: 6, color: '#f97316' },
-    { key: 'S', name: 'S', coeff: 2.5, tier: 7, color: '#e11d48' }
-  ];
-  // 各等级所需累计经验（F 起）
-  const LEVEL_EXP = [0, 30, 75, 130, 195, 270, 360]; // 0.6：周制 16 周内容量，等级门槛按比例下调
+  const LEVELS = D.knowledge.levels;      // web/data/knowledge.json
+  const LEVEL_EXP = D.knowledge.levelExp; // F0/E60/D150/C260/B390/A550/S730
 
   const SUBJECTS = D.subjects; // web/data/subjects.json
 
-  const COURSES = {
-    chinese: { id: 'chinese', name: '语文课', icon: '📖', base: 2, sub: '语文 +2', desc: '每格：语文经验 +2/回合' },
-    math: { id: 'math', name: '数学课', icon: '🔢', base: 2, sub: '数学 +2', desc: '每格：数学经验 +2/回合' },
-    english: { id: 'english', name: '英语课', icon: '🔤', base: 1, sub: '英语 +1', desc: '每格：英语经验 +1/回合' },
-    pe: { id: 'pe', name: '体育课', icon: '⚽', base: 0, sub: '体力+2 压力-1', desc: '每格：体力 +2，压力 -1；邻接课间打闹额外心情 +1' },
-    self: { id: 'self', name: '自习课', icon: '📝', base: 0.5, sub: '三科各 +0.5', desc: '每格：语数英各 +0.5 经验；邻接错题本 ×2' }
-  };
+  const COURSES = (function () {
+    const out = {};
+    for (const sid of SUBJECT_IDS) {
+      const s = SUBJECTS[sid];
+      out[sid] = { id: sid, name: s.name + '课', icon: s.icon, base: s.courseBase, sub: s.name + ' +' + s.courseBase, desc: '每格：' + s.name + '经验 +' + s.courseBase + '/回合', subject: sid };
+    }
+    out.pe = { id: 'pe', name: '体育课', icon: '⚽', base: 0, sub: '体力+2 压力-1', desc: '每格：体力 +2，压力 -1；邻接课间打闹额外心情 +1', subject: null };
+    out.self = { id: 'self', name: '自习课', icon: '📝', base: 1.5, sub: '在修科目各 +1.5', desc: '每格：当前学段在修科目各 +1.5 经验；邻接错题本 ×2', subject: null };
+    out.meeting = { id: 'meeting', name: '班会课', icon: '🧑‍🏫', base: 0, sub: '心情+1 压力-1', desc: '每格：心情 +1，压力 -1', subject: null };
+    return out;
+  })();
 
   // 0.6：周课表见 WEEK_SCHEDULE（每周各科名义次数，落位随机抽格）
 
@@ -482,18 +498,7 @@
     return { mult, notes };
   }
 
-  const QUESTION_TYPES = [
-    { id: 'pinyin', subject: 'chinese', name: '拼音题', base: 10, simple: true, hard: false, calc: false },
-    { id: 'shizi', subject: 'chinese', name: '识字题', base: 10, simple: true, hard: false, calc: false },
-    { id: 'gushi', subject: 'chinese', name: '古诗题', base: 15, simple: false, hard: true, calc: false },
-    { id: 'yuedu', subject: 'chinese', name: '阅读题', base: 15, simple: false, hard: true, calc: false },
-    { id: 'jiajian', subject: 'math', name: '加减法题', base: 10, simple: true, hard: false, calc: true },
-    { id: 'chengfa', subject: 'math', name: '乘法题', base: 12, simple: false, hard: true, calc: true },
-    { id: 'yingyong', subject: 'math', name: '应用题', base: 15, simple: false, hard: true, calc: false },
-    { id: 'zimu', subject: 'english', name: '字母题', base: 8, simple: true, hard: false, calc: false },
-    { id: 'cihui', subject: 'english', name: '词汇题', base: 10, simple: true, hard: false, calc: false },
-    { id: 'juxing', subject: 'english', name: '句型题', base: 12, simple: false, hard: true, calc: false }
-  ];
+  const QUESTION_TYPES = D.questions; // web/data/questions.json（27 题型，base 已按等级链路调平）
 
   const ANSWER_BEHAVIORS = {
     review: { id: 'review', name: '审题', icon: '🔍', kind: 'positive', desc: '邻接题目 ×1.2（应用题再 ×1.1）；触发消耗 1 体力' },
@@ -508,12 +513,12 @@
   const ANSWER_NEGATIVE = ANSWER_POOL.filter(a => a.kind === 'negative');
 
   // 录取档（验证版小学中年级 -> 升学档）
-  const TIERS = [
-    { id: 'experimental', rank: 3, name: '实验档', stamp: '实验班录取', minTotal: 1900, mathLevel: 4, thinking: 25, desc: '总分 ≥ 1900，数学知识 ≥ B 级，思考能力 ≥ 25' },
-    { id: 'key', rank: 2, name: '重点档', stamp: '重点档录取', minTotal: 1500, mathLevel: 3, thinking: 0, desc: '总分 ≥ 1500，数学知识 ≥ C 级' },
-    { id: 'normal', rank: 1, name: '普通档', stamp: '普通档录取', minTotal: 750, mathLevel: 0, thinking: 0, desc: '总分 ≥ 750' }
-  ];
-  const RETAINED_TIER = { id: 'retained', rank: 0, name: '留级', stamp: '未达普通线', minTotal: 0, mathLevel: 0, thinking: 0, desc: '总分未达 1500，重开本学段（局外爱好保留）' };
+  const TIERS = D.tiers;                    // web/data/tiers.json：grades/junior/senior/gaokao
+  const GRADE_TIERS = TIERS.grades;
+  const JUNIOR_TIERS = TIERS.junior;
+  const SENIOR_TIERS = TIERS.senior;
+  const GAOKAO_TIERS = TIERS.gaokao;
+  const RETAINED_TIER = GRADE_TIERS.find(t => t.rank === 0);
 
   const INIT_STATS = { stamina: 60, brain: 50, mood: 60, stress: 40, efficiency: 50 };
 
@@ -686,8 +691,13 @@
 
   // ============ 盘外资产（0.6）：meta <-> state 桥 ============
   function defaultMeta() {
+    const exp = {};
+    for (const s of SUBJECT_IDS) exp[s] = 0;
     return {
       version: VERSION,
+      stageId: STAGE_ORDER[0],
+      life: 1, runs: 0,
+      track: null,
       hobbies: [], personalities: [],
       habits: [], habitTrack: {}, genericTrack: {},
       negativeHabits: [], negativeTrack: {},
@@ -697,10 +707,11 @@
       bag: { level: 0, placed: [] },
       prep: 0,
       statsCarry: { stamina: 0, brain: 0, mood: 0, stress: 0, efficiency: 0 },
-      thinking: 0,
-      exp: { chinese: 0, math: 0, english: 0 },
+      thinking: 0, logic: 0, logics: [],
+      exp,
       counters: { clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0 },
-      bestTierRank: 0, bestTierName: '', runs: 0
+      schoolHistory: [], currentSchool: null,
+      bestTierRank: 0, bestTierName: '', endings: []
     };
   }
   // 把 meta 的盘外资产拷进 state（createRun 用）
@@ -728,12 +739,14 @@
     };
     normalizeBag(state.bag);
   }
-  // 学段结束：自然恢复 + 计算继承（返回 carry，app.js 写 meta）
+  // 学段结束：自然恢复 + 计算继承（返回 carry，app.js 写 meta；V9：9 科经验全量继承）
   function endStage(state) {
     const st = state.stats;
     st.stamina = clamp(r1(st.stamina + 10), 0, 100);
     st.stress = clamp(r1(st.stress - 8), 0, 100);
     st.mood = clamp(r1(st.mood + 8), 0, 100);
+    const exp = {};
+    for (const s of SUBJECT_IDS) exp[s] = r1(Math.max(0, Number(state.exp[s]) || 0));
     return {
       statsCarry: {
         stamina: r1((st.stamina - 50) * 0.5),
@@ -743,8 +756,9 @@
         efficiency: r1((st.efficiency - 50) * 0.7)
       },
       thinking: r1(state.thinking),
-      exp: { chinese: r1(state.exp.chinese), math: r1(state.exp.math), english: r1(state.exp.english) },
-      prep: clamp(state.prep || 0, 0, PREP_MAX)
+      logic: r1(state.logic || 0),
+      prep: clamp(state.prep || 0, 0, PREP_MAX),
+      exp
     };
   }
 
@@ -849,10 +863,11 @@
   // ============ 日常局：摇一次盘面（周课时池 + 玩耍格 + 装备替换 + 爱好 + 行为落位） ============
   function buildWeekCoursePool(state, rng) {
     const fx = bagEffects(state);
+    const sch = scheduleOf(state);
     const pool = [];
-    for (const cid of Object.keys(WEEK_SCHEDULE)) {
+    for (const cid of Object.keys(sch)) {
       const w = (fx.courseWeight && fx.courseWeight[cid]) || 1;
-      const times = Math.max(1, Math.round(WEEK_SCHEDULE[cid] * w));
+      const times = Math.max(1, Math.round(sch[cid] * w));
       for (let i = 0; i < times; i++) pool.push(cid);
     }
     return shuffle(pool, rng);
@@ -1085,7 +1100,8 @@
     const habitsOn = habitsOn0;
     const habitFx = habitFx0;
     const bagFx = bagEffects(state);
-    const dExp = { chinese: 0, math: 0, english: 0 };
+    const dExp = {};
+    for (const s of SUBJECT_IDS) dExp[s] = 0;
     const dStat = { stamina: 0, brain: 0, mood: 0, stress: 0, efficiency: 0 };
     let dThink = 0;
     let spBonus = 0;
@@ -1113,13 +1129,15 @@
       return c && c.kind === 'play' && c.content === 'reading';
     });
 
+    // 当前学段在修科目（周课表中的学科）
+    const activeSubjects = Object.keys(scheduleOf(state)).filter(s => SUBJECT_IDS.includes(s));
     const agg = {
-      chinese: { tiles: 0, base: 0, rawBase: 0, exp: 0, methodParts: [], habitMult: 1 },
-      math: { tiles: 0, base: 0, rawBase: 0, exp: 0, methodParts: [], habitMult: 1 },
-      english: { tiles: 0, base: 0, rawBase: 0, exp: 0, methodParts: [], habitMult: 1 },
-      self: { tiles: 0, expBy: { chinese: 0, math: 0, english: 0 }, cuotibenTiles: 0, pomoTiles: 0, habitMult: 1 },
-      pe: { tiles: 0, roughBonus: 0 }
+      self: { tiles: 0, expBy: {}, cuotibenTiles: 0, pomoTiles: 0, habitMult: 1 },
+      pe: { tiles: 0, roughBonus: 0 },
+      meeting: { tiles: 0 }
     };
+    for (const s of activeSubjects) agg.self.expBy[s] = 0;
+    const getAgg = (course) => (agg[course] || (agg[course] = { tiles: 0, base: 0, rawBase: 0, exp: 0, methodParts: [], habitMult: 1 }));
     const addPart = (arr, s) => { if (s && !arr.includes(s)) arr.push(s); };
 
     const behTags = (idx, filterFn) => {
@@ -1159,6 +1177,7 @@
         };
       } else if (course === 'self') {
         agg.self.tiles += 1;
+        const selfBase = COURSES.self.base;
         let mult = 1;
         let hasCuo = false, hasPomo = false;
         for (const n of NEIGHBORS[idx]) {
@@ -1180,24 +1199,34 @@
         const bMult = habitFx.expAll * habitFx.selfMult;
         agg.self.habitMult = bMult;
         let per = 0;
-        for (const s of SUBJECT_IDS) {
-          const gain = 0.5 * mult * tired * expMod * mMult * bMult * spring;
+        for (const s of activeSubjects) {
+          const gain = selfBase * mult * tired * expMod * mMult * bMult * spring;
           dExp[s] += gain;
-          agg.self.expBy[s] += gain;
+          agg.self.expBy[s] = (agg.self.expBy[s] || 0) + gain;
           per = gain;
         }
         if (per >= 1) exclaimCount += 1;
         const tags = behTags(idx, b => b.id === 'listen' || b.id === 'notes' || b.id === 'daydream');
         const mTxt = [hasCuo ? `📕错题本×${cuoMult.toFixed(2)}` : '', hasPomo ? `⏱️番茄钟×${pomoMult.toFixed(2)}` : ''].filter(Boolean).join('、');
         cellInfo[idx] = {
-          title: `📝 自习课：语数英各 +${r1(per).toFixed(1)}`,
+          title: `📝 自习课：在修科目各 +${r1(per).toFixed(1)}`,
           text: `邻接：${tags.join('、') || '无'}${mTxt ? '、' + mTxt : ''}${bMult !== 1 ? `、习惯 ×${bMult.toFixed(2)}` : ''} → 等效 ×${mult.toFixed(2)}`,
           tone: 'gain', type: 'course', subject: 'self', value: r1(per), cellIdx: idx
         };
+      } else if (course === 'meeting') {
+        agg.meeting.tiles += 1;
+        dStat.mood += 1;
+        dStat.stress -= 1;
+        cellInfo[idx] = {
+          title: '🧑‍🏫 班会课：心情 +1，压力 -1',
+          text: '每格：心情 +1，压力 -1',
+          tone: 'stat', type: 'course', subject: 'meeting', value: 0, cellIdx: idx
+        };
       } else {
         const def = COURSES[course];
+        if (!def || !SUBJECT_IDS.includes(course)) continue;
         const base = def.base;
-        const a = agg[course];
+        const a = getAgg(course);
         a.tiles += 1;
         a.base += base;
         let mult = 1;
@@ -1329,9 +1358,9 @@
     if (persIds.includes('nerd')) dThink *= 1.15;
 
     // 日志
-    for (const cid of ['chinese', 'math', 'english']) {
+    for (const cid of activeSubjects) {
       const a = agg[cid];
-      if (!a.tiles) continue;
+      if (!a || !a.tiles) continue;
       const behFactor = a.base ? a.rawBase / a.base : 1;
       const parts = [`行为等效 ×${behFactor.toFixed(2)}`, `属性 ×${expMod.toFixed(2)}`];
       if (a.methodParts.length) parts.push(`方法 ${a.methodParts.join(' ')}`);
@@ -1346,7 +1375,12 @@
       if (s.pomoTiles) parts.push(`番茄钟邻接 ×${pomoMult.toFixed(2)}（${s.pomoTiles} 格）`);
       if (s.habitMult !== 1) parts.push(`习惯 ×${s.habitMult.toFixed(2)}`);
       if (spring !== 1) parts.push(`春游 ×${spring.toFixed(2)}`);
-      lines.push({ type: 'course', subject: 'self', value: r1(s.expBy.chinese + s.expBy.math + s.expBy.english), text: `📝 自习课×${s.tiles}：语文 +${r1(s.expBy.chinese).toFixed(1)}、数学 +${r1(s.expBy.math).toFixed(1)}、英语 +${r1(s.expBy.english).toFixed(1)}（${parts.join('，')}）`, tone: 'gain' });
+      const byTxt = activeSubjects.map(sid => `${SUBJECTS[sid].name} +${r1(s.expBy[sid] || 0).toFixed(1)}`).join('、');
+      const bySum = r1(activeSubjects.reduce((t, sid) => t + (s.expBy[sid] || 0), 0));
+      lines.push({ type: 'course', subject: 'self', value: bySum, text: `📝 自习课×${s.tiles}：${byTxt}（${parts.join('，')}）`, tone: 'gain' });
+    }
+    if (agg.meeting.tiles) {
+      lines.push({ type: 'course', subject: 'meeting', value: 0, text: `🧑‍🏫 班会课×${agg.meeting.tiles}：心情 +${agg.meeting.tiles}，压力 -${agg.meeting.tiles}`, tone: 'stat' });
     }
     if (agg.pe.tiles) {
       lines.push({ type: 'course', subject: 'pe', value: 0, text: `⚽ 体育课×${agg.pe.tiles}：体力 +${agg.pe.tiles * 2}，压力 -${agg.pe.tiles}${agg.pe.roughBonus ? `；邻接打闹额外心情 +${agg.pe.roughBonus}` : ''}`, tone: 'stat' });
@@ -1378,8 +1412,9 @@
     for (const h of habitsOn) lines.push({ type: 'habit', text: `${h.icon} 习惯·${h.name}：${h.desc}（期末：${h.examDesc}）`, tone: 'hobby' });
     for (const p of pers) lines.push({ type: 'habit', text: `🎭 性格·${p.name}：${p.desc}`, tone: 'hobby' });
 
-    const gains = { chinese: r1(dExp.chinese), math: r1(dExp.math), english: r1(dExp.english) };
-    const totalExp = r1(gains.chinese + gains.math + gains.english);
+    const gains = {};
+    for (const s of SUBJECT_IDS) gains[s] = r1(dExp[s]);
+    const totalExp = r1(SUBJECT_IDS.reduce((t, s) => t + gains[s], 0));
     const negSpMult = (state.negativeHabits || []).includes('chatter') ? 0.95 : 1;
     const spGain = r1(totalExp * SP_PER_EXP * habitFx.spMult * negSpMult * spEventMod + spBonus);
     const statDelta = { stamina: r1(dStat.stamina), brain: r1(dStat.brain), mood: r1(dStat.mood), stress: r1(dStat.stress), efficiency: r1(dStat.efficiency) };
@@ -1481,15 +1516,19 @@
   }
 
   // 摇一次考试盘面：中央 9 道题随机落位 + 答题池里的答题行为随机落进外圈
+  // V9：难度爬坡——考试越到后面题目基础分越高（0.7 → 1.3），满分更晚封顶
+  const EXAM_WEEK_BASE = (round) => 0.7 + 0.12 * (Math.max(1, round) - 1);
   function spinExamBoard(state, rng, events) {
     events = events || [];
     state.board = makeBoard(state.methods);
     state.roundNotes = [];
+    const subs = state.examSubjects || ['chinese', 'math', 'english'];
     const weights = {};
-    for (const s of SUBJECT_IDS) {
+    for (const s of subs) {
       if (state.exam.full[s]) weights[s] = 0;
       else weights[s] = s === 'math' ? BOSS_MATH_WEIGHT : 1;
     }
+    const weekBase = EXAM_WEEK_BASE(state.round);
     for (const idx of CENTER_IDX) {
       const cell = state.board[idx];
       const subject = weightedSubjectPick(weights, rng);
@@ -1498,7 +1537,7 @@
       const qt = pickOne(types, rng);
       cell.kind = 'question';
       cell.content = subject;
-      cell.question = { id: qt.id, subject: qt.subject, name: qt.name, base: qt.base, simple: !!qt.simple, hard: !!qt.hard, calc: !!qt.calc, icon: SUBJECTS[qt.subject].icon };
+      cell.question = { id: qt.id, subject: qt.subject, name: qt.name, base: r1(qt.base * weekBase), simple: !!qt.simple, hard: !!qt.hard, calc: !!qt.calc, icon: SUBJECTS[qt.subject].icon };
     }
     state.behaviorLanding = behaviorPoolLanding(state, state.exam.pool, rng, OUTER_SLOTS);
     return events;
@@ -1514,9 +1553,17 @@
 
   function startExam(state, rng) {
     const events = [{ type: 'examStart' }];
+    const unit = unitOf(state);
     state.phase = 'exam';
     state.round = 1;
-    state.maxRound = EXAM_ROUNDS;
+    state.maxRound = unit.weeks || 6;
+    state.examType = unit.examType || 'final';
+    state.examSubjects = examSubjectsOf(state, unit);
+    state.examFull = state.examSubjects.length * FULL_SCORE;
+    // V9：考前休整——脑力 +10 / 体力 +5 / 压力 -5
+    state.stats.brain = clamp(r1(state.stats.brain + 10), 0, 100);
+    state.stats.stamina = clamp(r1(state.stats.stamina + 5), 0, 100);
+    state.stats.stress = clamp(r1(state.stats.stress - 5), 0, 100);
     state.sessionLog = [];
     state.usedClearing = false;
     state.shop = null;
@@ -1526,18 +1573,24 @@
     state.awaitingHabitOffer = false;
     state.habitOffer = null;
     state.lastSummary = null;
+    state.examPrepUsed = false;
+    state.sprintSubject = null;
     // 0.6 负面事件：考场紧张——压力>70 时首回合答题池全部变「紧张」
     let startPool = EXAM_START_POOL.slice();
     if (state.stats.stress > 70) startPool = startPool.map(id => (id === 'review' || id === 'check' || id === 'focus') ? 'nervous' : id);
+    const scores = {}, full = {}, rawBy = {};
+    for (const s of state.examSubjects) { scores[s] = 0; full[s] = false; rawBy[s] = 0; }
     state.exam = {
       sprintSubject: null,
-      scores: { chinese: 0, math: 0, english: 0 },
-      full: { chinese: false, math: false, english: false },
+      examType: state.examType,
+      subjects: state.examSubjects.slice(),
+      scores,
+      full,
       answered: 0,
       finished: false,
       total: 0,
       rawTotal: 0,
-      rawBySubject: { chinese: 0, math: 0, english: 0 },
+      rawBySubject: rawBy,
       pool: startPool.map(id => ({ uid: 'a' + (state.nextUid++), id }))
     };
     if (state.stats.stress > 70) events.push({ type: 'examNervous' });
@@ -1547,7 +1600,7 @@
 
   function statMods(st) {
     return {
-      brain: r2(Math.max(0.2, st.brain / 50)),
+      brain: r2(Math.max(0.5, st.brain / 50)), // V9：脑力惩罚下限 0.5（防低脑力全程考试残废）
       mood: st.mood >= 70 ? 1.2 : (st.mood < 30 ? 0.8 : 1.0),
       stress: st.stress > 70 ? 0.8 : 1.0, // 0.6：焦虑（压力>70 考试 ×0.8）
       stamina: st.stamina < 30 ? 0.8 : 1.0
@@ -1594,8 +1647,8 @@
     const answers = [];
     const lines = [];
     let dStamina = 0, dStress = 0;
-    const gainBySubject = { chinese: 0, math: 0, english: 0 };
-    const rawBySubject = { chinese: 0, math: 0, english: 0 };
+    const gainBySubject = {}, rawBySubject = {};
+    for (const s of state.examSubjects) { gainBySubject[s] = 0; rawBySubject[s] = 0; }
     let rawTotal = 0;
 
     const qCells = CENTER_IDX.filter(i => state.board[i].kind === 'question');
@@ -1709,14 +1762,14 @@
       lines.push({ type: 'behavior', value: 0, text: `${info.icon} ${info.name}：${info.note}`, tone: info.triggered ? (isNeg ? 'bad' : 'gain') : 'info' });
     }
 
-    for (const s of SUBJECT_IDS) {
+    for (const s of state.examSubjects) {
       if (state.exam.scores[s] < FULL_SCORE && tempScores[s] >= FULL_SCORE) {
         lines.push({ type: 'event', text: `🎉 ${SUBJECTS[s].name}已达满分 ${FULL_SCORE}，之后不再刷新${SUBJECTS[s].name}题！`, tone: 'hobby' });
       }
     }
 
     const totalBefore = r1(state.exam.total);
-    const totalGain = r1(gainBySubject.chinese + gainBySubject.math + gainBySubject.english);
+    const totalGain = r1(state.examSubjects.reduce((t, s) => t + (gainBySubject[s] || 0), 0));
     return {
       round: state.round, answers, behaviors: behaviorInfos, lines, gainBySubject, totalGain, totalBefore,
       rawBySubject, rawTotal, rawGainBySubject: { ...rawBySubject },
@@ -1727,24 +1780,25 @@
   }
 
   function applyExam(state, summary) {
-    for (const s of SUBJECT_IDS) {
-      state.exam.scores[s] = r1(clamp(state.exam.scores[s] + summary.gainBySubject[s], 0, FULL_SCORE));
+    const subs = state.examSubjects;
+    for (const s of subs) {
+      state.exam.scores[s] = r1(clamp(state.exam.scores[s] + (summary.gainBySubject[s] || 0), 0, FULL_SCORE));
       if (state.exam.scores[s] >= FULL_SCORE - 1e-9) {
         state.exam.scores[s] = FULL_SCORE;
         state.exam.full[s] = true;
       }
     }
-    state.exam.total = r1(state.exam.scores.chinese + state.exam.scores.math + state.exam.scores.english);
+    state.exam.total = r1(subs.reduce((t, s) => t + state.exam.scores[s], 0));
     state.exam.rawTotal = r1((state.exam.rawTotal || 0) + summary.rawTotal);
-    for (const s of SUBJECT_IDS) state.exam.rawBySubject[s] = r1((state.exam.rawBySubject[s] || 0) + summary.rawBySubject[s]);
+    for (const s of subs) state.exam.rawBySubject[s] = r1((state.exam.rawBySubject[s] || 0) + (summary.rawBySubject[s] || 0));
     state.exam.answered += summary.answers.length;
     state.stats.stamina = clamp(r1(state.stats.stamina + summary.statDelta.stamina), 0, 100);
     state.stats.stress = clamp(r1(state.stats.stress + summary.statDelta.stress), 0, 100);
-    if (SUBJECT_IDS.every(s => state.exam.full[s])) state.exam.finished = true;
+    if (subs.every(s => state.exam.full[s])) state.exam.finished = true;
     state.exam.sprintSubject = null;
     summary.totalAfter = state.exam.total;
-    summary.fullNow = SUBJECT_IDS.filter(s => state.exam.full[s]);
-    summary.allFull = SUBJECT_IDS.every(s => state.exam.full[s]);
+    summary.fullNow = subs.filter(s => state.exam.full[s]);
+    summary.allFull = subs.every(s => state.exam.full[s]);
   }
 
   // 单题期望得分（检查按期望乘数折算；用于悬停预览，不消耗 rng）
@@ -1884,10 +1938,8 @@
         events.push(...setupExamRound(state, rng));
         return { ok: true, events };
       }
-      state.result = computeResult(state);
-      state.phase = 'result';
-      state.shop = null;
-      events.push({ type: 'examFinished', result: state.result });
+      // 考试局结束 → 学段收尾（期末/期中/模考 → 下一学段；中考 → 选校；高考 → 结局）
+      events.push(...finishStage(state));
       return { ok: true, events };
     }
     return { ok: false, error: '当前阶段无法推进' };
@@ -2009,9 +2061,10 @@
 
   function startDaily(state, rng) {
     const events = [];
+    const unit = unitOf(state);
     state.phase = 'daily';
     state.round = 1;
-    state.maxRound = DAILY_ROUNDS;
+    state.maxRound = unit.weeks || 8;
     state.sessionLog = [];
     state.shop = null;
     state.usedClearing = false;
@@ -2027,22 +2080,64 @@
     return events;
   }
 
+  // 学段 units 推进：当前 unit 结束 → 下一 unit / 学段收尾（V9）
   function endDaily(state, rng) {
     const events = [];
     state.sessionLog.push({
-      round: '转换', title: '日常局结束',
-      lines: [{ type: 'stat', text: '📚 知识经验、积分、背包与方法直接带入下一个日常局；自然恢复改到学段结束（体力 +10 / 压力 -8 / 心情 +8）', tone: 'stat' }],
+      round: '转换', title: '本局结束',
+      lines: [{ type: 'stat', text: '📚 知识经验、积分、背包与方法直接带入下一局；自然恢复改到学段结束（体力 +10 / 压力 -8 / 心情 +8）', tone: 'stat' }],
       summary: null
     });
-    if (state.dailyIndex === 0) {
-      state.dailyIndex = 1;
-      state.phase = 'daily';
-      events.push({ type: 'newDaily', dailyIndex: 1 });
-      events.push(...startDaily(state, rng));
-    } else {
-      events.push(...startExam(state, rng));
+    const stg = stageOf(state);
+    const nextIdx = (state.unitIndex || 0) + 1;
+    if (nextIdx < stg.units.length) {
+      state.unitIndex = nextIdx;
+      const unit = stg.units[nextIdx];
+      if (unit.kind === 'exam') {
+        events.push(...startExam(state, rng));
+      } else {
+        state.phase = 'daily';
+        events.push({ type: 'newDaily', dailyIndex: nextIdx });
+        events.push(...startDaily(state, rng));
+      }
+      return events;
     }
+    // units 用完 → 学段收尾：出报告（含 exam 结果或日常汇总），phase='result'
+    events.push(...finishStage(state));
     return events;
+  }
+
+  // 学段收尾：生成报告并置 phase='result'；after.type 决定 app 下一动作（stage/school/ending）
+  function finishStage(state) {
+    const events = [];
+    const stg = stageOf(state);
+    const unit = stg.units[(state.unitIndex || 0)];
+    if (unit && unit.kind === 'exam' && state.phase === 'exam') {
+      state.result = computeResult(state);
+      events.push({ type: 'examFinished', result: state.result });
+    } else {
+      state.result = stageReport(state);
+      events.push({ type: 'stageFinished', result: state.result });
+    }
+    state.phase = 'result';
+    state.stageAfter = stg.after ? stg.after.type : 'stage';
+    state.shop = null;
+    return events;
+  }
+
+  // 无考试学段（高一/高二）的学段报告：知识等级 + 属性 + 思考概览
+  const STAGE_REPORT_TIER = { id: 'report', rank: 1, name: '学段报告', stamp: '进行中', desc: '本学段无考试，直接升学' };
+  function stageReport(state) {
+    const know = getKnowledge(state);
+    const knowMap = {};
+    for (const k of know) knowMap[k.subject] = k;
+    return {
+      stageReport: true, tier: STAGE_REPORT_TIER, nextTier: null, total: null, scores: null, fullScore: FULL_SCORE, knowledge: knowMap,
+      stats: { ...state.stats }, thinking: r1(state.thinking), spLeft: state.sp,
+      habits: (state.habits || []).slice(), methods: (state.methods || []).map(m => ({ ...m })),
+      hobbies: (state.hobbies || []).slice(), personalities: getPersonalities(state).map(p => p.id),
+      items: [], answered: 0, examRounds: 0, rawTotal: 0, rawBySubject: {}
+    };
   }
 
 
@@ -2360,30 +2455,78 @@
   }
 
   // ============ 结算 / 录取 ============
-  function computeResult(state) {
-    const scores = { ...state.exam.scores };
-    const total = r1(scores.chinese + scores.math + scores.english);
-    const know = getKnowledge(state);
-    const mathIdx = know.find(k => k.subject === 'math').idx;
-    const thinking = r1(state.thinking);
-    let tier = RETAINED_TIER;
-    for (const t of TIERS) {
-      if (total >= t.minTotal && mathIdx >= t.mathLevel && thinking >= t.thinking) { tier = t; break; }
+  // 门槛判定（V9 选校/高考通用）：tier.req 声明式条件
+  function tierReqMet(state, tier, knowIdx) {
+    const req = tier.req || {};
+    if (req.subjects) {
+      for (const r of req.subjects) {
+        if ((knowIdx[r.subject] || 0) < (r.levelIdx || 0)) return false;
+      }
     }
-    // 下一档提示
+    if (req.subjectsOne) {
+      const ok = req.subjectsOne.some(r => r.subject === 'any' ? SUBJECT_IDS.some(s => (knowIdx[s] || 0) >= (r.levelIdx || 0)) : (knowIdx[r.subject] || 0) >= (r.levelIdx || 0));
+      if (!ok) return false;
+    }
+    if (req.subjectsCount) {
+      const n = SUBJECT_IDS.filter(s => (knowIdx[s] || 0) >= (req.subjectsCount.levelIdx || 0)).length;
+      if (n < (req.subjectsCount.count || 1)) return false;
+    }
+    if (req.thinking != null && state.thinking < req.thinking) return false;
+    if (req.stats) {
+      for (const k of Object.keys(req.stats)) if ((state.stats[k] || 0) < req.stats[k]) return false;
+    }
+    if (req.statsAny) {
+      const ok = req.statsAny.some(cond => Object.keys(cond).every(k => (state.stats[k] || 0) >= cond[k]));
+      if (!ok) return false;
+    }
+    if (req.hobby && !(state.hobbies || []).length) return false;
+    return true;
+  }
+
+  // 通用分档：按 ratio + req 判（评价表/选校表/高考表共用），返回 {tier, nextTier, gaps}
+  function rankByRatio(state, table, total, full) {
+    const know = getKnowledge(state);
+    const knowIdx = {};
+    for (const k of know) knowIdx[k.subject] = k.idx;
+    const sorted = table.slice().sort((a, b) => b.rank - a.rank);
+    let tier = sorted[sorted.length - 1];
+    for (const t of sorted) {
+      if (total >= r1((t.minRatio || 0) * full) && tierReqMet(state, t, knowIdx)) { tier = t; break; }
+    }
     let nextTier = null;
-    const higher = TIERS.filter(t => t.rank > tier.rank).sort((a, b) => a.rank - b.rank)[0] || null;
+    const higher = sorted.filter(t => t.rank > tier.rank).sort((a, b) => a.rank - b.rank)[0] || null;
     if (higher) {
       const gaps = [];
-      if (total < higher.minTotal) gaps.push(`总分还差 ${r1(higher.minTotal - total)} 分`);
-      if (mathIdx < higher.mathLevel) gaps.push(`数学知识需 ${LEVELS[higher.mathLevel].key} 级（当前 ${LEVELS[mathIdx].key} 级）`);
-      if (thinking < higher.thinking) gaps.push(`思考能力需 ≥ ${higher.thinking}（当前 ${thinking}）`);
+      const need = r1((higher.minRatio || 0) * full);
+      if (total < need) gaps.push(`总分还差 ${r1(need - total)} 分`);
+      for (const r of (higher.req && higher.req.subjects) || []) {
+        if ((knowIdx[r.subject] || 0) < (r.levelIdx || 0)) gaps.push(`${SUBJECTS[r.subject].name}需 ${LEVELS[r.levelIdx].key} 级（当前 ${LEVELS[knowIdx[r.subject] || 0].key} 级）`);
+      }
+      if (higher.req && higher.req.thinking != null && state.thinking < higher.req.thinking) gaps.push(`思考需 ≥${higher.req.thinking}（当前 ${r1(state.thinking)}）`);
+      if (higher.req && higher.req.stats) {
+        for (const k of Object.keys(higher.req.stats)) if ((state.stats[k] || 0) < higher.req.stats[k]) gaps.push(`${STAT_KEYS.includes(k) ? { stamina: '体力', brain: '脑力', mood: '心情', stress: '压力', efficiency: '效率' }[k] : k}需 ≥${higher.req.stats[k]}`);
+      }
+      if (higher.req && higher.req.hobby && !(state.hobbies || []).length) gaps.push('需要一项爱好凭证');
       nextTier = { tier: higher, gaps };
     }
+    return { tier, nextTier };
+  }
+
+  function computeResult(state) {
+    const scores = { ...state.exam.scores };
+    const subs = state.examSubjects || ['chinese', 'math', 'english'];
+    const total = r1(subs.reduce((t, s) => t + scores[s], 0));
+    const full = subs.length * FULL_SCORE;
+    const know = getKnowledge(state);
     const knowMap = {};
     for (const k of know) knowMap[k.subject] = k;
+    const examType = state.examType || 'final';
+    // 分档表：中考 → senior 门档在选校时判；这里先用评价表 grades（期末/期中/模考/中考预览）
+    const table = TIERS.grades;
+    const { tier, nextTier } = rankByRatio(state, table, total, full);
     return {
-      total, scores, fullScore: FULL_SCORE, knowledge: knowMap, mathLevelIdx: mathIdx, thinking,
+      examType, examSubjects: subs.slice(), total, full,
+      scores, fullScore: FULL_SCORE, knowledge: knowMap, thinking: r1(state.thinking), logic: r1(state.logic || 0),
       stats: { ...state.stats }, hobbies: state.hobbies.slice(), items: ((state.bag && state.bag.placed) || []).map(i => ({ ...i })),
       methods: (state.methods || []).map(m => ({ ...m })), personalities: getPersonalities(state).map(p => p.id),
       habits: (state.habits || []).slice(), habitTrack: { ...(state.habitTrack || {}) },
@@ -2392,18 +2535,30 @@
     };
   }
 
-  // ============ 创建一局（0.6：meta = 盘外资产） ============
+  // V9：学段推进辅助
+  function nextStageId(stageId) {
+    const i = STAGE_ORDER.indexOf(stageId);
+    return i >= 0 && i < STAGE_ORDER.length - 1 ? STAGE_ORDER[i + 1] : null;
+  }
+
+  // ============ 创建一局（V9：meta = 盘外资产 + stageId/track/life） ============
   function createRun(meta, rng) {
     rng = rng || Math.random;
     meta = meta || {};
     const carry = meta.statsCarry || {};
     const mExp = meta.exp || {};
+    const stageId = STAGE_CONFIG[meta.stageId] ? meta.stageId : STAGE_ORDER[0];
+    const exp = {};
+    for (const s of SUBJECT_IDS) exp[s] = Math.max(0, r1(Number(mExp[s]) || 0));
     const state = {
       version: VERSION,
       phase: 'daily',
+      stageId,
+      unitIndex: 0,
+      track: Array.isArray(meta.track) ? meta.track.filter(s => SUBJECT_IDS.includes(s)).slice(0, 3) : null,
       dailyIndex: 0,
       round: 1,
-      maxRound: DAILY_ROUNDS,
+      maxRound: (STAGE_CONFIG[stageId].units[0].weeks) || 8,
       equipSlots: clamp(Number(meta.equipSlots) || 2, 2, 4),
       stats: {
         stamina: clamp(r1(INIT_STATS.stamina + (Number(carry.stamina) || 0)), 0, 100),
@@ -2413,12 +2568,9 @@
         efficiency: clamp(r1(INIT_STATS.efficiency + (Number(carry.efficiency) || 0)), 0, 100)
       },
       thinking: clamp(r1(Number(meta.thinking) || 0), 0, 100),
+      logic: clamp(r1(Number(meta.logic) || 0), 0, 100),
       sp: 0,
-      exp: {
-        chinese: Math.max(0, r1(Number(mExp.chinese) || 0)),
-        math: Math.max(0, r1(Number(mExp.math) || 0)),
-        english: Math.max(0, r1(Number(mExp.english) || 0))
-      },
+      exp,
       items: [],
       hobbies: Array.isArray(meta.hobbies) ? meta.hobbies.filter(h => HOBBIES[h]) : [],
       methods: [],
@@ -2479,13 +2631,14 @@
     OUTER_SLOTS, DAILY_PLAY_CELLS, OFFER_COUNT, HABIT_START_POOL, EXAM_START_POOL, BEHAVIOR_OFFER_W, ANSWER_OFFER_W,
     MAX_METHODS, METHOD_ORDER, METHOD_OFFER_RATE, METHOD_UP_NEED, EPIPHANY_RATE,
     SUBJECT_IDS, STAT_KEYS, LEVELS, LEVEL_EXP, SUBJECTS, COURSES, PLAY_SYMBOLS, BASE_PLAY_IDS,
-    STAGE_CONFIG, STAGE_ID, STAGE, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
+    STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
+    stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,
     getPersonalities, getActiveHabits, habitTrackOf, computeHabitInteractions, readyHabitBehaviors, drawHabitOffer, examHabit, methodLv, methodPower, habitFxOf,
     QUESTION_TYPES, ANSWER_BEHAVIORS, ANSWER_POOL, ANSWER_POSITIVE, ANSWER_NEGATIVE,
-    TIERS, RETAINED_TIER, INIT_STATS, CENTER_IDX, HABIT_IDX, METHOD_IDX, NEIGHBORS,
+    TIERS, GRADE_TIERS, JUNIOR_TIERS, SENIOR_TIERS, GAOKAO_TIERS, RETAINED_TIER, INIT_STATS, CENTER_IDX, HABIT_IDX, METHOD_IDX, NEIGHBORS,
     zoneOf, clamp, r1, r2, levelOfExp, getKnowledge, getMethods, getShopExpectation: expectedItemHits,
     expectedItemHits, statMods, examStat, examMethod,
     defaultMeta, applyMetaToState, endStage, NEG_HABITS, NEG_HABIT_ORDER,

@@ -175,13 +175,24 @@
       meta.bestTierRank = result.tier.rank;
       meta.bestTierName = result.tier.name;
     }
-    // 0.6 学段结束：自然恢复 + 继承 + 槽位成长
+    // 0.6 学段结束：自然恢复 + 继承 + 槽位成长（V9：按 stageAfter 推进学段/选校/结局）
     if (G) {
       const carry = F.endStage(G);
       meta.statsCarry = carry.statsCarry;
       meta.thinking = carry.thinking;
+      meta.logic = carry.logic || meta.logic || 0;
       meta.exp = carry.exp;
       meta.prep = carry.prep;
+      const after = G.stageAfter || 'stage';
+      const failed = (result.tier && (result.tier.rank || 0) === 0);
+      if (after === 'ending') {
+        // 高考结束 → 结局页（Task 8 完整实现）；此处先推进世数标记
+        meta.life = (meta.life || 1) + 1;
+      } else if (!failed) {
+        const nid = F.nextStageId(G.stageId);
+        if (nid) meta.stageId = nid;
+        // 留级：stageId 不变（系统重启保留 meta，重开本学段）
+      }
       meta.habits = (G.habits || []).slice();
       meta.habitTrack = Object.assign({}, G.habitTrack || {});
       meta.genericTrack = Object.assign({}, G.genericTrack || {});
@@ -251,8 +262,10 @@
     const saved = loadRun();
     let savedTxt = '';
     if (saved) {
-      if (saved.phase === 'daily') savedTxt = `日常局 ${saved.dailyIndex + 1}/2 · 第 ${saved.round}/8 周`;
-      else if (saved.phase === 'exam') savedTxt = `期末考试 · 第 ${saved.round}/6 周`;
+      const stg = F.STAGE_CONFIG[saved.stageId];
+      const unit = stg ? stg.units[saved.unitIndex || 0] : null;
+      if (saved.phase === 'daily') savedTxt = `${stg ? stg.name : ''} ${unit ? unit.label : '日常'} · 第 ${saved.round}/${saved.maxRound} 周`;
+      else if (saved.phase === 'exam') savedTxt = `${unit ? unit.label : '考试'} · 第 ${saved.round}/${saved.maxRound} 周`;
       else savedTxt = '进行中';
     }
     const habitChips = meta.habits.map(h => F.HABITS[h] ? `<span class="meta-chip">${F.HABITS[h].icon} ${F.HABITS[h].name}</span>` : '').join('');
@@ -303,19 +316,21 @@
   // ============ 顶栏 ============
   function renderHeader() {
     const el = document.getElementById('hdr');
-    const brand = `<div class="brand"><div class="brand-mark">逆</div><div class="brand-text"><span class="brand-cn">重开人生</span><span class="brand-en">Life Rewind · 满分系统验证版 0.6</span></div></div>`;
+    const brand = `<div class="brand"><div class="brand-mark">逆</div><div class="brand-text"><span class="brand-cn">重开人生</span><span class="brand-en">Life Rewind · 网页母版 V9 · 第 ${meta.life || 1} 世</span></div></div>`;
     if (!G) {
       el.innerHTML = `<div class="hdr-inner">${brand}<div class="hdr-right"><button class="btn ghost" data-act="open-rules">📖 规则</button></div></div>`;
       return;
     }
+    const stg = F.STAGE_CONFIG[G.stageId] || F.STAGE;
+    const unit = stg.units[G.unitIndex || 0] || {};
     let pillCls = '', pillTxt = '', subTxt = '';
     const stateTxt = G.pendingPick ? ' · 待替换' : (G.settled ? ' · 已结算' : ' · 待结算');
     if (G.phase === 'daily') {
-      pillTxt = `日常局 ${G.dailyIndex + 1}/2`; subTxt = `第 ${G.round} / ${G.maxRound} 周` + stateTxt;
+      pillTxt = `${stg.short || stg.name} · ${unit.label || '日常'}`; subTxt = `第 ${G.round} / ${G.maxRound} 周` + stateTxt;
     } else if (G.phase === 'exam') {
-      pillCls = 'exam'; pillTxt = '期末考试'; subTxt = `第 ${G.round} / ${G.maxRound} 周` + stateTxt;
+      pillCls = 'exam'; pillTxt = unit.label || '考试'; subTxt = `第 ${G.round} / ${G.maxRound} 周` + stateTxt;
     } else {
-      pillCls = 'result'; pillTxt = '录取结算'; subTxt = '小学中年级';
+      pillCls = 'result'; pillTxt = '学段结算'; subTxt = stg.name;
     }
     el.innerHTML = `<div class="hdr-inner">${brand}
       <div class="hdr-mid"><span class="phase-pill ${pillCls}">${pillTxt}</span><span class="phase-sub">${subTxt}</span></div>
@@ -384,11 +399,12 @@
       if (r % F.SHOP_EVERY === 0) cls += ' shop';
       return `<div class="${cls}" title="第 ${r} 周${r % F.SHOP_EVERY === 0 ? '（结算后推荐进商城）' : ''}">${r}</div>`;
     }).join('');
+    const stg = F.STAGE_CONFIG[G.stageId] || F.STAGE;
     const nextShopWeek = Math.min(G.maxRound, Math.ceil(G.round / F.SHOP_EVERY) * F.SHOP_EVERY);
     const shopHint = G.round === nextShopWeek ? '🏪 本周结算后推荐进系统商城' : `🏪 第 ${nextShopWeek} 周结算后推荐进商城`;
     const ev = G.weekEvent;
     return `${renderQuestCard()}<div class="panel">
-      <div class="panel-title">本周课表 <span class="sub">日常局 ${G.dailyIndex + 1}/2 · 第 ${G.round}/${G.maxRound} 周</span></div>
+      <div class="panel-title">本周课表 <span class="sub">${(F.STAGE_CONFIG[G.stageId] || {}).short || ''} ${(stg.units[G.unitIndex || 0] || {}).label || '日常'} · 第 ${G.round}/${G.maxRound} 周</span></div>
       <div class="current-course">
         <div class="cc-kicker">每周课表数量（固定）</div>
         <div class="cc-main"><div class="cc-icon">🗓️</div><div><div class="cc-name">${schedTxt}</div><div class="cc-desc">每周从课时池随机抽 ${actual.length || 6} 格落中央，其余为玩耍格</div></div></div>
@@ -817,13 +833,14 @@
 
 
   function renderLogPanel() {
+    const stg = F.STAGE_CONFIG[G.stageId] || F.STAGE;
     const entries = G.sessionLog || [];
     let body;
     if (!entries.length) body = '<div class="log-empty">本局日志会出现在这里：课表产出、装备替换、行为邻接、考试得分明细都会逐条列出。</div>';
     else {
       body = entries.map(en => `<div class="log-entry"><div class="log-title">${esc(en.title)}</div>${(en.lines || []).map(l => `<div class="log-line ${l.tone || 'info'}">${esc(l.text)}</div>`).join('')}</div>`).join('');
     }
-    return `<section class="log-panel"><div class="log-head"><span>每周结算日志</span><span class="log-sub">${G.phase === 'daily' ? `日常局 ${G.dailyIndex + 1}/2` : '期末考试'} · 共 ${entries.length} 条</span></div><div class="log-list" id="log-list">${body}</div></section>`;
+    return `<section class="log-panel"><div class="log-head"><span>每周结算日志</span><span class="log-sub">${G.phase === 'daily' ? `${(F.STAGE_CONFIG[G.stageId] || {}).short || ''} · ${(stg.units[G.unitIndex || 0] || {}).label || '日常'}` : (stg.units[G.unitIndex || 0] || {}).label || '考试'} · 共 ${entries.length} 条</span></div><div class="log-list" id="log-list">${body}</div></section>`;
   }
 
   // ============ 背包面板（0.6） ============
@@ -990,20 +1007,34 @@
   function renderResult() {
     const r = G.result;
     if (!r) return '<div class="empty-note">没有结算数据。</div>';
+    const stg = F.STAGE_CONFIG[G.stageId] || F.STAGE;
     const tier = r.tier;
     const isPass = tier.rank > 0;
-    const subCards = F.SUBJECT_IDS.map(s => {
-      const sub = F.SUBJECTS[s], sc = r.scores[s], k = r.knowledge[s], lvl = F.LEVELS[k.idx];
-      return `<div class="res-subject"><div class="res-sub-head"><span>${sub.icon} ${sub.name}</span><span class="lvl-badge" style="--lc:${lvl.color}" title="知识等级 ${k.key}（系数 ×${k.coeff.toFixed(2)}）">${k.key}</span></div><div class="res-score">${fmt1(sc)}<small> / ${r.fullScore}</small></div><div class="bar"><i style="width:${(sc / r.fullScore * 100).toFixed(1)}%;background:${sub.color}"></i></div><div class="know-foot" style="margin-top:6px">知识经验 ${fmt1(k.exp)} · 等级系数 ×${k.coeff.toFixed(2)}</div></div>`;
+    const isExamResult = !r.stageReport;
+    const resSubs = isExamResult ? (r.examSubjects || Object.keys(r.scores || {})) : Object.keys(r.knowledge || {}).filter(s => r.knowledge[s].exp > 0);
+    const scoreFull = isExamResult ? r.full : r.fullScore;
+    const subCards = resSubs.map(s => {
+      const sub = F.SUBJECTS[s], k = r.knowledge[s];
+      if (!k) return '';
+      const lvl = F.LEVELS[k.idx];
+      const sc = isExamResult ? r.scores[s] : null;
+      const scoreHtml = isExamResult
+        ? `<div class="res-score">${fmt1(sc)}<small> / ${F.FULL_SCORE}</small></div><div class="bar"><i style="width:${(sc / F.FULL_SCORE * 100).toFixed(1)}%;background:${sub.color}"></i></div>`
+        : `<div class="res-score">—<small> 无考试</small></div>`;
+      return `<div class="res-subject"><div class="res-sub-head"><span>${sub.icon} ${sub.name}</span><span class="lvl-badge" style="--lc:${lvl.color}" title="知识等级 ${k.key}（系数 ×${k.coeff.toFixed(2)}）">${k.key}</span></div>${scoreHtml}<div class="know-foot" style="margin-top:6px">知识经验 ${fmt1(k.exp)} · 等级系数 ×${k.coeff.toFixed(2)}</div></div>`;
     }).join('');
-    const ladder = F.TIERS.slice().reverse().map(t => {
+    const ladder = F.GRADE_TIERS.slice().reverse().map(t => {
       const done = tier.rank >= t.rank;
       const current = tier.id === t.id;
       return `<div class="tier-row ${done ? 'done' : ''} ${current ? 'current' : ''}"><span class="tr-mark">${done ? '✓' : '·'}</span><div><span class="tr-name">${t.name}</span><span class="tr-desc">${esc(t.desc)}</span>${current ? ' <b style="color:var(--red-dark)">← 本局录取</b>' : ''}</div></div>`;
     }).join('');
     let hint;
     if (r.nextTier) hint = `<div class="next-hint">距离「${r.nextTier.tier.name}」：${esc(r.nextTier.gaps.join('；'))}</div>`;
-    else hint = `<div class="next-hint done">🎉 已达到本验证版最高档「实验档」！可以再开一局冲满分 ${r.fullScore * 3}。</div>`;
+    else hint = `<div class="next-hint done">🎉 已达到本学段最高评价「${tier.name}」！</div>`;
+    const afterTxt = G.stageAfter === 'ending' ? '迎来人生结局'
+      : G.stageAfter === 'school' ? '进入选校'
+        : (isPass ? `升入「${(F.STAGE_CONFIG[F.nextStageId(G.stageId)] || {}).name || '下一学段'}」` : '系统重启 · 重修本学段');
+    const afterBtn = G.stageAfter === 'ending' ? '查看人生结局 →' : `系统重启：${afterTxt}（继承学段资产）`;
     const hobbyChips = r.hobbies.length ? r.hobbies.map(h => `<span class="hobby-chip on" title="${esc(F.HOBBIES[h].desc)}">${F.HOBBIES[h].icon} ${F.HOBBIES[h].name}</span>`).join('') : '<span class="muted" style="font-size:11.5px">本局没有觉醒爱好</span>';
     const persList = (r.personalities || []).map(id => F.PERSONALITIES.find(p => p.id === id)).filter(Boolean);
     const persChips = persList.length ? persList.map(p => `<span class="hobby-chip on persona-chip" title="${esc(p.desc)}">${p.icon} ${p.name}</span>`).join('') : '<span class="muted" style="font-size:11.5px">本局没有觉醒性格（任意两个爱好组合）</span>';
@@ -1019,10 +1050,10 @@
     return `<div class="result-wrap"><div class="result-card">${confetti}
       <div class="result-top">
         <div>
-          <div class="result-kicker">小学中年级 · 满分系统录取结果</div>
-          <h1 class="result-title">${isPass ? '恭喜升学！' : '这次差一点……'}</h1>
-          <div class="result-total"><b>${fmt1(r.total)}</b><span>/ ${r.fullScore * 3} 分</span></div>
-          <div class="result-desc">${esc(tier.desc)}${isPass ? '。已觉醒的爱好与性格会永久保留，新一局将自动继承；如果留级重开，也会保留。' : '。别灰心：本局觉醒的爱好与性格会永久保留，下一局/留级重开可以直接继承。'}</div>
+          <div class="result-kicker">${esc(stg.name)} · 学段结算</div>
+          <h1 class="result-title">${isPass ? (G.stageAfter === 'ending' ? '旅程到达终点' : '恭喜通关！') : '这次差一点……'}</h1>
+          <div class="result-total"><b>${isExamResult ? fmt1(r.total) : '—'}</b><span>${isExamResult ? ` / ${scoreFull} 分` : ' · 无考试局'}</span></div>
+          <div class="result-desc">${esc(tier.desc)}${isPass ? '。已觉醒的爱好与性格会永久保留，下一学段自动继承；如果留级重开，也会保留。' : '。别灰心：本局觉醒的爱好与性格会永久保留，留级重开可以直接继承。'}</div>
         </div>
         <div class="stamp ${tier.id}"><div class="stamp-big">${esc(tier.stamp)}</div><div class="stamp-small">重开人生 · 满分系统</div></div>
       </div>
@@ -1056,10 +1087,10 @@
         </div>
       </div>
       <div class="result-actions">
-        <button class="btn primary big" data-act="play-again">系统重启：进入下学段（继承学段资产）</button>
+        <button class="btn primary big" data-act="play-again">${esc(afterBtn)}</button>
         <button class="btn secondary" data-act="to-menu">返回主菜单</button>
       </div>
-      <div class="result-foot">${meta.bestTierRank > 0 ? `局外最佳录取：${esc(meta.bestTierName)} · 已游玩 ${meta.runs} 局` : `已游玩 ${meta.runs} 局`}${r.rawTotal ? ` · 卷面原始总分 ${fmt1(r.rawTotal)}（封顶前）` : ''}</div>
+      <div class="result-foot">${meta.bestTierRank > 0 ? `局外最佳录取：${esc(meta.bestTierName)} · 第 ${meta.life || 1} 世 · 已游玩 ${meta.runs} 局` : `第 ${meta.life || 1} 世 · 已游玩 ${meta.runs} 局`}${r.rawTotal ? ` · 卷面原始总分 ${fmt1(r.rawTotal)}（封顶前）` : ''}</div>
     </div></div>`;
   }
 
