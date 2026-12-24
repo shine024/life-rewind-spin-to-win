@@ -877,3 +877,17 @@ button, [draggable="true"] { -webkit-user-drag: element; }
 .sc-req .ok { color: #35c28a; } .sc-req .no { color: #e06456; }
 .school-card button { margin-top: auto; }
 .school-actions { margin-top: 18px; }
+
+/* ============ V9 选科 ============ */
+.track-wrap { min-height: calc(100vh - 60px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.track-card { width: min(620px, 100%); background: #201c16; border: 2px solid #4a3f2e; border-radius: 20px; padding: 26px; }
+.track-card h1 { margin: 0 0 6px; font-size: 20px; color: #f3e2b8; }
+.track-sub { font-size: 12.5px; color: #a99e88; line-height: 1.7; margin: 0 0 16px; }
+.track-grp { margin-bottom: 14px; }
+.track-grp-title { font-size: 12px; color: #9c8f77; margin-bottom: 8px; }
+.track-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.track-btn { background: #2c261d; border: 1.5px solid #4a3f2e; color: #e8dcc0; padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.track-btn.on { background: #3d3560; border-color: #8f7fd4; color: #fff8e8; }
+.track-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.track-preview { font-size: 14px; color: #e8dcc0; margin: 12px 0 16px; }
+.track-actions { display: flex; gap: 10px; }

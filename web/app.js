@@ -12,7 +12,7 @@
   let meta = loadMeta();
   let rollTimer = null;
   let rollTicker = null;
-  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0 };
+  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false };
 
   // ============ 存储 ============
   function defaultMeta() { return F.defaultMeta(); }
@@ -336,6 +336,8 @@
       <div class="menu-foot"><span>验证版范围：只做小学中年级一个学段；其他学段、6×6 盘面、拖拽放置与美术音效尚未实装。</span><span>建议桌面浏览器体验（Chrome / Edge）。</span></div>
     </div>`;
   }
+
+  function stageOf0() { return (window.FMR.STAGE_CONFIG[G && G.stageId] || window.FMR.STAGE) || {}; }
 
   // ============ 顶栏 ============
   function renderHeader() {
@@ -1089,6 +1091,38 @@
     render();
   }
 
+  // ============ V9 高中选科（§8.3） ============
+  const SUBJ_NAMES = { physics: '物理', history: '历史', chemistry: '化学', politics: '政治', biology: '生物', geography: '地理' };
+  const SUBJ_ICONS = { physics: '🧲', history: '🏛️', chemistry: '⚗️', politics: '⚖️', biology: '🧬', geography: '🗺️' };
+  function renderTrackPicker() {
+    const stg = F.STAGE_CONFIG[G.stageId] || F.STAGE;
+    const isAdjust = (G.track || []).length > 0;
+    const cur = ui.trackSel || [];
+    const first = cur.filter(s => s === 'physics' || s === 'history');
+    const grp1 = ['physics', 'history'].map(s => {
+      const on = cur.includes(s);
+      return `<button class="track-btn grp1 ${on ? 'on' : ''}" data-act="track-toggle" data-id="${s}">${SUBJ_ICONS[s]} ${SUBJ_NAMES[s]}${on ? ' ✓' : ''}</button>`;
+    }).join('');
+    const grp2 = ['chemistry', 'politics', 'biology', 'geography'].map(s => {
+      const on = cur.includes(s);
+      const dis = !on && cur.length >= 3;
+      return `<button class="track-btn ${on ? 'on' : ''}" data-act="track-toggle" data-id="${s}" ${dis ? 'disabled' : ''}>${SUBJ_ICONS[s]} ${SUBJ_NAMES[s]}${on ? ' ✓' : ''}</button>`;
+    }).join('');
+    const valid = cur.length === 3 && !(cur.includes('physics') && cur.includes('history'));
+    return `<div class="track-wrap"><div class="track-card">
+      <h1>${isAdjust ? '调整选科（本学段 1 次机会 · 20 积分）' : '高二选科'}</h1>
+      <p class="track-sub">3+1+2：物理/历史选 1 门，再从其余 4 门中选 2 门。选科科目课时刷新与考题权重 +30%，未选科 -30%，高考考语数英 + 选科 3 门。</p>
+      <div class="track-grp"><div class="track-grp-title">首选（1 门）</div><div class="track-btns">${grp1}</div></div>
+      <div class="track-grp"><div class="track-grp-title">再选（2 门）</div><div class="track-btns">${grp2}</div></div>
+      <div class="track-preview">当前组合：<b>${cur.map(s => SUBJ_NAMES[s]).join(' + ') || '未选'}</b>${valid ? ' ✓ 可确认' : ''}</div>
+      <div class="track-actions">
+        <button class="btn primary big" data-act="track-confirm" ${valid ? '' : 'disabled'}>确认选科 →</button>
+        ${isAdjust ? '<button class="btn ghost" data-act="track-cancel">返回</button>' : ''}
+      </div>
+      <div class="prologue-dots" style="margin-top:12px"><span class="dot on"></span><span class="dot"></span><span class="dot"></span></div>
+    </div></div>`;
+  }
+
   // ============ V9 选校界面（§8.1/§8.2） ============
   function renderSchoolChoice() {
     const discount = meta.houseOwned ? 0.10 : 0;
@@ -1442,6 +1476,12 @@
     } else if (G.phase === 'result' && ui.schoolOpen) {
       ui.rolling = false; stopRollTicker();
       screen.innerHTML = renderSchoolChoice();
+    } else if (G.phase === 'daily' && (ui.trackOpen || (stageOf0().trackChoose && !(G.track || []).length && !ui.trackDone))) {
+      ui.rolling = false; stopRollTicker();
+      screen.innerHTML = renderTrackPicker();
+    } else if (G.phase === 'daily' && ui.trackOpen) {
+      ui.rolling = false; stopRollTicker();
+      screen.innerHTML = renderTrackPicker();
     } else if (G.phase === 'daily' || G.phase === 'exam') {
       if (!ui.rolling && !G.settled && !G.awaitingOffer && G.spin !== ui.shownSpin && !(G.shop && G.shop.open)) {
         ui.rolling = true;
@@ -1486,6 +1526,29 @@
       case 'story-advance': storyAdvance(); break;
       case 'story-skip': finishStory(); break;
       case 'enter-school': ui.schoolOpen = true; render(); break;
+      case 'track-toggle': {
+        const sid = actEl.dataset.id;
+        const cur = ui.trackSel || [];
+        const i = cur.indexOf(sid);
+        if (i >= 0) cur.splice(i, 1);
+        else if (cur.length < 3) cur.push(sid);
+        else toast('最多选 3 门（先取消一门）', 'info');
+        ui.trackSel = cur;
+        render();
+        break;
+      }
+      case 'track-confirm': {
+        const r = F.setTrack(G, ui.trackSel || []);
+        if (!r.ok) { toast(r.error, 'error'); break; }
+        ui.trackDone = true;
+        ui.trackOpen = false;
+        toast(`🧭 选科确定：${(r.track || []).map(s => SUBJ_NAMES[s]).join(' + ')}`, 'success', 3600);
+        if (!r.events) r.events = [];
+        saveRun();
+        render();
+        break;
+      }
+      case 'track-cancel': ui.trackOpen = false; render(); break;
       case 'school-back': ui.schoolOpen = false; render(); break;
       case 'school-pick': {
         const sid = actEl.dataset.id;

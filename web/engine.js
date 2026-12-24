@@ -73,7 +73,8 @@
   const EXTRA_WEEK_EVENTS = [
     { id: 'contestEv', name: '竞赛机会', icon: '🏆', desc: '本周数学课时经验 ×1.15（数学 ≥B 时出现）', cond: s => levelOfExp(s.exp.math) >= 4 },
     { id: 'artFest', name: '艺术节', icon: '🎭', desc: '本周心情 +10，积分 +20（有爱好时出现）', cond: s => (s.hobbies || []).length > 0 },
-    { id: 'love', name: '早恋/暗恋', icon: '💌', desc: '青春期：心情 +10，效率 -5（可自然淡去）', cond: s => JUNIOR_PLUS.includes(s.stageId) }
+    { id: 'love', name: '早恋/暗恋', icon: '💌', desc: '青春期：心情 +10，效率 -5（可自然淡去）', cond: s => JUNIOR_PLUS.includes(s.stageId) },
+    { id: 'peExam', name: '体育中考', icon: '🏅', desc: '体力 ≥60：心情 +5；体力 <40：心情 -3（初三学年）', cond: s => s.stageId === 'junior_y23' }
   ];
   const EXTRA_NEG_EVENTS = [
     { id: 'familyStorm', name: '家庭变故', icon: '⛈️', neg: true, desc: '压力 +10，积分 -20（每世系统可兜底一次）', cond: () => true, rate: 0.04 }
@@ -1356,6 +1357,7 @@
     if (evId === 'doubt') dThink *= 0.5;
     if (evId === 'artFest') { dStat.mood += 10; spBonus += 20; }
     if (evId === 'love') { dStat.mood += 10; dStat.efficiency -= 5; }
+    if (evId === 'peExam') { dStat.mood += st.stamina >= 60 ? 5 : (st.stamina < 40 ? -3 : 0); }
     if (evId === 'familyStorm') { dStat.stress += 10; spBonus -= 20; }
 
     // 习惯习惯：全局属性/思考部分
@@ -1565,7 +1567,7 @@
       if (state.exam.full[s]) weights[s] = 0;
       else weights[s] = s === 'math' ? BOSS_MATH_WEIGHT : 1;
     }
-    const weekBase = EXAM_WEEK_BASE(state.round);
+    const weekBase = EXAM_WEEK_BASE(state.round) * (state.mockEvent && state.mockEvent.id === 'mockStar' ? 1.2 : 1) * ((schoolFeature(state).hardBias || 1) !== 1 && state.examType !== 'final' ? schoolFeature(state).hardBias : 1);
     for (const idx of CENTER_IDX) {
       const cell = state.board[idx];
       const subject = weightedSubjectPick(weights, rng);
@@ -1615,6 +1617,15 @@
     // 0.6 负面事件：考场紧张——压力>70 时首回合答题池全部变「紧张」
     let startPool = EXAM_START_POOL.slice();
     if (state.stats.stress > 70) startPool = startPool.map(id => (id === 'review' || id === 'check' || id === 'focus') ? 'nervous' : id);
+    // V9 模考事件（§九）：模考局 12% 黑马（本场题目 base ×1.2）/ 10% 失利（压力 +8）
+    if ((unit.examType === 'mock') && state.rng) { /* noop（占位说明：rng 在下方 setupExamRound 传递） */ }
+    if (unit.examType === 'mock') {
+      const roll = (rng ? rng() : Math.random());
+      if (roll < 0.12) { state.mockEvent = { id: 'mockStar', name: '模考黑马', mult: 1.2 }; }
+      else if (roll < 0.22) { state.mockEvent = { id: 'mockFail', name: '模考失利', stress: 8 }; state.stats.stress = clamp(r1(state.stats.stress + 8), 0, 100); }
+      else state.mockEvent = null;
+      if (state.mockEvent) events.push({ type: 'mockEvent', mock: state.mockEvent });
+    } else state.mockEvent = null;
     const scores = {}, full = {}, rawBy = {};
     for (const s of state.examSubjects) { scores[s] = 0; full[s] = false; rawBy[s] = 0; }
     state.exam = {
@@ -2221,6 +2232,35 @@
     state.schoolBonus = def.bonus || {};
     return { ok: true, school: def, events: [{ type: 'schoolChosen', id: schoolId, name: def.name }] };
   }
+  // ============ V9 高中选科（§8.3）：3+1+2，物/史二选一 ============
+  const TRACK_POOL = ['physics', 'history', 'chemistry', 'politics', 'biology', 'geography'];
+  function validateTrack(track) {
+    if (!Array.isArray(track) || track.length !== 3) return { ok: false, error: '需选择 3 门科目' };
+    const seen = new Set();
+    for (const s of track) {
+      if (!TRACK_POOL.includes(s)) return { ok: false, error: `不可选科目：${s}` };
+      if (seen.has(s)) return { ok: false, error: '科目重复' };
+      seen.add(s);
+    }
+    if (track.includes('physics') && track.includes('history')) return { ok: false, error: '物理与历史只能二选一（3+1+2）' };
+    return { ok: true };
+  }
+  // 选科：senior_y2 进入时免费；senior_y2/y3 内调整 1 次消耗 20 积分
+  function setTrack(state, track) {
+    const v = validateTrack(track);
+    if (!v.ok) return v;
+    const stg = stageOf(state);
+    if (!stg.trackChoose) return { ok: false, error: '本学段不能选科' };
+    if (state.track && state.track.length) {
+      if (state.trackChanged) return { ok: false, error: '调整机会已用完' };
+      if (state.sp < 20) return { ok: false, error: '调整选科需 20 积分' };
+      state.sp -= 20;
+      state.trackChanged = true;
+    }
+    state.track = track.slice(0, 3);
+    return { ok: true, track: state.track.slice(), events: [{ type: 'trackSet', track: state.track.slice() }] };
+  }
+
   function schoolFeature(state) {
     const id = state.schoolId;
     return {
@@ -2763,6 +2803,7 @@
       stageId,
       unitIndex: 0,
       track: Array.isArray(meta.track) ? meta.track.filter(s => SUBJECT_IDS.includes(s)).slice(0, 3) : null,
+      trackChanged: false,
       dailyIndex: 0,
       phase: 'story', // V9：序章（beginLife 推进到第一个 unit）
       round: 0,
@@ -2850,7 +2891,7 @@
     SUBJECT_IDS, STAT_KEYS, LEVELS, LEVEL_EXP, SUBJECTS, COURSES, PLAY_SYMBOLS, BASE_PLAY_IDS,
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
-    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf,
+    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,
