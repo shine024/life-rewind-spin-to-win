@@ -8,8 +8,10 @@ const DATA_DIR = path.join(__dirname, '..', 'data');
 const OUT = path.join(DATA_DIR, 'bundle.js');
 
 const files = fs.readdirSync(DATA_DIR).filter(f => f.endsWith('.json')).sort();
+// 键名 = camelCase 文件名（system_lines.json → systemLines），与 engine.js Node require 映射一致
+const camelize = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
 const parts = files.map(f => {
-  const key = f.replace(/\.json$/, '');
+  const key = camelize(f.replace(/\.json$/, ''));
   const raw = fs.readFileSync(path.join(DATA_DIR, f), 'utf8');
   JSON.parse(raw); // 校验合法性
   return `  ${key}: ${raw.trim()}`;

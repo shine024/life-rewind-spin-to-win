@@ -7,7 +7,10 @@
       knowledge: require('./data/knowledge.json'),
       stages: require('./data/stages.json'),
       tiers: require('./data/tiers.json'),
-      questions: require('./data/questions.json')
+      questions: require('./data/questions.json'),
+      story: require('./data/story.json'),
+      systemLines: require('./data/system_lines.json'),
+      items: require('./data/items.json')
     };
     module.exports = factory(D);
   } else root.FMR = factory(root.FMR_DATA);
@@ -59,6 +62,17 @@
     { id: 'praise',   name: '老师表扬', icon: '🌟', desc: '本周心情 +5，思考 +1' },
     { id: 'sick',     name: '生病请假', icon: '🤒', desc: '本周课时少 1 格，体力 -5' },
     { id: 'parent',   name: '家长会',   icon: '🏫', desc: '本周压力 +3，下周积分获取 +20%' }
+  ];
+  const SENIOR_IDS = ['senior_y1', 'senior_y2', 'senior_y3'];
+  const JUNIOR_PLUS = ['junior_y1', 'junior_y23'].concat(SENIOR_IDS);
+  // V9 扩充周事件（§九）
+  const EXTRA_WEEK_EVENTS = [
+    { id: 'contestEv', name: '竞赛机会', icon: '🏆', desc: '本周数学课时经验 ×1.15（数学 ≥B 时出现）', cond: s => levelOfExp(s.exp.math) >= 4 },
+    { id: 'artFest', name: '艺术节', icon: '🎭', desc: '本周心情 +10，积分 +20（有爱好时出现）', cond: s => (s.hobbies || []).length > 0 },
+    { id: 'love', name: '早恋/暗恋', icon: '💌', desc: '青春期：心情 +10，效率 -5（可自然淡去）', cond: s => JUNIOR_PLUS.includes(s.stageId) }
+  ];
+  const EXTRA_NEG_EVENTS = [
+    { id: 'familyStorm', name: '家庭变故', icon: '⛈️', neg: true, desc: '压力 +10，积分 -20（每世系统可兜底一次）', cond: () => true, rate: 0.04 }
   ];
   const NEG_WEEK_EVENTS = [
     { id: 'phone',  name: '沉迷手机', icon: '📱', neg: true, cond: s => (s.counters.playHeavyStreak || 0) >= 3, desc: '本周多 1 玩耍格，积分获取 -10%' },
@@ -231,61 +245,29 @@
   }
 
   // ============ 背包装备（0.6）：按形状占格，触底边出口行生效 ============
-  const BAG_EQUIP_ORDER = ['book', 'sports', 'tablet', 'hobbyact', 'bagpack', 'lockclip', 'rerollcore'];
-  const BAG_EQUIPS = {
-    book:      { id: 'book', name: '课外书', icon: '📚', w: 1, h: 2, price: 60, hobby: 'reading', profNeed: 10,
-                 fx: { replace: { reading: 0.30 } }, desc: '触底边出口：玩耍格→阅读课外书 替换率 30%' },
-    sports:    { id: 'sports', name: '运动器材', icon: '🏀', w: 2, h: 1, price: 45, hobby: 'sports', profNeed: 8,
-                 fx: { replace: { sports: 0.25 }, courseWeight: { pe: 1.15 } }, desc: '触出口：玩耍→体育运动 25%，体育课刷新权重 ×1.15' },
-    tablet:    { id: 'tablet', name: '学习机', icon: '💻', w: 1, h: 2, price: 80, hobby: 'grind', profNeed: 12,
-                 fx: { courseWeight: { math: 1.20, english: 1.20 }, perWeek: { stress: 0.5 } },
-                 desc: '触出口：数学/英语课时刷新权重 ×1.20，压力 +0.5/周' },
-    hobbyact:  { id: 'hobbyact', name: '爱好课', icon: '🎨', w: 1, h: 1, price: 55, hobby: 'hobby', profNeed: 5,
-                 fx: { replace: { hobbyact: 0.20 }, perWeek: { mood: 1 } }, desc: '触出口：玩耍→爱好活动 20%，心情 +1/周' },
-    bagpack:   { id: 'bagpack', name: '书包', icon: '🎒', w: 1, h: 1, price: 45,
-                 fx: { expand: 1 }, desc: '购买后背包扩 1 列（可叠加，上限 6 列）' },
-    lockclip:  { id: 'lockclip', name: '锁定夹', icon: '🔒', w: 1, h: 1, price: 40,
-                 fx: { lockCells: 1 }, desc: '触出口：每周 1 个玩耍格不被替换' },
-    rerollcore:{ id: 'rerollcore', name: '重摇核心', icon: '🎟️', w: 1, h: 1, price: 50,
-                 fx: { rerollBonus: 1 }, desc: '触出口：每周重摇次数 +1' }
-  };
+  const BAG_EQUIP_ORDER = ['book', 'bookset', 'sports', 'gym', 'tablet', 'aiTablet', 'hobbyact', 'bagpack', 'lockclip', 'rerollcore', 'printer', 'lamp', 'timer', 'wordcard', 'bank', 'artset', 'codebook', 'labkit'];
+  const BAG_EQUIPS = D.items.equips; // web/data/items.json（V9 18 件装备）
 
-  const ITEMS = {
-    bag1: { id: 'bag1', name: '背包扩容 Lv1', icon: '🧰', price: 80, kind: 'bagup', tag: '系统商城', desc: '背包扩到 3×2（6 格）' },
-    bag2: { id: 'bag2', name: '背包扩容 Lv2', icon: '🧰', price: 120, kind: 'bagup', tag: '系统商城', desc: '背包扩到 3×3（9 格）' },
-    bag3: { id: 'bag3', name: '背包扩容 Lv3', icon: '🧰', price: 180, kind: 'bagup', tag: '系统商城', desc: '背包扩到 4×3（12 格）' },
-    spring: {
-      id: 'spring', name: '春游', icon: '🚌', price: 50, kind: 'onetime', tag: '一次性',
-      desc: '本局心情 +20，压力 -10；本日常局课时产出 -10%'
-    },
-    xueba: {
-      id: 'xueba', name: '学霸笔记', icon: '📘', price: 40, kind: 'method', tag: '方法顿悟',
-      desc: '让等级最低、尚未满级的方法顿悟进度 +1（攒够自动升级）'
-    },
-    sticker: {
-      id: 'sticker', name: '错题订正贴', icon: '🩹', price: 25, kind: 'consumable', tag: '消耗品',
-      desc: '把习惯池/答题池里的一张负向行为永久移除（本周落位的会一并清掉）；根治负向习惯并转化为思考'
-    },
-    reroll: {
-      id: 'reroll', name: '重摇券', icon: '🎟️', price: 15, kind: 'consumable', tag: '消耗品',
-      desc: '本周结算前，重新摇一次盘面：课时/玩耍格位置、装备替换、行为落位全部重摇（日常/考试通用）'
-    },
-    energy: {
-      id: 'energy', name: '能量饮料', icon: '🥤', price: 20, kind: 'consumable', tag: '消耗品',
-      desc: '效率 +10，持续 2 周（可叠加周数）'
-    },
-    lockticket: {
-      id: 'lockticket', name: '锁定券', icon: '🔒', price: 20, kind: 'consumable', tag: '消耗品',
-      desc: '本周结算前锁定 1 个玩耍格，本周不被替换'
-    }
-  };
+  const ITEMS = (function () {
+    const out = {};
+    for (const k of Object.keys(D.items.consumables)) out[k] = D.items.consumables[k];
+    out.bag1 = { id: 'bag1', name: '背包扩容 Lv1', icon: '🧰', price: 80, kind: 'bagup', tag: '系统商城', desc: '背包扩到 3×2（6 格）' };
+    out.bag2 = { id: 'bag2', name: '背包扩容 Lv2', icon: '🧰', price: 120, kind: 'bagup', tag: '系统商城', desc: '背包扩到 3×3（9 格）' };
+    out.bag3 = { id: 'bag3', name: '背包扩容 Lv3', icon: '🧰', price: 180, kind: 'bagup', tag: '系统商城', desc: '背包扩到 4×3（12 格）' };
+    out.tutor = D.items.family.tutor; // 商城代售家庭物品
+    out.cram = D.items.family.cram;
+    out.phone = D.items.family.phone;
+    return out;
+  })();
+  const FAMILY_ITEMS = D.items.family; // §6.3 家庭/社会物品（事件用）
   const SHOP_ORDER = ['bag1', 'bag2', 'bag3', 'book', 'sports', 'tablet', 'hobbyact', 'bagpack', 'lockclip', 'rerollcore', 'xueba', 'spring', 'sticker', 'reroll', 'energy', 'lockticket'];
   const SHOP_SECTIONS = [
     { name: '背包扩容', ids: ['bag1', 'bag2', 'bag3'] },
-    { name: '背包装备', ids: ['book', 'sports', 'tablet', 'hobbyact', 'bagpack', 'lockclip', 'rerollcore'] },
+    { name: '背包装备', ids: BAG_EQUIP_ORDER },
     { name: '方法', ids: ['xueba'] },
     { name: '一次性', ids: ['spring'] },
-    { name: '消耗品', ids: ['sticker', 'reroll', 'energy', 'lockticket'] }
+    { name: '消耗品', ids: ['sticker', 'reroll', 'energy', 'lockticket', 'mindcard', 'checkup', 'sprint', 'questRefresh', 'talk', 'intel'] },
+    { name: '家庭·社会', ids: ['tutor', 'cram', 'phone'] }
   ];
 
   const HOBBIES = {
@@ -566,22 +548,26 @@
     }
   }
   // ============ 系统任务（0.6）：每周可选，接受/跳过 ============
-  const QUEST_ORDER = ['mathBoost', 'langAcc', 'exclaim', 'purify', 'steady', 'warnStamina'];
+  const QUEST_ORDER = ['mathBoost', 'langAcc', 'exclaim', 'purify', 'steady', 'warnStamina', 'warnMind', 'combo'];
   const QUESTS = {
     mathBoost: { id: 'mathBoost', kind: 'main', name: '周常·数学强化', icon: '🔢', desc: '本周数学课有 ≥2 格邻接 ≥2 个正向行为', rewardText: '本周数学经验 ×1.15', reward: { expMathMult: 1.15 } },
     langAcc:   { id: 'langAcc', kind: 'main', name: '周常·语言积累', icon: '📖', desc: '本周语文/英语课邻接「晨读」或「阅读课外书」', rewardText: '思考 +2', reward: { think: 2 } },
     exclaim:   { id: 'exclaim', kind: 'challenge', name: '挑战·感叹号', icon: '❗', desc: '本周结算触发 ≥3 次感叹号（单格加成 ≥1.0）', rewardText: '思考 +2、积分 +20', reward: { think: 2, sp: 20 } },
     purify:    { id: 'purify', kind: 'challenge', name: '挑战·净化', icon: '🧹', desc: '本周清除 ≥2 张负向行为', rewardText: '错题本顿悟进度 +1', reward: { methodProgress: 'cuotiben' } },
     steady:    { id: 'steady', kind: 'main', name: '状态·稳心态', icon: '🧘', desc: '周末结算时压力 ≤45', rewardText: '积分 +25', reward: { sp: 25 } },
-    warnStamina: { id: 'warnStamina', kind: 'warn', name: '警告·体能', icon: '⚠️', desc: '体力 <35 时发布：本周课表必须包含体育课', rewardText: '完成无奖励；拒绝 → 效率 -10', penalty: { efficiency: -10 } }
+    warnStamina: { id: 'warnStamina', kind: 'warn', name: '警告·体能', icon: '⚠️', desc: '体力 <35 时发布：本周课表必须包含体育课', rewardText: '完成无奖励；拒绝 → 效率 -10', penalty: { efficiency: -10 } },
+    warnMind: { id: 'warnMind', kind: 'warn', name: '警告·心魔', icon: '🌀', desc: '负面 ≥2 时发布：本周必须清除 ≥1 张负向行为', rewardText: '完成无奖励；拒绝 → 下周积分 -20', penalty: { spNext: -20 } },
+    combo: { id: 'combo', kind: 'hidden', name: '隐藏·三科联动', icon: '🔮', desc: '本周同时触发语文/英语方法加成与数学方法加成', rewardText: '顿悟进度 +1（最低级未满级方法）', reward: { methodProgressAny: 1 } }
   };
   function drawQuestOffer(state, rng) {
     const events = [];
-    const warnOk = state.stats.stamina < 35;
+    const warnStaminaOk = state.stats.stamina < 35;
+    const warnMindOk = (state.negativeHabits || []).length >= 2;
     const challengeOk = rng() < 0.22;
-    let pool = QUEST_ORDER.filter(id => QUESTS[id].kind !== 'challenge');
+    let pool = QUEST_ORDER.filter(id => QUESTS[id].kind !== 'challenge' && QUESTS[id].kind !== 'hidden' && QUESTS[id].kind !== 'warn');
     if (challengeOk) pool = QUEST_ORDER.filter(id => QUESTS[id].kind === 'challenge');
-    if (!warnOk) pool = pool.filter(id => id !== 'warnStamina');
+    if (warnStaminaOk && rng() < 0.5) pool = ['warnStamina'];
+    if (warnMindOk && rng() < 0.5) pool = ['warnMind'];
     if (!pool.length) return events;
     const id = pickOne(pool, rng);
     state.questOffer = id;
@@ -602,6 +588,10 @@
       state.stats.efficiency = clamp(r1(state.stats.efficiency + q.penalty.efficiency), 0, 100);
       events.push({ type: 'questPenalty', id: q.id });
     }
+    if (q && q.penalty && q.penalty.spNext) {
+      state.pendingSpMult = 1 + q.penalty.spNext / 100 * 2; // 下周积分约 -20%（×0.8）
+      events.push({ type: 'questPenalty', id: q.id, spNext: true });
+    }
     return { ok: true, events };
   }
   // settleRound 里评估完成（computeDaily 已输出统计）
@@ -615,6 +605,8 @@
     if (q.id === 'langAcc') done = (summary.langAccCount || 0) >= 1;
     if (q.id === 'exclaim') done = (summary.exclaimCount || 0) >= 3;
     if (q.id === 'purify') done = (state.counters.weekClears || 0) >= 2;
+    if (q.id === 'warnMind') done = (state.counters.weekClears || 0) >= 1;
+    if (q.id === 'combo') done = !!summary.comboOk;
     if (q.id === 'steady') done = state.stats.stress <= 45;
     if (q.id === 'warnStamina') done = (state.weekCourses || []).includes('pe');
     if (!done) return;
@@ -623,6 +615,11 @@
     if (q.reward && q.reward.think) state.thinking = clamp(r1(state.thinking + q.reward.think), 0, 100);
     if (q.reward && q.reward.sp) state.sp = r1(state.sp + q.reward.sp);
     if (q.reward && q.reward.methodProgress) { const m = state.methods.find(x => x.id === q.reward.methodProgress); if (m) m.progress = (m.progress || 0) + 1; }
+    if (q.reward && q.reward.methodProgressAny) {
+      let best = null;
+      for (const m of state.methods) { if (m.lv >= METHODS[m.id].maxLv) continue; if (!best || m.lv < best.lv) best = m; }
+      if (best) { best.progress = (best.progress || 0) + 1; events.push({ type: 'methodProgress', id: best.id, progress: best.progress }); }
+    }
     state.roundNotes.push({ type: 'event', text: `✅ 任务完成「${q.name}」：${q.rewardText}`, tone: 'gain' });
     events.push({ type: 'questDone', id: q.id });
   }
@@ -670,7 +667,7 @@
   }
   // 背包效果汇总：仅「触底边出口行」的装备生效
   function bagEffects(state) {
-    const out = { replace: {}, courseWeight: {}, perWeek: {}, lockCells: 0, rerollBonus: 0 };
+    const out = { replace: {}, courseWeight: {}, perWeek: {}, lockCells: 0, rerollBonus: 0, cuoBonus: 0, clearBonus: 0 };
     if (!state || !state.bag) return out;
     const { h } = bagSize(state);
     for (const p of state.bag.placed) {
@@ -685,6 +682,8 @@
       if (fx.perWeek) for (const k of Object.keys(fx.perWeek)) out.perWeek[k] = r2((out.perWeek[k] || 0) + fx.perWeek[k]);
       if (fx.lockCells) out.lockCells += fx.lockCells;
       if (fx.rerollBonus) out.rerollBonus += fx.rerollBonus;
+      if (fx.cuoBonus) out.cuoBonus = r2(out.cuoBonus + fx.cuoBonus);
+      if (fx.clearBonus) out.clearBonus += fx.clearBonus;
     }
     return out;
   }
@@ -711,7 +710,9 @@
       exp,
       counters: { clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0 },
       schoolHistory: [], currentSchool: null,
-      bestTierRank: 0, bestTierName: '', endings: []
+      bestTierRank: 0, bestTierName: '', endings: [],
+      pastLife: { grade: 'D-', examGrade: 'D', habits: 0, mindset: '心态崩了', ending: '加班猝死' }, // §2.3 前世指标（结局对照用）
+      storySeen: false
     };
   }
   // 把 meta 的盘外资产拷进 state（createRun 用）
@@ -874,10 +875,14 @@
   }
 
   function pickWeekEvent(state, rng) {
-    for (const ev of NEG_WEEK_EVENTS) {
-      try { if (ev.cond(state) && rng() < NEG_EVENT_RATE) return ev; } catch (e) { /* ignore */ }
+    for (const ev of NEG_WEEK_EVENTS.concat(EXTRA_NEG_EVENTS)) {
+      const rate = ev.rate || NEG_EVENT_RATE;
+      try { if (ev.cond(state) && rng() < rate) return ev; } catch (e) { /* ignore */ }
     }
-    if (rng() < WEEK_EVENT_RATE) return pickOne(WEEK_EVENTS, rng);
+    if (rng() < WEEK_EVENT_RATE) {
+      const pool = WEEK_EVENTS.concat(EXTRA_WEEK_EVENTS.filter(ev => { try { return ev.cond(state); } catch (e) { return false; } }));
+      return pickOne(pool, rng);
+    }
     return null;
   }
 
@@ -1069,7 +1074,7 @@
     // 周事件
     const ev = state.weekEvent || null;
     const evId = ev ? ev.id : null;
-    const weekMathMult = evId === 'quiz' ? 1.3 : 1;
+    const weekMathMult = evId === 'quiz' ? 1.3 : (evId === 'contestEv' ? 1.15 : 1);
     const spMultEvent = state.pendingSpMult || 1;
     const spEventMod = evId === 'phone' ? 0.9 : 1;
     // 负面 debuff：脑雾（脑力<30 经验×0.7）
@@ -1100,11 +1105,13 @@
     const habitsOn = habitsOn0;
     const habitFx = habitFx0;
     const bagFx = bagEffects(state);
+    let dLogic = 0;
     const dExp = {};
     for (const s of SUBJECT_IDS) dExp[s] = 0;
     const dStat = { stamina: 0, brain: 0, mood: 0, stress: 0, efficiency: 0 };
     let dThink = 0;
     let spBonus = 0;
+    let comboKewai = false, comboMath = false;
     const lines = [];
     for (const note of (state.roundNotes || [])) lines.push({ type: note.type || 'info', value: note.value, subject: note.subject, cellIdx: note.cellIdx, text: note.text, tone: note.tone || 'info' });
 
@@ -1245,8 +1252,8 @@
         mult = Math.max(0, mult);
         let methodMult = 1;
         const mParts = [];
-        if (course === 'chinese' || course === 'english') { if (kewaiMult !== 1) { methodMult *= kewaiMult; mParts.push(`课外阅读×${kewaiMult.toFixed(2)}`); } }
-        if (course === 'math') { if (contestMult !== 1) { methodMult *= contestMult; mParts.push(`竞赛训练×${contestMult.toFixed(2)}`); } }
+        if (course === 'chinese' || course === 'english') { if (kewaiMult !== 1) { methodMult *= kewaiMult; mParts.push(`课外阅读×${kewaiMult.toFixed(2)}`); comboKewai = true; } }
+        if (course === 'math') { if (contestMult !== 1) { methodMult *= contestMult; mParts.push(`竞赛训练×${contestMult.toFixed(2)}`); comboMath = true; } }
         if (course === 'chinese') { if (morningMult !== 1) { methodMult *= morningMult; mParts.push(`晨读计划×${morningMult.toFixed(2)}`); } }
         if (hasMethodAt(idx, 'pomodoro') && pomoMult !== 1) { methodMult *= pomoMult; mParts.push(`番茄钟×${pomoMult.toFixed(2)}`); }
         let methodFlat = 0;
@@ -1332,6 +1339,13 @@
     // 背包装备每周效果（触出口）
     if (bagFx.perWeek.stress) dStat.stress += bagFx.perWeek.stress;
     if (bagFx.perWeek.mood) dStat.mood += bagFx.perWeek.mood;
+    if (bagFx.perWeek.brain) dStat.brain += bagFx.perWeek.brain;
+    if (bagFx.perWeek.stamina) dStat.stamina += bagFx.perWeek.stamina;
+    if (bagFx.perWeek.efficiency) dStat.efficiency += bagFx.perWeek.efficiency;
+    if (bagFx.perWeek.logic) dLogic = (dLogic || 0) + bagFx.perWeek.logic;
+    if (bagFx.perWeek.hobby) { // 爱好课/乐器：加速全部已放置装备熟练
+      for (const p of (state.bag && state.bag.placed) || []) p.prof = (p.prof || 0) + bagFx.perWeek.hobby;
+    }
 
     // 周事件固定效果
     if (evId === 'quiz') dStat.stress += 2;
@@ -1341,6 +1355,9 @@
     if (evId === 'rebel') dStat.mood -= 2;
     if (evId === 'cold') dStat.stamina -= 6;
     if (evId === 'doubt') dThink *= 0.5;
+    if (evId === 'artFest') { dStat.mood += 10; spBonus += 20; }
+    if (evId === 'love') { dStat.mood += 10; dStat.efficiency -= 5; }
+    if (evId === 'familyStorm') { dStat.stress += 10; spBonus -= 20; }
 
     // 习惯习惯：全局属性/思考部分
     dStat.stamina += habitFx.stamina;
@@ -1423,12 +1440,13 @@
     return {
       round: state.round, weekEvent: state.weekEvent ? { id: state.weekEvent.id, name: state.weekEvent.name, icon: state.weekEvent.icon, desc: state.weekEvent.desc, neg: !!state.weekEvent.neg } : null,
       weekCourses: (state.weekCourses || []).slice(),
-      gains, totalExp, spGain, spBonus: r1(spBonus), statDelta, thinkingGain,
+      gains, totalExp, spGain, spBonus: r1(spBonus), statDelta, thinkingGain, logicGain: r1(dLogic),
       lines, expMod: r2(expMod), effEff, spring,
       habits: habitsOn.map(h => h.id), personalities: persIds,
       playCounts, cellInfo, placedCount: placed.length,
       mathThinkGain: r1(mathThinkGain), morningPlaced, exclaimCount,
-      mathBoostCount: mathBoostTiles, langAccCount: langAccTiles
+      mathBoostCount: mathBoostTiles, langAccCount: langAccTiles,
+      comboOk: comboKewai && comboMath
     };
   }
 
@@ -1436,6 +1454,7 @@
     for (const s of SUBJECT_IDS) state.exp[s] = r1(state.exp[s] + summary.gains[s]);
     state.sp = r1((state.sp + summary.spGain) * (summary.spMultEvent || 1));
     state.thinking = clamp(r1(state.thinking + summary.thinkingGain), 0, 100);
+    state.logic = clamp(r1((state.logic || 0) + (summary.logicGain || 0)), 0, 100);
     for (const k of STAT_KEYS) state.stats[k] = clamp(r1(state.stats[k] + summary.statDelta[k]), 0, 100);
     if (state.energyRounds > 0) state.energyRounds -= 1;
     state.pendingSpMult = 1; // parent 事件的下周积分+20% 已用
@@ -1582,6 +1601,7 @@
     for (const s of state.examSubjects) { scores[s] = 0; full[s] = false; rawBy[s] = 0; }
     state.exam = {
       sprintSubject: null,
+      sprintMult: 1.1,
       examType: state.examType,
       subjects: state.examSubjects.slice(),
       scores,
@@ -1728,7 +1748,8 @@
       const habitNotes = hm.notes;
       const qm = qMap[qc];
       const behaviorMult = qm.skip ? 0 : qm.mult;
-      const sprint = sprintSubject === q.subject ? 1.1 : 1;
+      const sprintMult = state.exam.sprintMult || 1.1;
+      const sprint = sprintSubject === q.subject ? sprintMult : 1;
       const raw = r1(q.base * sprint * kCoeff * thinkingMult * statMod * methodMult * habitMult * behaviorMult);
       const remaining = Math.max(0, r1(FULL_SCORE - tempScores[q.subject]));
       const gain = r1(Math.min(raw, remaining));
@@ -2309,6 +2330,61 @@
     return { ok: true, events };
   }
 
+  // ============ V9 新消耗品 ============
+  // 心魔吞噬卡：清负面并转思考+2
+  function useMindcard(state, uid) {
+    if (state.settled) return { ok: false, error: '本回合已经结算' };
+    if (state.consumables.mindcard <= 0) return { ok: false, error: '没有心魔吞噬卡了（商城 60 积分）' };
+    const r = removeNegativeCopy(state, uid);
+    if (!r.ok) return r;
+    state.consumables.mindcard -= 1;
+    state.thinking = clamp(r1(state.thinking + 2), 0, 100);
+    const events = [{ type: 'sticker', id: r.copy.id, kind: state.phase, mindcard: true }];
+    if (r.cured) events.push({ type: 'negCured', id: r.cured });
+    events.push({ type: 'mindcard', think: 2 });
+    return { ok: true, events };
+  }
+  // 体检卡：清阈值 debuff（体力/脑力 +15，压力 -15）
+  function useCheckup(state) {
+    if (state.consumables.checkup <= 0) return { ok: false, error: '没有体检卡了（商城 40 积分）' };
+    state.consumables.checkup -= 1;
+    state.stats.stamina = clamp(r1(state.stats.stamina + 15), 0, 100);
+    state.stats.brain = clamp(r1(state.stats.brain + 15), 0, 100);
+    state.stats.stress = clamp(r1(state.stats.stress - 15), 0, 100);
+    return { ok: true, events: [{ type: 'checkup' }] };
+  }
+  // 考前冲刺卡：考试中本周指定单科基础分 ×1.2（与 prep 冲刺互斥单科共用 sprintSubject 通道，倍率取高）
+  function useSprintCard(state, subject) {
+    if (state.phase !== 'exam') return { ok: false, error: '只能在考试中使用' };
+    if (state.settled) return { ok: false, error: '本周已结算，请下周再用' };
+    if (state.consumables.sprint <= 0) return { ok: false, error: '没有考前冲刺卡了（商城 30 积分）' };
+    if (!SUBJECT_IDS.includes(subject)) return { ok: false, error: '未知科目' };
+    state.consumables.sprint -= 1;
+    state.exam.sprintSubject = subject;
+    state.exam.sprintMult = 1.2;
+    return { ok: true, events: [{ type: 'prepSprint', subject, mult: 1.2 }] };
+  }
+  // 任务刷新券：重抽本周任务
+  function useQuestRefresh(state, rng) {
+    rng = rng || Math.random;
+    if (state.consumables.questRefresh <= 0) return { ok: false, error: '没有任务刷新券了（商城 20 积分）' };
+    if (!state.questOffer && !state.quest) return { ok: false, error: '本周没有任务可刷新' };
+    state.consumables.questRefresh -= 1;
+    state.questOffer = null;
+    state.quest = null;
+    const events = drawQuestOffer(state, rng);
+    events.push({ type: 'questRefresh' });
+    return { ok: true, events };
+  }
+  // 家长会谈心：压力-5 心情+5
+  function useTalk(state) {
+    if (state.consumables.talk <= 0) return { ok: false, error: '没有谈心次数了（商城 25 积分）' };
+    state.consumables.talk -= 1;
+    state.stats.stress = clamp(r1(state.stats.stress - 5), 0, 100);
+    state.stats.mood = clamp(r1(state.stats.mood + 5), 0, 100);
+    return { ok: true, events: [{ type: 'talk' }] };
+  }
+
   function useMethodClear(state, uid, rng) {
     rng = rng || Math.random;
     if (state.settled) return { ok: false, error: '本回合已经结算' };
@@ -2388,6 +2464,43 @@
     if (itemId === 'lockticket') {
       state.sp = r1(state.sp - def.price);
       state.consumables.lockticket += 1;
+      return { ok: true, events: [{ type: 'buy', item: itemId }] };
+    }
+    // V9 新消耗品
+    if (itemId === 'mindcard') {
+      state.sp = r1(state.sp - def.price);
+      state.consumables.mindcard += 1;
+      return { ok: true, events: [{ type: 'buy', item: itemId }] };
+    }
+    if (itemId === 'checkup') {
+      state.sp = r1(state.sp - def.price);
+      const r = useCheckup(state);
+      if (!r.ok) { state.sp = r1(state.sp + def.price); return r; }
+      r.events.unshift({ type: 'buy', item: itemId });
+      return { ok: true, events: r.events };
+    }
+    if (itemId === 'sprint') {
+      state.sp = r1(state.sp - def.price);
+      state.consumables.sprint += 1;
+      return { ok: true, events: [{ type: 'buy', item: itemId }] };
+    }
+    if (itemId === 'questRefresh') {
+      state.sp = r1(state.sp - def.price);
+      const r = useQuestRefresh(state);
+      if (!r.ok) { state.sp = r1(state.sp + def.price); return r; }
+      r.events.unshift({ type: 'buy', item: itemId });
+      return { ok: true, events: r.events };
+    }
+    if (itemId === 'talk') {
+      state.sp = r1(state.sp - def.price);
+      const r = useTalk(state);
+      if (!r.ok) { state.sp = r1(state.sp + def.price); return r; }
+      r.events.unshift({ type: 'buy', item: itemId });
+      return { ok: true, events: r.events };
+    }
+    if (itemId === 'intel') {
+      state.sp = r1(state.sp - def.price);
+      state.consumables.intel += 1;
       return { ok: true, events: [{ type: 'buy', item: itemId }] };
     }
     if (itemId === 'xueba') {
@@ -2536,6 +2649,16 @@
   }
 
   // V9：学段推进辅助
+  const STORY = D.story;
+  const SYS_LINES = D.systemLines;
+  // 毒舌系统台词：按触发点随机取一条（rng 可注入以便 sim 复现）
+  function sysLine(trigger, rng) {
+    const arr = SYS_LINES[trigger] || [];
+    if (!arr.length) return '';
+    const i = arr.length === 1 ? 0 : Math.floor((rng ? rng() : Math.random()) * arr.length);
+    return arr[i];
+  }
+
   function nextStageId(stageId) {
     const i = STAGE_ORDER.indexOf(stageId);
     return i >= 0 && i < STAGE_ORDER.length - 1 ? STAGE_ORDER[i + 1] : null;
@@ -2552,12 +2675,12 @@
     for (const s of SUBJECT_IDS) exp[s] = Math.max(0, r1(Number(mExp[s]) || 0));
     const state = {
       version: VERSION,
-      phase: 'daily',
       stageId,
       unitIndex: 0,
       track: Array.isArray(meta.track) ? meta.track.filter(s => SUBJECT_IDS.includes(s)).slice(0, 3) : null,
       dailyIndex: 0,
-      round: 1,
+      phase: 'story', // V9：序章（beginLife 推进到第一个 unit）
+      round: 0,
       maxRound: (STAGE_CONFIG[stageId].units[0].weeks) || 8,
       equipSlots: clamp(Number(meta.equipSlots) || 2, 2, 4),
       stats: {
@@ -2580,7 +2703,7 @@
       bagStash: [],
       counters: {},
       prep: 0,
-      consumables: { sticker: 0, reroll: 0, lockticket: 0 },
+      consumables: { sticker: 0, reroll: 0, lockticket: 0, mindcard: 0, checkup: 0, sprint: 0, questRefresh: 0, talk: 0, intel: 0 },
       energyRounds: 0,
       springTripUsed: false,
       springTripActive: false,
@@ -2622,8 +2745,16 @@
     applyMetaToState(state, meta);
     state.habitPool = HABIT_START_POOL.map(id => ({ uid: 'h' + (state.nextUid++), id, tier: 1 }));
     const events = [];
-    events.push(...startDaily(state, rng));
+    if (state.phase !== 'story') events.push(...startDaily(state, rng));
     return { state, events };
+  }
+
+  // V9：序章结束 → 正式开始本世第一个 unit
+  function beginLife(state, rng) {
+    if (state.phase !== 'story') return { ok: false, error: '序章已经结束' };
+    const events = [];
+    events.push(...startDaily(state, rng));
+    return { ok: true, events };
   }
 
   return {
@@ -2633,6 +2764,7 @@
     SUBJECT_IDS, STAT_KEYS, LEVELS, LEVEL_EXP, SUBJECTS, COURSES, PLAY_SYMBOLS, BASE_PLAY_IDS,
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
+    STORY, SYS_LINES, sysLine, beginLife,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,
@@ -2643,7 +2775,7 @@
     expectedItemHits, statMods, examStat, examMethod,
     defaultMeta, applyMetaToState, endStage, NEG_HABITS, NEG_HABIT_ORDER,
     METHOD_UNLOCK, checkMethodUnlocks, QUEST_ORDER, QUESTS, drawQuestOffer, acceptQuest, rejectQuest,
-    drawBehaviorPick, completeDrawReplace, usePrepSprint, useLockTicket, computeNegativeInteractions,
+    drawBehaviorPick, completeDrawReplace, usePrepSprint, useLockTicket, computeNegativeInteractions, useMindcard, useCheckup, useSprintCard, useQuestRefresh, useTalk, FAMILY_ITEMS,
     bagEffects, bagSize: (typeof bagSize === 'function' ? bagSize : null), canPlaceBag: (typeof canPlaceBag === 'function' ? canPlaceBag : null),
     placeBagItem: (typeof placeBagItem === 'function' ? placeBagItem : null), removeBagItem: (typeof removeBagItem === 'function' ? removeBagItem : null), equipCells: (typeof equipCells === 'function' ? equipCells : null),
     createRun, startDaily, startExam, endDaily, setupDailyRound, setupExamRound, spinDailyBoard, spinExamBoard,

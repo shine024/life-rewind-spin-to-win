@@ -45,8 +45,13 @@ async function loadState(page, file, meta) {
     await page.screenshot({ path: SHOT('shot_menu.png') });
     console.log('menu: start btn=', await page.locator('[data-act="start-new"]').count(), 'feature cards=', await page.locator('.feature-card').count());
 
-    // 开始新一局：滚动动画 → 落定
+    // 开始新一局：序章（V9）→ 跳过 → 滚动动画 → 落定
     await page.click('[data-act="start-new"]');
+    await page.waitForTimeout(150);
+    const storyBeats = await page.locator('.story-beat').count();
+    console.log('prologue beats=', storyBeats, 'skip btn=', await page.locator('[data-act="story-skip"]').count());
+    await page.screenshot({ path: SHOT('shot_prologue.png') });
+    await page.click('[data-act="story-skip"]');
     await page.waitForTimeout(120);
     const rollingCells = await page.locator('#board .cell.rolling').count();
     await page.screenshot({ path: SHOT('shot_rolling.png') });

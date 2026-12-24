@@ -12,7 +12,7 @@
   let meta = loadMeta();
   let rollTimer = null;
   let rollTicker = null;
-  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null };
+  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0 };
 
   // ============ 存储 ============
   function defaultMeta() { return F.defaultMeta(); }
@@ -72,7 +72,7 @@
     return null;
   }
   function resetUi() {
-    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null };
+    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0 };
     clearTimeout(rollTimer); rollTimer = null;
     stopRollTicker();
     stopStage();
@@ -93,6 +93,19 @@
     root.appendChild(el);
     while (root.children.length > 4) root.removeChild(root.firstChild);
     setTimeout(() => { el.classList.add('out'); setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 280); }, ms || 2600);
+  }
+
+  // ============ V9 毒舌系统台词 toast ============
+  function sysToast(trigger, extra) {
+    const line = F.sysLine(trigger, Math.random);
+    if (line) toast(`🤖 ${line}${extra || ''}`, 'sys', 3800);
+  }
+
+  // 结算后的系统督导触发（压力/心情阈值 + 局面反馈）
+  function sysWeeklyCheck() {
+    if (!G) return;
+    if (G.stats.stress > 70) sysToast('stressHigh');
+    else if (G.stats.mood < 30) sysToast('moodLow');
   }
 
   // ============ 事件处理 ============
@@ -134,26 +147,30 @@
       } else if (ev.type === 'negHabit') {
         const n = F.NEG_HABITS[ev.id];
         if (n) toast(`💢 负面固化「${n.name}」！${n.desc}`, 'error', 4200);
+        if (G && (G.negativeHabits || []).length >= 2) sysToast('negativeMany');
       } else if (ev.type === 'negCured') {
         const n = F.NEG_HABITS[ev.id];
         if (n) toast(`✅ 根治负面习惯「${n.name}」，转化为思考 +2`, 'success', 3200);
       } else if (ev.type === 'questOffer') {
-        /* 任务卡在左栏渲染 */
+        sysToast('questOffer');
       } else if (ev.type === 'questAccept') {
         const q = F.QUESTS[ev.id];
         if (q) toast(`📋 接受任务「${q.name}」：${q.desc}`, 'info', 2800);
       } else if (ev.type === 'questReject') {
         toast('已跳过任务', 'info', 1600);
+        sysToast('questReject');
       } else if (ev.type === 'questDone') {
         const q = F.QUESTS[ev.id];
         if (q) toast(`✅ 任务完成「${q.name}」：${q.rewardText}`, 'success', 3200);
+        sysToast('questDone');
       } else if (ev.type === 'questPenalty') {
         toast('⚠️ 拒绝警告任务：效率 -10', 'error', 2800);
       } else if (ev.type === 'shopHint') {
-        toast('🏪 本周结算完成，系统商城可采购（第 4/8 周推荐）', 'info', 3000);
+        toast('🏪 本周结算完成，系统商城可采购（结算周推荐）', 'info', 3000);
       } else if (ev.type === 'buyEquip') {
         const d = F.BAG_EQUIPS[ev.item];
         if (d) toast(`${d.icon} ${d.name} 已购入${ev.autoPlaced ? '并放入背包新列' : '，进入待放置区'}`, 'success', 2600);
+        sysToast('buyItem');
       } else if (ev.type === 'bagUp') {
         toast(`🧰 背包扩容到 Lv${ev.lv}！`, 'success', 2400);
       } else if (ev.type === 'prepSprint') {
@@ -185,6 +202,8 @@
       meta.prep = carry.prep;
       const after = G.stageAfter || 'stage';
       const failed = (result.tier && (result.tier.rank || 0) === 0);
+      if (failed) sysToast('retained');
+      else if (result.tier && (result.tier.rank || 0) >= 2) sysToast('highScore');
       if (after === 'ending') {
         // 高考结束 → 结局页（Task 8 完整实现）；此处先推进世数标记
         meta.life = (meta.life || 1) + 1;
@@ -1004,6 +1023,63 @@
   }
 
   // ============ 结算页 ============
+  // ============ V9 序章（story.json 三幕，可跳过） ============
+  function renderPrologue() {
+    const acts = F.STORY.prologue;
+    const act = acts[Math.min(ui.storyAct || 0, acts.length - 1)];
+    const isLast = (ui.storyAct || 0) >= acts.length - 1;
+    const beat = act.beats[Math.min(ui.storyBeat || 0, act.beats.length - 1)];
+    const isLastBeat = (ui.storyBeat || 0) >= act.beats.length - 1;
+    const artMap = {
+      office: '🏢', msg: '💬', dark: '🌑', judge: '⚖️', book: '📜', brush: '🖌️',
+      bind: '🔗', sys: '🤖', grade: '📉'
+    };
+    const beatsHtml = act.beats.map((b, i) => {
+      const shown = i <= (ui.storyBeat || 0);
+      return `<div class="story-beat ${shown ? 'shown' : ''}"><span class="story-art">${artMap[b.art] || '✨'}</span><p>${esc(b.text)}</p></div>`;
+    }).join('');
+    return `<div class="prologue-wrap">
+      <div class="prologue-card">
+        <div class="prologue-head"><span class="prologue-icon">${act.icon}</span>
+          <div><div class="prologue-title">${esc(act.title)}</div><div class="prologue-scene">${esc(act.scene)}</div></div>
+        </div>
+        <div class="prologue-beats">${beatsHtml}</div>
+        <div class="prologue-actions">
+          ${isLast && isLastBeat
+            ? '<button class="btn primary big" data-act="story-advance">系统绑定完成 · 开启新人生 →</button>'
+            : '<button class="btn primary big" data-act="story-advance">继续 ▸</button>'}
+          <button class="btn ghost" data-act="story-skip">跳过序章 ≫</button>
+        </div>
+        <div class="prologue-dots">${acts.map((a, i) => `<span class="dot ${i === (ui.storyAct || 0) ? 'on' : (i < (ui.storyAct || 0) ? 'done' : '')}"></span>`).join('')}</div>
+      </div>
+    </div>`;
+  }
+  function storyAdvance() {
+    const acts = F.STORY.prologue;
+    const actIdx = ui.storyAct || 0;
+    const act = acts[actIdx];
+    if ((ui.storyBeat || 0) < act.beats.length - 1) {
+      ui.storyBeat = (ui.storyBeat || 0) + 1;
+    } else if (actIdx < acts.length - 1) {
+      ui.storyAct = actIdx + 1;
+      ui.storyBeat = 0;
+    } else {
+      finishStory();
+      return;
+    }
+    render();
+  }
+  function finishStory() {
+    meta.storySeen = true;
+    saveMeta();
+    const r = F.beginLife(G, Math.random);
+    if (!r.ok) { toast(r.error, 'error'); return; }
+    G.phase = 'daily';
+    handleEvents(r.events);
+    saveRun();
+    render();
+  }
+
   function renderResult() {
     const r = G.result;
     if (!r) return '<div class="empty-note">没有结算数据。</div>';
@@ -1321,6 +1397,9 @@
     if (!G) {
       ui.shownSpin = null; ui.rolling = false; stopRollTicker();
       screen.innerHTML = renderMenu();
+    } else if (G.phase === 'story') {
+      ui.rolling = false; stopRollTicker();
+      screen.innerHTML = renderPrologue();
     } else if (G.phase === 'daily' || G.phase === 'exam') {
       if (!ui.rolling && !G.settled && !G.awaitingOffer && G.spin !== ui.shownSpin && !(G.shop && G.shop.open)) {
         ui.rolling = true;
@@ -1362,6 +1441,8 @@
         } else startNewRun();
         break;
       }
+      case 'story-advance': storyAdvance(); break;
+      case 'story-skip': finishStory(); break;
       case 'continue': continueRun(); break;
       case 'open-rules': ui.rulesOpen = true; renderModal(); break;
       case 'close-rules': ui.rulesOpen = false; renderModal(); break;
@@ -1384,7 +1465,7 @@
         if (!G || ui.rolling) break;
         if (!G.settled) {
           const r = F.settleRound(G, Math.random);
-          if (r.ok) { handleEvents(r.events || []); ui.hoverIdx = null; saveRun(); render(); }
+          if (r.ok) { handleEvents(r.events || []); ui.hoverIdx = null; if (G.phase !== 'result') { sysWeeklyCheck(); saveRun(); } render(); }
           else toast(r.error, 'error');
         } else {
           const r = F.nextRound(G, Math.random);

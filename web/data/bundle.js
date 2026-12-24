@@ -1,5 +1,76 @@
 /* 自动生成：node tools/sync_data.js —— 勿手改，源文件在 data/*.json */
 window.FMR_DATA = {
+  items: {
+  "equips": {
+    "book":       { "id": "book", "name": "课外书", "icon": "📚", "w": 1, "h": 2, "price": 60, "hobby": "reading", "profNeed": 10,
+                    "fx": { "replace": { "reading": 0.30 } }, "desc": "触底边出口：玩耍格→阅读课外书 替换率 30%" },
+    "bookset":    { "id": "bookset", "name": "书房套装", "icon": "🗄️", "w": 2, "h": 2, "price": 120,
+                    "fx": { "replace": { "reading": 0.40 }, "courseWeight": { "chinese": 1.10 }, "perWeek": { "mood": 0.5 } },
+                    "desc": "触出口：玩耍→阅读 40%，语文课刷新 ×1.10，心情 +0.5/周（课外书升级版）" },
+    "sports":     { "id": "sports", "name": "运动器材", "icon": "🏀", "w": 2, "h": 1, "price": 45, "hobby": "sports", "profNeed": 8,
+                    "fx": { "replace": { "sports": 0.25 }, "courseWeight": { "pe": 1.15 } }, "desc": "触出口：玩耍→体育运动 25%，体育课刷新权重 ×1.15" },
+    "gym":        { "id": "gym", "name": "健身角", "icon": "🏋️", "w": 2, "h": 2, "price": 100,
+                    "fx": { "replace": { "sports": 0.35 }, "courseWeight": { "pe": 1.20 }, "perWeek": { "stamina": 1 } },
+                    "desc": "触出口：玩耍→运动 35%，体育课刷新 ×1.20，体力 +1/周（运动器材升级版）" },
+    "tablet":     { "id": "tablet", "name": "学习机", "icon": "💻", "w": 1, "h": 2, "price": 80, "hobby": "grind", "profNeed": 12,
+                    "fx": { "courseWeight": { "math": 1.20, "english": 1.20 }, "perWeek": { "stress": 0.5 } },
+                    "desc": "触出口：数学/英语课时刷新权重 ×1.20，压力 +0.5/周" },
+    "aiTablet":   { "id": "aiTablet", "name": "AI学习机", "icon": "🤖", "w": 2, "h": 2, "price": 140,
+                    "fx": { "courseWeight": { "math": 1.25, "english": 1.25 }, "perWeek": { "stress": 0.3 } },
+                    "desc": "触出口：数学/英语课时刷新 ×1.25，压力 +0.3/周（学习机升级版）" },
+    "hobbyact":   { "id": "hobbyact", "name": "爱好课", "icon": "🎨", "w": 1, "h": 1, "price": 55, "hobby": "hobby", "profNeed": 5,
+                    "fx": { "replace": { "hobbyact": 0.20 }, "perWeek": { "mood": 1 } }, "desc": "触出口：玩耍→爱好活动 20%，心情 +1/周" },
+    "bagpack":    { "id": "bagpack", "name": "书包", "icon": "🎒", "w": 1, "h": 1, "price": 50,
+                    "fx": { "expand": 1 }, "desc": "购买后背包扩 1 列（可叠加，上限 6 列）" },
+    "lockclip":   { "id": "lockclip", "name": "锁定夹", "icon": "🔒", "w": 1, "h": 1, "price": 30,
+                    "fx": { "lockCells": 1 }, "desc": "触出口：每周 1 个玩耍格不被替换" },
+    "rerollcore": { "id": "rerollcore", "name": "重摇核心", "icon": "🎟️", "w": 1, "h": 1, "price": 35,
+                    "fx": { "rerollBonus": 1 }, "desc": "触出口：每周重摇次数 +1" },
+    "printer":    { "id": "printer", "name": "错题打印机", "icon": "🖨️", "w": 1, "h": 2, "price": 90,
+                    "fx": { "cuoBonus": 0.2, "clearBonus": 1 },
+                    "desc": "触出口：错题本效果 +20%，每周可清除负向 +1（重点校获取）" },
+    "lamp":       { "id": "lamp", "name": "护眼灯", "icon": "💡", "w": 1, "h": 1, "price": 40,
+                    "fx": { "perWeek": { "brain": 0.3, "stress": -0.2 } }, "desc": "触出口：脑力 +0.3/周，压力 -0.2/周" },
+    "timer":      { "id": "timer", "name": "计时器", "icon": "⏰", "w": 1, "h": 1, "price": 35,
+                    "fx": { "perWeek": { "efficiency": 0.5 } }, "desc": "触出口：效率 +0.5/周" },
+    "wordcard":   { "id": "wordcard", "name": "单词卡", "icon": "🃏", "w": 1, "h": 1, "price": 40,
+                    "fx": { "courseWeight": { "english": 1.15 } }, "desc": "触出口：英语课刷新权重 ×1.15（外语校获取）" },
+    "bank":       { "id": "bank", "name": "竞赛题库", "icon": "📕", "w": 1, "h": 2, "price": 100,
+                    "fx": { "courseWeight": { "math": 1.15 }, "perWeek": { "stress": 0.5 } },
+                    "desc": "触出口：数学课刷新 ×1.15，压力 +0.5/周（实验校获取）" },
+    "artset":     { "id": "artset", "name": "乐器/画笔", "icon": "🎹", "w": 1, "h": 1, "price": 50,
+                    "fx": { "perWeek": { "mood": 1, "hobby": 1 } }, "desc": "触出口：心情 +1/周，爱好熟练 +1/周（艺术校获取）" },
+    "codebook":   { "id": "codebook", "name": "编程本", "icon": "💾", "w": 1, "h": 1, "price": 60,
+                    "fx": { "perWeek": { "logic": 0.5 } }, "desc": "触出口：逻辑 +0.5/周（理科校获取）" },
+    "labkit":     { "id": "labkit", "name": "实验套装", "icon": "🧪", "w": 2, "h": 1, "price": 70,
+                    "fx": { "courseWeight": { "physics": 1.15, "chemistry": 1.15 } }, "desc": "触出口：物理/化学课刷新 ×1.15（理科校获取）" }
+  },
+  "consumables": {
+    "sticker":     { "id": "sticker", "name": "错题订正贴", "icon": "🩹", "price": 25, "desc": "把习惯池/答题池里的一张负向行为永久移除；根治负向习惯并转化为思考" },
+    "reroll":      { "id": "reroll", "name": "重摇券", "icon": "🎟️", "price": 15, "desc": "本周结算前重新摇一次盘面（日常/考试通用）" },
+    "energy":      { "id": "energy", "name": "能量饮料", "icon": "🥤", "price": 20, "desc": "效率 +10，持续 2 周" },
+    "lockticket":  { "id": "lockticket", "name": "锁定券", "icon": "🔒", "price": 20, "desc": "锁定 1 个玩耍格，本周不被替换" },
+    "spring":      { "id": "spring", "name": "春游", "icon": "🚌", "price": 50, "kind": "onetime", "desc": "本局心情 +20，压力 -10；本日常局课时产出 -10%" },
+    "xueba":       { "id": "xueba", "name": "学霸笔记", "icon": "📘", "price": 40, "kind": "method", "desc": "让等级最低、尚未满级的方法顿悟进度 +1" },
+    "mindcard":    { "id": "mindcard", "name": "心魔吞噬卡", "icon": "😈", "price": 60, "desc": "清除一个负面习惯并转化为思考 +2" },
+    "checkup":     { "id": "checkup", "name": "体检卡", "icon": "🩺", "price": 40, "desc": "清除阈值 debuff：体力/脑力 +15，压力 -15" },
+    "intel":       { "id": "intel", "name": "选校情报卡", "icon": "🗂️", "price": 30, "desc": "选校节点：解锁全部学校的门槛与加成预览（每节点 1 张）" },
+    "sprint":      { "id": "sprint", "name": "考前冲刺卡", "icon": "🎯", "price": 30, "desc": "考试中：本周指定单科基础分 ×1.2" },
+    "questRefresh":{ "id": "questRefresh", "name": "任务刷新券", "icon": "🔄", "price": 20, "desc": "重抽本周系统任务" },
+    "talk":        { "id": "talk", "name": "家长会谈心", "icon": "💬", "price": 25, "desc": "压力 -5，心情 +5" }
+  },
+  "family": {
+    "money":     { "id": "money", "name": "压岁钱", "icon": "🧧", "desc": "积分 +30", "fx": { "sp": 30 }, "source": "春节事件" },
+    "tutor":     { "id": "tutor", "name": "家教", "icon": "👩‍🏫", "price": 80, "desc": "单科经验 +15%/周（佩戴装备）", "fx": { "courseWeight": { "math": 1.15 } }, "source": "商城/家长事件" },
+    "cram":      { "id": "cram", "name": "补习班", "icon": "🏫", "price": 60, "desc": "指定科刷新 +30%，压力 +1/周", "fx": { "courseWeight": { "chinese": 1.15, "english": 1.15 }, "perWeek": { "stress": 1 } }, "source": "商城" },
+    "house":     { "id": "house", "name": "名校学区房", "icon": "🏠", "desc": "选校门槛 -10%", "fx": { "gateDiscount": 0.10 }, "source": "家庭事件/高积分" },
+    "expect":    { "id": "expect", "name": "父母的期望", "icon": "📋", "desc": "任务奖励 +10%，压力 +3", "fx": { "questBonus": 1.1, "stress": 3 }, "source": "家庭事件" },
+    "friends":   { "id": "friends", "name": "同学关系", "icon": "🤝", "desc": "心情 +5，任务成功率 +5%", "fx": { "mood": 5 }, "source": "社交事件" },
+    "love":      { "id": "love", "name": "早恋", "icon": "💌", "desc": "心情 +10，效率 -5%", "fx": { "mood": 10, "efficiency": -5 }, "source": "随机事件（可拒绝）" },
+    "phone":     { "id": "phone", "name": "手机", "icon": "📱", "price": 45, "desc": "SP +5%，效率 -10%", "fx": { "spMult": 1.05, "efficiency": -10 }, "source": "事件/商城" },
+    "console":   { "id": "console", "name": "游戏机", "icon": "🎮", "desc": "心情 +10，压力 -5，经验 -10%", "fx": { "mood": 10, "stress": -5 }, "source": "事件" }
+  }
+},
   knowledge: {
   "levels": [
     { "key": "F", "name": "F", "coeff": 0.5, "tier": 1, "color": "#94a3b8" },
@@ -341,6 +412,49 @@ window.FMR_DATA = {
     }
   }
 },
+  story: {
+  "prologue": [
+    {
+      "id": "death",
+      "title": "第一幕 · 猝死",
+      "icon": "🌙",
+      "scene": "写字楼 · 23:47",
+      "beats": [
+        { "text": "23:47，工位上只剩你一盏灯。", "art": "office" },
+        { "text": "第 37 版方案刚发出去，微信弹出一句：「再改一版，明早要。」", "art": "msg" },
+        { "text": "胸口忽然一紧。眼前的屏幕越来越暗……", "art": "dark" },
+        { "text": "「我这一生……好像本来可以不一样的。」", "art": "dark" }
+      ]
+    },
+    {
+      "id": "hell",
+      "title": "第二幕 · 地府 KPI",
+      "icon": "🔥",
+      "scene": "地府 · 判官殿",
+      "beats": [
+        { "text": "判官翻开卷宗：「陈默，32 岁，加班猝死，怨念值 987。」", "art": "judge" },
+        { "text": "「又是一个拉低本季度地府满意度 KPI 的。」", "art": "judge" },
+        { "text": "小鬼翻着生死簿列举前世败笔：", "art": "book" },
+        { "text": "「小学上课走神、初中熬夜打游戏、高中早恋、大学挂科、上班躺平——样样不落。」", "art": "book" },
+        { "text": "判官提笔私改生死簿：「让他重来一次。附赠『行为养成与督导仪』一台。」", "art": "brush" },
+        { "text": "「绑定。」", "art": "brush" }
+      ]
+    },
+    {
+      "id": "bind",
+      "title": "第三幕 · 系统绑定",
+      "icon": "🤖",
+      "scene": "意识深处 · 绑定",
+      "beats": [
+        { "text": "【叮——行为养成与督导仪绑定成功】", "art": "bind" },
+        { "text": "「本系统不提供无脑外挂，只提供任务、兑换与督导。宿主请自重。」", "art": "sys" },
+        { "text": "「前世评定：D-。本世目标：满分人生。」", "art": "grade" },
+        { "text": "「失败的话——回地府继续加班。别问加到多久。」", "art": "sys" }
+      ]
+    }
+  ],
+  "grade": "D-"
+},
   subjects: {
   "chinese": {
     "id": "chinese",
@@ -432,6 +546,63 @@ window.FMR_DATA = {
     "sub": "地理 +4",
     "desc": "每格：地理经验 +4/回合"
   }
+},
+  systemLines: {
+  "questOffer": [
+    "宿主终于想通了？别又半途而废。",
+    "新任务。完成它，别让我再看到你摸鱼。",
+    "任务来了。做不做随你，后果也随你。"
+  ],
+  "questReject": [
+    "怂。前世就是这么怂没的。",
+    "拒绝了？行吧，地府的卷宗又厚了一页。",
+    "拒了这单，系统记你一笔。"
+  ],
+  "questDone": [
+    "勉强及格，系统记一笔，别骄傲。",
+    "哼，总算干了件像样的事。",
+    "任务完成。奖励已发，不用谢。"
+  ],
+  "stressHigh": [
+    "这点压力就崩？前世加班到猝死都没崩，哦，崩了。",
+    "压力 70 了。要不……先睡一觉？系统可没说心疼你。",
+    "焦虑值超标。聪明的宿主会去操场上跑两圈。"
+  ],
+  "negativeMany": [
+    "心魔比地府怨念还重，系统都替你脸红。",
+    "负面习惯又多了一个。前世也是这么完蛋的。",
+    "两个负面了。订正贴在商城，自取。"
+  ],
+  "retained": [
+    "重启协议启动。遗产保留，别再糟蹋。",
+    "留级了。系统备份了你的资产，但没备份你的脸面。",
+    "再来一次。这次认真点。"
+  ],
+  "highScore": [
+    "哟，宿主今天是人？",
+    "这个分数……系统勉强可以对外承认认识你。",
+    "不错。别翘尾巴，下一局继续。"
+  ],
+  "buyItem": [
+    "积分花得挺快，前世氪金也这么爽快？",
+    "买装备了？希望它不只是吃灰。",
+    "交易完成。理性消费，宿主。"
+  ],
+  "moodLow": [
+    "系统破例安慰一次：……算了，你自己看着办。",
+    "心情跌破 30 了。去玩一会儿，系统准了。",
+    "情绪低落检测。督导暂停 5 秒。……好了，继续。"
+  ],
+  "endingHigh": [
+    "这一世，你把曾经错过的光捡回来了。",
+    "满分谈不上，但判官那边……我去替你说句话。",
+    "这一局的卷宗，地府会存进「优秀案例」。"
+  ],
+  "endingLow": [
+    "下一世吧，宿主。",
+    "卷宗合上。下一世，早点开始。",
+    "又是这样……系统也累了。下一世。"
+  ]
 },
   tiers: {
   "baseRatio": 0.4,

@@ -842,3 +842,23 @@ button, [draggable="true"] { -webkit-user-drag: element; }
 .bag-stash { margin-top:6px; display:flex; gap:6px; flex-wrap:wrap; }
 .bag-stash-item { border:1px solid #d8cba6; background:#fff8e3; border-radius:8px; padding:2px 8px; font-size:12px; cursor:pointer; }
 .bag-stash-item.active { border-color:#d29a3a; background:#fdf3d8; font-weight:700; }
+
+/* ============ V9：毒舌系统 toast + 序章 ============ */
+.toast.sys { background: #3d3560; border: 1.5px solid #8f7fd4; }
+
+.prologue-wrap { min-height: calc(100vh - 60px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.prologue-card { width: min(680px, 100%); background: #201c16; border: 2px solid #4a3f2e; border-radius: 20px; padding: 26px 26px 20px; box-shadow: 0 18px 50px rgba(0,0,0,.4); position: relative; }
+.prologue-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.prologue-icon { font-size: 34px; }
+.prologue-title { font-size: 19px; font-weight: 800; color: #f3e2b8; letter-spacing: 1px; }
+.prologue-scene { font-size: 12px; color: #9c8f77; margin-top: 2px; }
+.prologue-beats { display: flex; flex-direction: column; gap: 10px; min-height: 210px; }
+.story-beat { display: flex; gap: 12px; align-items: flex-start; opacity: 0; transform: translateY(8px); transition: all .35s ease; }
+.story-beat.shown { opacity: 1; transform: none; }
+.story-art { font-size: 22px; line-height: 1.4; }
+.story-beat p { margin: 0; font-size: 14.5px; line-height: 1.7; color: #e8dcc0; }
+.prologue-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.prologue-dots { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
+.prologue-dots .dot { width: 8px; height: 8px; border-radius: 50%; background: #4a4234; }
+.prologue-dots .dot.on { background: #e3a23c; }
+.prologue-dots .dot.done { background: #2b9367; }
