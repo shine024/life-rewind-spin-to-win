@@ -716,9 +716,14 @@
   // 学段结束：自然恢复 + 计算继承（返回 carry，app.js 写 meta；V9：9 科经验全量继承）
   function endStage(state) {
     const st = state.stats;
+    const recover = (state.schoolBonus && state.schoolBonus.moodRecover) || 1;
     st.stamina = clamp(r1(st.stamina + 10), 0, 100);
     st.stress = clamp(r1(st.stress - 8), 0, 100);
-    st.mood = clamp(r1(st.mood + 8), 0, 100);
+    st.mood = clamp(r1(st.mood + 8 * recover), 0, 100);
+    const b = state.schoolBonus || {};
+    if (b.stress) st.stress = clamp(r1(st.stress + b.stress), 0, 100);
+    if (b.brain) st.brain = clamp(r1(st.brain + b.brain), 0, 100);
+    if (b.mood) st.mood = clamp(r1(st.mood + b.mood), 0, 100);
     const exp = {};
     for (const s of SUBJECT_IDS) exp[s] = r1(Math.max(0, Number(state.exp[s]) || 0));
     return {
@@ -839,9 +844,11 @@
   function buildWeekCoursePool(state, rng) {
     const fx = bagEffects(state);
     const sch = scheduleOf(state);
+    const feat = schoolFeature(state);
     const pool = [];
     for (const cid of Object.keys(sch)) {
-      const w = (fx.courseWeight && fx.courseWeight[cid]) || 1;
+      let w = (fx.courseWeight && fx.courseWeight[cid]) || 1;
+      if (feat.weightMod && feat.weightMod[cid]) w *= feat.weightMod[cid];
       const times = Math.max(1, Math.round(sch[cid] * w));
       for (let i = 0; i < times; i++) pool.push(cid);
     }
@@ -873,7 +880,9 @@
       events.push({ type: 'weekEvent', id: ev.id, neg: !!ev.neg });
     }
     const evId = ev ? ev.id : null;
-    const courseN = (evId === 'sick' || evId === 'activity' || evId === 'phone') ? 5 : 6;
+    const feat = schoolFeature(state);
+    const baseCourseN = 6 + (feat.courseBonus || 0);
+    const courseN = (evId === 'sick' || evId === 'activity' || evId === 'phone') ? baseCourseN - 1 : baseCourseN;
     const playN = CENTER_IDX.length - courseN;
     const coursePool = buildWeekCoursePool(state, rng).slice(0, courseN);
     const shuffled = shuffle(CENTER_IDX.slice(), rng);
@@ -1054,10 +1063,12 @@
     // 负面 debuff：脑雾（脑力<30 经验×0.7）
     const brainFog = st.brain < 30 ? 0.7 : 1;
     const eqLvs = new Map((state.equippedMethods || []).map(id => [id, (state.methods.find(m => m.id === id) || {}).lv || 1]));
+    const schBonus = state.schoolBonus || {};
     const cornellBase = eqLvs.has('cornell') ? 1.05 : 1;
     const lvEbingPre = eqLvs.get('ebbinghaus') || 0;
     const ebingExpBase = lvEbingPre ? 1 + 0.01 + 0.01 * lvEbingPre : 1; // 艾宾浩斯佩戴：周结算额外经验
-    const expMod = (st.brain / 50) * (effEff / 50) * persExpMod * brainFog * (habitFx0.brainMult || 1) * cornellBase * ebingExpBase;
+    let expMod = (st.brain / 50) * (effEff / 50) * persExpMod * brainFog * (habitFx0.brainMult || 1) * cornellBase * ebingExpBase * (schBonus.expMult || 1);
+    const subjExpMult = schBonus.subjectExp || null;
     // 疲惫（体力<30）：行为等效产出 ×0.7
     const tired = st.stamina < 30 ? 0.7 : 1;
     const spring = state.springTripActive ? 0.9 : 1;
@@ -1256,7 +1267,8 @@
         if (course === 'math') baseMod *= contestBase * weekMathMult;
         if (course === 'chinese' || course === 'english') baseMod *= kewaiBase;
         if (course === 'chinese') baseMod *= morningBase;
-        const gain = tileBase * expMod * baseMod * methodMult * habitMult * spring;
+        const subjMult = subjExpMult && subjExpMult[course] ? subjExpMult[course] : 1;
+        const gain = tileBase * expMod * baseMod * methodMult * habitMult * spring * subjMult;
         dExp[course] += gain;
         a.exp += gain;
         if (course === 'math') { mathBoostTiles += (adjPositiveCount(idx) >= 2 ? 1 : 0); }
@@ -1321,7 +1333,7 @@
     if (lvContest) dStat.stress += 1;
     if (lvMind) dThink += mindThink;
     if (lvMorning) { dThink += morningThink; dStat.mood += 0.3; }
-    dThink *= feynThinkBase; // 费曼盘外：思考获取 +8%
+    dThink *= feynThinkBase * (schBonus.thinkMult || 1); // 费曼盘外 +8% × 校风思考加成
 
     // 背包装备每周效果（触出口）
     if (bagFx.perWeek.stress) dStat.stress += bagFx.perWeek.stress;
@@ -1420,7 +1432,7 @@
     for (const s of SUBJECT_IDS) gains[s] = r1(dExp[s]);
     const totalExp = r1(SUBJECT_IDS.reduce((t, s) => t + gains[s], 0));
     const negSpMult = (state.negativeHabits || []).includes('chatter') ? 0.95 : 1;
-    const spGain = r1(totalExp * SP_PER_EXP * habitFx.spMult * negSpMult * spEventMod * ebingSpBase + spBonus);
+    const spGain = r1(totalExp * SP_PER_EXP * habitFx.spMult * negSpMult * spEventMod * ebingSpBase * (schBonus.spMult || 1) + spBonus);
     const statDelta = { stamina: r1(dStat.stamina), brain: r1(dStat.brain), mood: r1(dStat.mood), stress: r1(dStat.stress), efficiency: r1(dStat.efficiency) };
     const thinkingGain = r1(dThink);
 
@@ -2176,6 +2188,49 @@
     return events;
   }
 
+  // ============ V9 选校节点（§8.1 初中 5 档 / §8.2 高中 6 档） ============
+  function schoolGateOf(state) {
+    const after = stageOf(state).after;
+    return after && after.type === 'school' ? after.gate : null;
+  }
+  function schoolTableOf(state) {
+    const gate = schoolGateOf(state);
+    return gate === 'junior' ? JUNIOR_TIERS : (gate === 'senior' ? SENIOR_TIERS : null);
+  }
+  function schoolOptions(state, discount) {
+    const table = schoolTableOf(state);
+    if (!table) return [];
+    const r = state.result || {};
+    const total = r.total || 0, full = r.full || (r.examSubjects ? r.examSubjects.length * FULL_SCORE : 0);
+    return table.map(t => {
+      const need = r1((t.minRatio || 0) * full * (1 - (discount || 0)));
+      const kIdx = {};
+      getKnowledge(state).forEach(x => { kIdx[x.subject] = x.idx; });
+      const reqOk = tierReqMet(state, t, kIdx);
+      return { id: t.id, name: t.name, icon: t.icon, rank: t.rank, need, total, meetScore: total >= need, meetReq: reqOk, eligible: total >= need && reqOk, bonus: t.bonus, feature: t.feature, gives: t.gives };
+    }).sort((a, b) => b.rank - a.rank);
+  }
+  function chooseSchool(state, schoolId, discount) {
+    const opts = schoolOptions(state, discount);
+    const t = opts.find(o => o.id === schoolId);
+    if (!t) return { ok: false, error: '没有这所学校' };
+    if (!t.eligible) return { ok: false, error: '未达到该校门槛（总分/单科/属性）' };
+    const def = schoolTableOf(state).find(x => x.id === schoolId);
+    state.schoolId = schoolId;
+    state.schoolName = def.name;
+    state.schoolBonus = def.bonus || {};
+    return { ok: true, school: def, events: [{ type: 'schoolChosen', id: schoolId, name: def.name }] };
+  }
+  function schoolFeature(state) {
+    const id = state.schoolId;
+    return {
+      playBonus: id === 'j_putong' ? 1 : 0,
+      courseBonus: (id === 'j_zhongdian' || id === 's_zhongdian') ? 1 : 0,
+      hardBias: id === 'j_shiyan' ? 1.3 : 1,
+      weightMod: id === 'j_waiyu' ? { english: 1.4 } : (id === 's_wenke' ? { chinese: 1.3, english: 1.3 } : (id === 's_lique' ? { math: 1.3, physics: 1.3 } : null))
+    };
+  }
+
   // 无考试学段（高一/高二）的学段报告：知识等级 + 属性 + 思考概览
   const STAGE_REPORT_TIER = { id: 'report', rank: 1, name: '学段报告', stamp: '进行中', desc: '本学段无考试，直接升学' };
   function stageReport(state) {
@@ -2795,7 +2850,7 @@
     SUBJECT_IDS, STAT_KEYS, LEVELS, LEVEL_EXP, SUBJECTS, COURSES, PLAY_SYMBOLS, BASE_PLAY_IDS,
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
-    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks,
+    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,

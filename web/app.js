@@ -1089,6 +1089,35 @@
     render();
   }
 
+  // ============ V9 选校界面（§8.1/§8.2） ============
+  function renderSchoolChoice() {
+    const discount = meta.houseOwned ? 0.10 : 0;
+    const opts = F.schoolOptions(G, discount);
+    const gate = F.schoolGateOf(G);
+    const stageName = gate === 'junior' ? '小升初 · 初中 5 档' : '中考 · 高中 6 档';
+    const rows = opts.map(o => {
+      const bonusTxt = Object.keys(o.bonus || {}).map(k => {
+        const map = { stress: '压力', brain: '脑力', mood: '心情', expMult: '经验', thinkMult: '思考', spMult: '积分', moodRecover: '心情恢复' };
+        const v = o.bonus[k];
+        return `${map[k] || k} ${v > 0 && k !== 'stress' ? '+' : ''}${v}${typeof v === 'number' && v < 1 && v > 0 ? '' : ''}`.replace(/1\.0\d?$/, '×' + v);
+      }).join('，') || '无';
+      const subjTxt = (o.feature ? o.feature : '');
+      return `<div class="school-card ${o.eligible ? 'ok' : 'no'}">
+        <div class="sc-head"><span class="sc-icon">${o.icon}</span><b>${esc(o.name)}</b><span class="sc-rank">T${o.rank}</span></div>
+        <div class="sc-req">总分门槛 ${o.need}（你：${fmt1(o.total)}）${discount ? ' · 学区房 -10%' : ''} → ${o.meetScore ? '<b class="ok">达标</b>' : '<b class="no">未达标</b>'}${o.meetReq ? '' : ' · 单科/属性未达'}</div>
+        <div class="sc-bonus">校风：${esc(bonusTxt)}${subjTxt ? ' · ' + esc(subjTxt) : ''}</div>
+        <div class="sc-gives">可获得：${esc((o.gives || []).join('、') || '—')}</div>
+        <button class="btn ${o.eligible ? 'primary' : 'ghost'}" data-act="school-pick" data-id="${o.id}" ${o.eligible ? '' : 'disabled'}>${o.eligible ? '报考此校' : '门槛未达'}</button>
+      </div>`;
+    }).join('');
+    return `<div class="school-wrap"><div class="school-card-head">
+      <h1>${esc(stageName)}</h1>
+      <p class="school-sub">凭小学/初中成绩报考。普通校永远开放；更好的学校有总分与单科门槛。选校后校风加成贯穿下一学段。</p>
+      ${meta.houseOwned ? '<div class="side-note ok">🏠 名校学区房生效：所有门槛 -10%</div>' : ''}
+    </div><div class="school-grid">${rows}</div>
+    <div class="school-actions"><button class="btn ghost" data-act="school-back">← 返回结算</button></div></div>`;
+  }
+
   function renderResult() {
     const r = G.result;
     if (!r) return '<div class="empty-note">没有结算数据。</div>';
@@ -1119,7 +1148,8 @@
     const afterTxt = G.stageAfter === 'ending' ? '迎来人生结局'
       : G.stageAfter === 'school' ? '进入选校'
         : (isPass ? `升入「${(F.STAGE_CONFIG[F.nextStageId(G.stageId)] || {}).name || '下一学段'}」` : '系统重启 · 重修本学段');
-    const afterBtn = G.stageAfter === 'ending' ? '查看人生结局 →' : `系统重启：${afterTxt}（继承学段资产）`;
+    const afterAct = G.stageAfter === 'school' ? 'enter-school' : 'play-again';
+    const afterBtn = G.stageAfter === 'ending' ? '查看人生结局 →' : (G.stageAfter === 'school' ? '🏫 进入选校 →' : `系统重启：${afterTxt}（继承学段资产）`);
     const hobbyChips = r.hobbies.length ? r.hobbies.map(h => `<span class="hobby-chip on" title="${esc(F.HOBBIES[h].desc)}">${F.HOBBIES[h].icon} ${F.HOBBIES[h].name}</span>`).join('') : '<span class="muted" style="font-size:11.5px">本局没有觉醒爱好</span>';
     const persList = (r.personalities || []).map(id => F.PERSONALITIES.find(p => p.id === id)).filter(Boolean);
     const persChips = persList.length ? persList.map(p => `<span class="hobby-chip on persona-chip" title="${esc(p.desc)}">${p.icon} ${p.name}</span>`).join('') : '<span class="muted" style="font-size:11.5px">本局没有觉醒性格（任意两个爱好组合）</span>';
@@ -1172,7 +1202,7 @@
         </div>
       </div>
       <div class="result-actions">
-        <button class="btn primary big" data-act="play-again">${esc(afterBtn)}</button>
+        <button class="btn primary big" data-act="${afterAct}">${esc(afterBtn)}</button>
         <button class="btn secondary" data-act="to-menu">返回主菜单</button>
       </div>
       <div class="result-foot">${meta.bestTierRank > 0 ? `局外最佳录取：${esc(meta.bestTierName)} · 第 ${meta.life || 1} 世 · 已游玩 ${meta.runs} 局` : `第 ${meta.life || 1} 世 · 已游玩 ${meta.runs} 局`}${r.rawTotal ? ` · 卷面原始总分 ${fmt1(r.rawTotal)}（封顶前）` : ''}</div>
@@ -1409,6 +1439,9 @@
     } else if (G.phase === 'story') {
       ui.rolling = false; stopRollTicker();
       screen.innerHTML = renderPrologue();
+    } else if (G.phase === 'result' && ui.schoolOpen) {
+      ui.rolling = false; stopRollTicker();
+      screen.innerHTML = renderSchoolChoice();
     } else if (G.phase === 'daily' || G.phase === 'exam') {
       if (!ui.rolling && !G.settled && !G.awaitingOffer && G.spin !== ui.shownSpin && !(G.shop && G.shop.open)) {
         ui.rolling = true;
@@ -1452,6 +1485,22 @@
       }
       case 'story-advance': storyAdvance(); break;
       case 'story-skip': finishStory(); break;
+      case 'enter-school': ui.schoolOpen = true; render(); break;
+      case 'school-back': ui.schoolOpen = false; render(); break;
+      case 'school-pick': {
+        const sid = actEl.dataset.id;
+        const discount = meta.houseOwned ? 0.10 : 0;
+        const r = F.chooseSchool(G, sid, discount);
+        if (!r.ok) { toast(r.error, 'error'); break; }
+        meta.currentSchool = { id: sid, name: r.school.name, bonus: r.school.bonus || {} };
+        meta.schoolHistory = meta.schoolHistory || [];
+        meta.schoolHistory.push({ stage: G.stageId, school: sid, life: meta.life || 1 });
+        ui.schoolOpen = false;
+        toast(`🏫 录取：${r.school.name}！校风加成已生效`, 'success', 3600);
+        saveMeta();
+        startNewRun();
+        break;
+      }
       case 'continue': continueRun(); break;
       case 'open-rules': ui.rulesOpen = true; renderModal(); break;
       case 'close-rules': ui.rulesOpen = false; renderModal(); break;
