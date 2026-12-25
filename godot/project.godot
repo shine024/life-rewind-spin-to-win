@@ -5,6 +5,7 @@ config_version=5
 [application]
 
 config/name="重开人生：转盘逆袭"
+run/main_scene="res://scenes/main.tscn"
 config/description="Life Rewind: Spin to Win — 社畜重开人生，从小学卷到高考。网页母版 V9 冻结数值的 Godot 表现层重写。"
 config/features=PackedStringArray("4.5")
 
