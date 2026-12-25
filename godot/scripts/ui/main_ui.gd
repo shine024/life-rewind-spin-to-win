@@ -56,10 +56,16 @@ func _build_static_ui() -> void:
 	ending_layer.visible = false
 	var result_layer := _panel("ResultLayer", Vector2(90, 60), Vector2(1100, 600))
 	result_layer.visible = false
+	var shop_layer := _panel("ShopLayer", Vector2(90, 60), Vector2(1100, 600))
+	shop_layer.visible = false
+	var bag_layer := _panel("BagLayer", Vector2(180, 100), Vector2(920, 520))
+	bag_layer.visible = false
 	_build_school(school_layer)
 	_build_track(track_layer)
 	_build_ending(ending_layer)
 	_build_result(result_layer)
+	_build_shop(shop_layer)
+	_build_bag(bag_layer)
 
 
 func _panel(node_name: String, pos: Vector2, size: Vector2) -> Control:
@@ -113,6 +119,11 @@ func _build_top(top: Control) -> void:
 	var icons_lbl := _label(hb, "方法[错][阅][+][+]  习惯[听][作][笔][…]", 13, Color("223b5e"))
 	var sys_btn := _button(hb, "系统", 13, Color("d2cdc0"), Color("25211a"))
 	sys_btn.pressed.connect(func(): pass)
+	var bag_btn := _button(hb, "🎒 背包", 13, Color("d2cdc0"), Color("25211a"))
+	bag_btn.pressed.connect(func():
+		Game.ui_flags.bag_open = true
+		$BagLayer.visible = true
+		_bag_refresh($BagLayer))
 	top.set_meta("stage_lbl", stage_lbl)
 	top.set_meta("stats_lbl", stats_lbl)
 	top.set_meta("res_lbl", res_lbl)
@@ -154,6 +165,8 @@ func _build_board(wrap: Control) -> void:
 var selected_cell := -1  # 选中的行为卡格（-1 无）
 
 func _on_cell_clicked(idx: int) -> void:
+	if board_lock:
+		return
 	var s: Dictionary = Game.state
 	if s.get("settled"):
 		Game.stage_event.emit("本周已结算，请进入下一周", "info")
@@ -166,6 +179,8 @@ func _on_cell_clicked(idx: int) -> void:
 		if b != null:
 			selected_cell = idx
 			board_cells[idx].modulate = Color(1.0, 1.0, 0.6, 1.0)
+			for n in Game.F.NEIGHBORS[idx]:
+				board_cells[n].set_neighbor_highlight(true)
 			var def: Dictionary = BoardCellScript.behaviors_cache.get(str(b.get("id")), {})
 			Game.stage_event.emit("已选中「%s」——点击目标格交换位置，再点自己取消" % str(def.get("name", "")), "item")
 		else:
@@ -174,6 +189,7 @@ func _on_cell_clicked(idx: int) -> void:
 		# 第二次点击：交换或取消
 		if idx == selected_cell:
 			board_cells[selected_cell].modulate = Color.WHITE
+			_clear_neighbor_hl()
 			selected_cell = -1
 			return
 		var sel_data: Dictionary = board[selected_cell]
@@ -183,14 +199,21 @@ func _on_cell_clicked(idx: int) -> void:
 			sel_data.behavior = data.get("behavior")
 			data.behavior = tmp
 			board_cells[selected_cell].modulate = Color.WHITE
+			_clear_neighbor_hl()
 			selected_cell = -1
 			Game.SV.save_run(s)
 			Game.state_changed.emit()
 			Game.stage_event.emit("行为落位调整完成", "item")
 		else:
 			board_cells[selected_cell].modulate = Color.WHITE
+			_clear_neighbor_hl()
 			selected_cell = -1
 			_show_cell_tooltip(idx, data)
+
+
+func _clear_neighbor_hl() -> void:
+	for c in board_cells:
+		c.set_neighbor_highlight(false)
 
 
 func _show_cell_tooltip(idx: int, data: Dictionary) -> void:
@@ -254,10 +277,20 @@ func _build_bottom(bottom: Control) -> void:
 	_label(hb, "背包 2×2", 12)
 	_label(hb, "行为池（抽取）", 12)
 	var draw_btn := _button(hb, "抽取 ×1", 13, Color("fbf0d4"), Color("25211a"))
-	draw_btn.pressed.connect(func(): Game.draw_behavior())
+	draw_btn.pressed.connect(func():
+		var r: Dictionary = Game.draw_behavior()
+		if r.get("ok"):
+			_board_spin_anim())
 	var shop_btn := _button(hb, "商城", 13, Color("d2cdc0"), Color("25211a"))
 	var skill_btn := _button(hb, "技能面板", 13, Color("d2cdc0"), Color("25211a"))
-	shop_btn.pressed.connect(func(): Game.stage_event.emit("商城（T5 后续接入）", "info"))
+	shop_btn.pressed.connect(func():
+		var ph: String = str(Game.state.get("phase"))
+		if ph == "result":
+			Game.stage_event.emit("结算页不可进商城", "info")
+		else:
+			Game.shop_toggle(true)
+			$ShopLayer.visible = true
+			_shop_refresh($ShopLayer))
 	skill_btn.pressed.connect(func(): Game.stage_event.emit("技能面板（T5 后续接入）", "info"))
 	var reroll_btn := _button(hb, "重摇", 14, Color("223b5e"), Color("f7f2e6"))
 	reroll_btn.pressed.connect(func(): Game.reroll())
@@ -277,6 +310,27 @@ func _on_settle() -> void:
 func _on_next() -> void:
 	if not Game.next_round():
 		Game.stage_event.emit("请先结算本周", "info")
+	else:
+		_board_spin_anim()
+
+
+# ---- 摇盘动画（R3）----
+var board_lock := false
+
+## 抽取/下一周成功后：全格快闪 + 顺序弹跳（stagger 0.02s × 25 + 0.45s ≈ 0.9s），期间禁点
+func _board_spin_anim() -> void:
+	if board_lock:
+		return
+	board_lock = true
+	var tw := create_tween()
+	tw.set_parallel(true)
+	for i in range(board_cells.size()):
+		var c: Control = board_cells[i]
+		c.pivot_offset = c.size / 2.0
+		tw.tween_property(c, "modulate:a", 1.0, 0.30).from(0.3).set_delay(0.02 * i)
+		tw.tween_property(c, "scale", Vector2.ONE, 0.45).from(Vector2(0.92, 0.92)) \
+			.set_delay(0.02 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(func(): board_lock = false)
 
 
 # ---- 演出带 ----
@@ -298,7 +352,9 @@ func _build_stage_band(band: Control) -> void:
 	t.wait_time = 2.5
 	t.one_shot = true
 	t.timeout.connect(func():
+		Game.stage_done()  # R3 演出队列：弹下一条（若有）
 		var tw := create_tween()
+		band.set_meta("fade_tween", tw)
 		tw.tween_property(band, "modulate:a", 0.0, 0.4).set_trans(Tween.TRANS_SINE))
 	band.add_child(t)
 	band.modulate.a = 0.0
@@ -308,6 +364,8 @@ func _show_stage_event(text: String, tone: String) -> void:
 	var band := $StageBand
 	var text_lbl: Label = band.get_meta("text")
 	text_lbl.text = text
+	if band.has_meta("fade_tween") and band.get_meta("fade_tween") is Tween:
+		(band.get_meta("fade_tween") as Tween).kill()
 	band.modulate.a = 1.0
 
 
@@ -585,6 +643,375 @@ func _result_refresh(layer: Control) -> void:
 		after_btn.text = "系统重启：开启下一学段 →"
 
 
+# ---- 系统商城（R3）----
+func _build_shop(layer: Control) -> void:
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf6ec")
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(3)
+	sb.border_color = Color("25211a")
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	card.add_child(vb)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 24)
+	vb.add_child(head)
+	_label(head, "🏪 系统商城", 22)
+	var sp_lbl := _label(head, "", 16, Color("9e711c"))
+	sp_lbl.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var sub_lbl := _label(vb, "", 12, Color("857c6d"))
+	var main_row := HBoxContainer.new()
+	main_row.add_theme_constant_override("separation", 12)
+	main_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(main_row)
+	var secs := VBoxContainer.new()
+	secs.add_theme_constant_override("separation", 6)
+	main_row.add_child(secs)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_row.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 8)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	var foot := HBoxContainer.new()
+	vb.add_child(foot)
+	var close_btn := _button(foot, "关闭商城 →", 14, Color("b83730"), Color("fffdf8"))
+	close_btn.pressed.connect(func():
+		Game.shop_toggle(false)
+		layer.visible = false)
+	layer.set_meta("sp_lbl", sp_lbl)
+	layer.set_meta("sub_lbl", sub_lbl)
+	layer.set_meta("secs", secs)
+	layer.set_meta("list", list)
+	layer.set_meta("cur_sec", 0)
+
+
+func _shop_refresh(layer: Control) -> void:
+	var F = Game.F
+	var s: Dictionary = Game.state
+	(layer.get_meta("sp_lbl") as Label).text = "积分 %d" % int(s.get("sp", 0.0))
+	var size: Dictionary = F.bag_size(s)
+	(layer.get_meta("sub_lbl") as Label).text = "背包 Lv%d（%d×%d）· 装备触底边出口行才生效" % [
+		int(s.get("bag", {}).get("level", 0)), int(size.w), int(size.h)]
+	# 分区按钮列
+	var secs: VBoxContainer = layer.get_meta("secs")
+	for c in secs.get_children():
+		c.queue_free()
+	var cur: int = int(layer.get_meta("cur_sec"))
+	for i in range(F.SHOP_SECTIONS.size()):
+		var sec: Dictionary = F.SHOP_SECTIONS[i]
+		var active := (i == cur)
+		var b := _button(secs, str(sec.get("name", "")), 13,
+			Color("223b5e") if active else Color("d2cdc0"),
+			Color("f7f2e6") if active else Color("25211a"))
+		b.custom_minimum_size = Vector2(120, 34)
+		var idx := i
+		b.pressed.connect(func():
+			layer.set_meta("cur_sec", idx)
+			_shop_refresh(layer))
+	# 当前分区卡片
+	var list: VBoxContainer = layer.get_meta("list")
+	for c in list.get_children():
+		c.queue_free()
+	var sec: Dictionary = F.SHOP_SECTIONS[cur]
+	for id in sec.get("ids", []):
+		var row := _shop_card_row(layer, str(id))
+		if row != null:
+			list.add_child(row)
+
+
+## 单张商城卡片行（对齐 web renderShopCard：装备限 2 / 扩容顺序 / 一次性 / 持有数显示）
+func _shop_card_row(layer: Control, id: String) -> Control:
+	var F = Game.F
+	var s: Dictionary = Game.state
+	var eq: Dictionary = F.BAG_EQUIPS.get(id, {})
+	var def: Dictionary = eq if not eq.is_empty() else F.ITEMS.get(id, {})
+	if def.is_empty():
+		return null
+	var price: float = float(def.get("price", 0.0))
+	var affordable: bool = float(s.get("sp", 0.0)) >= price
+	var row := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("fffdf8")
+	sb.set_corner_radius_all(10)
+	sb.set_border_width_all(2)
+	sb.border_color = Color("d2cdc0")
+	row.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	row.add_child(hb)
+	var icon := _label(hb, str(def.get("icon", "")), 22)
+	icon.custom_minimum_size = Vector2(34, 0)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(mid)
+	_label(mid, "%s（%d 积分）" % [str(def.get("name", id)), int(price)], 15)
+	var desc_lbl := _label(mid, str(def.get("desc", "")), 12, Color("4b463c"))
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_lbl.custom_minimum_size = Vector2(520, 0)
+	var btn := _button(hb, "", 12, Color("223b5e"), Color("f7f2e6"))
+	btn.custom_minimum_size = Vector2(150, 36)
+	var meta_text := ""
+	if not eq.is_empty():
+		# 背包装备：形状 + 同类限 2
+		var count := 0
+		for p in s.get("bag", {}).get("placed", []):
+			if str(p.get("id")) == id:
+				count += 1
+		for z in s.get("bagStash", []):
+			if str(z) == id:
+				count += 1
+		meta_text = "形状 %d×%d · 已拥有 %d/2（购买后进背包摆放）" % [
+			int(eq.get("w", 0)), int(eq.get("h", 0)), count]
+		if count >= 2:
+			btn.disabled = true
+			btn.text = "已达上限 2 件"
+		elif not affordable:
+			btn.disabled = true
+			btn.text = "积分不足（需 %d）" % int(price)
+		else:
+			btn.text = "购买 · %d" % int(price)
+	elif str(def.get("kind", "")) == "bagup":
+		var target: float = float(id.substr(3))
+		var cur_lv: float = float(s.get("bag", {}).get("level", 0.0))
+		if cur_lv >= target:
+			btn.disabled = true
+			btn.text = "已拥有更高级"
+		elif cur_lv != target - 1.0:
+			btn.disabled = true
+			btn.text = "需先扩容到 Lv%d" % int(target - 1.0)
+		elif not affordable:
+			btn.disabled = true
+			btn.text = "积分不足（需 %d）" % int(price)
+		else:
+			btn.text = "购买 · %d" % int(price)
+	elif str(def.get("kind", "")) == "onetime":
+		if s.get("springTripUsed"):
+			btn.disabled = true
+			btn.text = "本局已参加"
+		elif not affordable:
+			btn.disabled = true
+			btn.text = "积分不足（需 %d）" % int(price)
+		else:
+			btn.text = "购买 · %d" % int(price)
+	else:
+		# 消耗品 / 方法 / 家庭·社会
+		if id == "energy":
+			var er: float = float(s.get("energyRounds", 0.0))
+			meta_text = "生效中：剩余 %d 周" % int(er) if er > 0.0 else "当前未生效"
+		elif id == "xueba":
+			meta_text = "已解锁方法 %d/%d" % [s.get("methods", []).size(), F.METHOD_ORDER.size()]
+		elif s.get("consumables", {}).has(id):
+			meta_text = "已拥有 ×%d" % int(s.get("consumables", {}).get(id, 0.0))
+		elif F.FAMILY_ITEM_IDS.has(id):
+			var fam_owned: Array = s.get("familyItems", [])
+			meta_text = "本世获得后跨学段生效"
+			if fam_owned.has(id):
+				btn.disabled = true
+				btn.text = "本世已拥有"
+		if not btn.disabled:
+			if not affordable:
+				btn.disabled = true
+				btn.text = "积分不足（需 %d）" % int(price)
+			else:
+				btn.text = "购买 · %d" % int(price)
+	if meta_text != "":
+		_label(mid, meta_text, 11, Color("9e711c"))
+	var item_id := id
+	if not btn.disabled:
+		btn.pressed.connect(func():
+			var r: Dictionary = Game.buy_item(item_id)
+			if r.get("ok"):
+				_shop_refresh(layer)
+			else:
+				Game.stage_event.emit(str(r.get("error")), "bad"))
+	return row
+
+
+# ---- 背包摆放（R3）----
+func _build_bag(layer: Control) -> void:
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf6ec")
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(3)
+	sb.border_color = Color("25211a")
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	card.add_child(vb)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 16)
+	vb.add_child(head)
+	_label(head, "🎒 背包", 22)
+	var bag_lbl := _label(head, "", 13, Color("857c6d"))
+	var grid_holder := VBoxContainer.new()
+	vb.add_child(grid_holder)
+	_label(vb, "底边绿框 = 出口行：装备任意格触底才生效；双击装备任一格取回", 11, Color("857c6d"))
+	var stash_hb := HBoxContainer.new()
+	stash_hb.add_theme_constant_override("separation", 8)
+	vb.add_child(stash_hb)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 12)
+	vb.add_child(foot)
+	var rot_btn := _button(foot, "旋转", 13, Color("d2cdc0"), Color("25211a"))
+	var close_btn := _button(foot, "关闭", 13, Color("b83730"), Color("fffdf8"))
+	close_btn.pressed.connect(func():
+		Game.ui_flags.bag_open = false
+		layer.visible = false)
+	rot_btn.pressed.connect(func():
+		var placing: String = str(layer.get_meta("placing"))
+		if placing == "":
+			Game.stage_event.emit("先从待放置区选一件装备", "info")
+		else:
+			layer.set_meta("rot", 1 - int(layer.get_meta("rot")))
+			_bag_refresh(layer))
+	layer.set_meta("bag_lbl", bag_lbl)
+	layer.set_meta("grid_holder", grid_holder)
+	layer.set_meta("stash", stash_hb)
+	layer.set_meta("rot_btn", rot_btn)
+	layer.set_meta("placing", "")
+	layer.set_meta("rot", 0)
+	layer.set_meta("last_click", {})
+
+
+func _bag_refresh(layer: Control) -> void:
+	var F = Game.F
+	var s: Dictionary = Game.state
+	var size: Dictionary = F.bag_size(s)
+	var w := int(size.w)
+	var h := int(size.h)
+	var bag: Dictionary = s.get("bag") if s.get("bag") is Dictionary else {}
+	(layer.get_meta("bag_lbl") as Label).text = "Lv%d · %d×%d" % [int(bag.get("level", 0.0)), w, h]
+	var placing: String = str(layer.get_meta("placing"))
+	var rot: int = int(layer.get_meta("rot"))
+	(layer.get_meta("rot_btn") as Button).text = "旋转（%s）" % ("横放" if rot == 1 else "竖放") if placing != "" else "旋转"
+	# 占格映射（uid=装备 id；remove_bag_item 按 id 取第一件）
+	var occupied := {}
+	var anchor := {}
+	var palette := ["e8f0e4", "f0e8d8", "e4ecf0", "f0e4ec", "ece8f0", "f4f0d8"]
+	var uid_color := {}
+	var placed: Array = bag.get("placed", [])
+	for p in placed:
+		var uid := str(p.get("id"))
+		if not uid_color.has(uid):
+			uid_color[uid] = Color(str(palette[uid_color.size() % palette.size()]))
+		for cell in F.equip_cells(p).cells:
+			occupied["%d,%d" % [int(cell[0]), int(cell[1])] ] = uid
+			if int(cell[0]) == int(p.get("x")) and int(cell[1]) == int(p.get("y")):
+				anchor["%d,%d" % [int(cell[0]), int(cell[1])] ] = true
+	# 网格重建（cols = 背包宽）
+	var holder: Control = layer.get_meta("grid_holder")
+	for c in holder.get_children():
+		c.queue_free()
+	var grid := GridContainer.new()
+	grid.columns = w
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	holder.add_child(grid)
+	for y in range(h):
+		for x in range(w):
+			var key := "%d,%d" % [x, y]
+			var cellbtn := BagCellBtn.new()
+			cellbtn.gx = x
+			cellbtn.gy = y
+			cellbtn.custom_minimum_size = Vector2(44, 44)
+			cellbtn.add_theme_font_size_override("font_size", 13)
+			var sb := StyleBoxFlat.new()
+			sb.set_corner_radius_all(6)
+			if occupied.has(key):
+				var uid: String = occupied[key]
+				cellbtn.occupied_uid = uid
+				sb.bg_color = uid_color[uid]
+				sb.set_border_width_all(1)
+				sb.border_color = Color("25211a")
+				var d: Dictionary = F.BAG_EQUIPS.get(uid, {})
+				cellbtn.text = str(d.get("icon", "?")) if anchor.has(key) else ""
+				cellbtn.tooltip_text = "%s（触底边出口才生效；双击取回）" % str(d.get("name", uid))
+			else:
+				sb.bg_color = Color("fffdf8")
+				var outlet := (y == h - 1)
+				sb.set_border_width_all(2 if outlet else 1)
+				sb.border_color = Color("2b9367") if outlet else Color("d2cdc0")
+				cellbtn.text = "·"
+			cellbtn.add_theme_stylebox_override("normal", sb)
+			cellbtn.add_theme_stylebox_override("hover", sb)
+			cellbtn.add_theme_stylebox_override("pressed", sb)
+			cellbtn.add_theme_stylebox_override("disabled", sb)
+			grid.add_child(cellbtn)
+			if cellbtn.occupied_uid != "":
+				var uid2 := cellbtn.occupied_uid
+				cellbtn.pressed.connect(func(): _on_bag_occupied(layer, uid2))
+			else:
+				cellbtn.drop_at.connect(func(px, py): _on_bag_place(layer, px, py))
+				if placing != "":
+					cellbtn.pressed.connect(func(): _on_bag_place(layer, x, y))
+	# 待放置区（点击选中进摆放模式；可拖拽进网格）
+	var stash_hb: HBoxContainer = layer.get_meta("stash")
+	for c in stash_hb.get_children():
+		c.queue_free()
+	var stash: Array = s.get("bagStash", [])
+	if stash.is_empty():
+		_label(stash_hb, "（待放置区空：商城购买的装备会先到这里）", 12, Color("857c6d"))
+	for z in stash:
+		var zid := str(z)
+		var d: Dictionary = F.BAG_EQUIPS.get(zid, {})
+		var b := StashBtn.new()
+		b.item_id = zid
+		b.text = "%s %s（%s）" % [str(d.get("icon", "")), str(d.get("name", zid)),
+			"点击空格放置" if zid == placing else "待放置·点我"]
+		b.add_theme_font_size_override("font_size", 12)
+		var pick_id := zid
+		var pick_name := str(d.get("name", zid))
+		b.pressed.connect(func():
+			layer.set_meta("placing", pick_id)
+			layer.set_meta("rot", 0)
+			_bag_refresh(layer)
+			Game.stage_event.emit("已选中「%s」——点网格空格放置（「旋转」换向）" % pick_name, "item"))
+		stash_hb.add_child(b)
+
+
+## 网格空格：点选 / 拖拽放置（共用入口）
+func _on_bag_place(layer: Control, x: int, y: int) -> void:
+	var placing: String = str(layer.get_meta("placing"))
+	if placing == "":
+		return
+	var rot: int = int(layer.get_meta("rot"))
+	var r: Dictionary = Game.bag_place(placing, x, y, rot)
+	if r.get("ok"):
+		layer.set_meta("placing", "")
+		layer.set_meta("rot", 0)
+		_bag_refresh(layer)
+	else:
+		Game.stage_event.emit(str(r.get("error")), "bad")
+
+
+## 占用格：双击取回 → 回 stash（对齐 web remove-bag）
+func _on_bag_occupied(layer: Control, uid: String) -> void:
+	var last = layer.get_meta("last_click") if layer.has_meta("last_click") else {}
+	var now := Time.get_ticks_msec()
+	if last is Dictionary and str(last.get("uid")) == uid and now - int(last.get("t", 0)) < 500:
+		layer.set_meta("last_click", {})
+		var r: Dictionary = Game.bag_remove(uid)
+		if r.get("ok"):
+			_bag_refresh(layer)
+			Game.stage_event.emit("已取回装备 → 待放置区", "item")
+		else:
+			Game.stage_event.emit(str(r.get("error")), "bad")
+	else:
+		layer.set_meta("last_click", {"uid": uid, "t": now})
+		var d: Dictionary = Game.F.BAG_EQUIPS.get(uid, {})
+		Game.stage_event.emit("双击取回「%s」" % str(d.get("name", uid)), "info")
+
+
 # ============ 刷新 ============
 func _refresh() -> void:
 	var s: Dictionary = Game.state
@@ -690,6 +1117,11 @@ func _refresh() -> void:
 	# 按钮
 	(bottom_btn($BottomDock, "settle_btn") as Button).disabled = (true if s.get("settled") else false)
 	(bottom_btn($BottomDock, "next_btn") as Button).disabled = (false if s.get("settled") else true)
+	# R3 面板开着时同步刷新（state_changed 全量刷新链）
+	if $ShopLayer.visible:
+		_shop_refresh($ShopLayer)
+	if $BagLayer.visible:
+		_bag_refresh($BagLayer)
 
 
 func bottom_btn(bottom: Control, key: String) -> Button:
@@ -701,3 +1133,28 @@ func _show_sys_bubble(text: String) -> void:
 	var bubble: Control = right.get_meta("bubble")
 	var lbl: Label = bubble.get_meta("lbl")
 	lbl.text = "督导仪：%s" % text
+
+
+# ---- R3 背包网格格 / 待放置按钮（Godot Control 拖拽三件） ----
+class BagCellBtn extends Button:
+	var gx := 0
+	var gy := 0
+	var occupied_uid := ""
+	signal drop_at(gx: int, gy: int)
+
+	func _can_drop_data(_pos: Vector2, data: Variant) -> bool:
+		return data is Dictionary and data.has("bag_item") and occupied_uid == ""
+
+	func _drop_data(_pos: Vector2, _data: Variant) -> void:
+		drop_at.emit(gx, gy)
+
+
+class StashBtn extends Button:
+	var item_id := ""
+
+	func _get_drag_data(_pos: Vector2) -> Variant:
+		var lb := Label.new()
+		lb.text = text
+		lb.modulate = Color(1.0, 1.0, 1.0, 0.6)
+		set_drag_preview(lb)
+		return {"bag_item": item_id}

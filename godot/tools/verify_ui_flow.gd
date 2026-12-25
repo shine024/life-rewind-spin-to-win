@@ -101,8 +101,56 @@ func _initialize() -> void:
 	else:
 		print("PASS  存档往返（sp=%s）" % str(sp_snapshot))
 
+	# ---- 5) R3：商城开关桥 ----
+	G.shop_toggle(true)
+	if not (G.state.get("shop") is Dictionary and G.state.shop.get("open")):
+		fails.append("shop_toggle(true) 未开 state.shop")
+	else:
+		print("PASS  商城开门 state.shop.open")
+	G.shop_toggle(false)
+	if G.state.get("shop") != null:
+		fails.append("shop_toggle(false) 未关 state.shop")
+	else:
+		print("PASS  商城关门 state.shop=null")
+
+	# ---- 6) R3：背包放置/取回桥（book 形状 1×2，开局 2×2 可放）----
+	var bag_before: int = G.state.bag.placed.size()
+	var bp: Dictionary = G.bag_place("book", 0, 0, 0)
+	if not bp.get("ok", false):
+		fails.append("bag_place 报错: %s" % str(bp.get("error")))
+	elif G.state.bag.placed.size() != bag_before + 1:
+		fails.append("bag_place 后 placed 未 +1")
+	else:
+		print("PASS  bag_place：placed %d → %d" % [bag_before, G.state.bag.placed.size()])
+	var br: Dictionary = G.bag_remove("book")
+	if not br.get("ok", false):
+		fails.append("bag_remove 报错: %s" % str(br.get("error")))
+	elif not (G.state.get("bagStash", []) as Array).has("book"):
+		fails.append("bag_remove 后装备未回 bagStash")
+	else:
+		print("PASS  bag_remove：装备回 bagStash")
+	# 复原（placed 恢复 + stash 不留测试残留）
+	G.state.bagStash = []
+	G.SV.save_run(G.state)
+
+	# ---- 7) R3：演出带队列（第一条立即播、后续排队、stage_done 弹下一条）----
+	while G._stage_busy or not G._stage_queue.is_empty():
+		G.stage_done()
+	G._queue_stage("队列测试 A", "info")
+	G._queue_stage("队列测试 B", "info")
+	if G._stage_queue.size() != 1:
+		fails.append("演出队列：A 播出后 B 应在队（size=1），实际 %d" % G._stage_queue.size())
+	else:
+		print("PASS  演出队列：A 立即播出、B 在队（size=1）")
+	G.stage_done()
+	if not G._stage_queue.is_empty():
+		fails.append("stage_done 后队列应为空，实际 %d" % G._stage_queue.size())
+	else:
+		print("PASS  演出队列：stage_done 弹出 B → 队列清空")
+	G.stage_done()  # 清 busy，交还演出带稳态
+
 	if fails.is_empty():
-		print("T4+T5 UI 全流程验收：全部通过 ✓")
+		print("T4+T5+R3 UI 全流程验收：全部通过 ✓")
 		quit(0)
 	else:
 		for x in fails:

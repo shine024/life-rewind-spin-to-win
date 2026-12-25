@@ -19,7 +19,11 @@ var rng_obj = null
 var rng := Callable()
 var ui_flags := {
 	"story_act": 0, "story_beat": 0,
+	"shop_open": false, "bag_open": false,
 }
+
+var _stage_queue: Array = []   # 演出带队列（R3）：[{text, tone}]
+var _stage_busy := false
 
 
 func _ready() -> void:
@@ -105,10 +109,10 @@ func settle_current_round() -> bool:
 	var summary = r.get("summary")
 	if summary is Dictionary and summary.get("lines") is Array:
 		for line in summary.lines:
-			stage_event.emit(str(line.get("text", "")), str(line.get("tone", "info")))
-			break  # 演出带单事件：先播第一条（T5 后续做队列）
+			_queue_stage(str(line.get("text", "")), str(line.get("tone", "info")))
+			break  # 结算摘要只播第一条（流水全量在右栏）
 	elif not state.get("roundNotes", []).is_empty():
-		stage_event.emit(str(state.roundNotes[0].get("text", "")), "info")
+		_queue_stage(str(state.roundNotes[0].get("text", "")), "info")
 	# 毒舌：结算后按状态播一条（对齐 app.js settle 后 sysToast）
 	var st: Dictionary = state.get("stats", {})
 	if float(st.get("stress", 0)) > 70.0:
@@ -194,6 +198,27 @@ func buy_item(item_id: String) -> Dictionary:
 	return r
 
 
+# ============ 演出带队列（R3） ============
+## 入队一条演出（busy 时排队，UI StageBand 淡出回调 stage_done 弹下一条）
+func _queue_stage(text: String, tone: String) -> void:
+	_stage_queue.append({"text": text, "tone": tone})
+	_emit_next_stage()
+
+
+func _emit_next_stage() -> void:
+	if _stage_busy or _stage_queue.is_empty():
+		return
+	_stage_busy = true
+	var head: Dictionary = _stage_queue.pop_front()
+	stage_event.emit(str(head.text), str(head.tone))
+
+
+## UI 演出带淡出回调：结束当前条 → 立即弹下一条（若有）
+func stage_done() -> void:
+	_stage_busy = false
+	_emit_next_stage()
+
+
 # ============ 事件分发 ============
 func handle_events(events: Array) -> void:
 	for e in events:
@@ -202,13 +227,13 @@ func handle_events(events: Array) -> void:
 			sys_line_shown.emit(F.sys_line("questOffer", rng))
 		elif t == "habitAwaken":
 			sys_line_shown.emit("💡 习惯点亮！")
-			stage_event.emit("✨ " + habit_text(e), "hobby")
+			_queue_stage("✨ " + habit_text(e), "hobby")
 		elif t == "negHabit":
-			stage_event.emit("💢 " + neg_text(e), "bad")
+			_queue_stage("💢 " + neg_text(e), "bad")
 		elif t == "methodUnlock":
-			stage_event.emit("🔓 " + method_text(e), "item")
+			_queue_stage("🔓 " + method_text(e), "item")
 		elif t == "methodUp":
-			stage_event.emit("🔼 " + method_text(e), "item")
+			_queue_stage("🔼 " + method_text(e), "item")
 		elif t == "shopHint":
 			sys_line_shown.emit("每 4 周系统兑换刷新——要看看商城吗？")
 		elif t == "weekEvent":
@@ -336,6 +361,52 @@ func choose_school(school_id: String) -> bool:
 	SV.save_meta(meta)
 	state_changed.emit()
 	return true
+
+
+# ============ R3：商城 / 背包桥（UI 调用，引擎函数已就绪） ============
+## 商城开关（UI 弹窗态）：daily/exam 开门置 state.shop（对齐 web open-shop G.shop={open:true,afterRound:G.round}）；
+## 关闭走引擎 close_shop（对齐 web close-shop action）；result 阶段不给开（UI 入口已拦，双保险）
+func shop_toggle(open: bool) -> void:
+	if open:
+		ui_flags.shop_open = true
+		if state.get("phase") == "daily" or state.get("phase") == "exam":
+			state.shop = {"open": true, "afterRound": state.round}
+	else:
+		ui_flags.shop_open = false
+		if state.get("shop") is Dictionary and state.shop.get("open"):
+			var r: Dictionary = F.close_shop(state)
+			if r.get("ok"):
+				handle_events(r.get("events", []))
+	SV.save_run(state)
+	state_changed.emit()
+
+
+## 背包：从 stash 摆进网格（x,y,rot 由 UI 给；成功后移除 stash 全部同 id——对齐 web bag-place filter）
+func bag_place(item_id: String, x: float, y: float, rot: int) -> Dictionary:
+	var r: Dictionary = F.place_bag_item(state, item_id, x, y, rot)
+	if r.get("ok"):
+		var old_stash: Array = state.get("bagStash", [])
+		state.bagStash = []
+		for z in old_stash:
+			if str(z) != item_id:
+				state.bagStash.append(z)
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+## 背包：取回装备 → 回 stash（对齐 web remove-bag：G.bagStash.push(r9.item.id)）
+func bag_remove(uid: String) -> Dictionary:
+	var r: Dictionary = F.remove_bag_item(state, uid)
+	if r.get("ok"):
+		var item = r.get("item")
+		if not state.get("bagStash") is Array:
+			state.bagStash = []
+		if item is Dictionary:
+			state.bagStash.append(str(item.get("id")))
+		SV.save_run(state)
+		state_changed.emit()
+	return r
 
 
 ## finalize_stage 之后调（= app.js startNewRun）：用已推进的 meta 开新 run

@@ -7,6 +7,7 @@ signal cell_clicked(idx: int)
 var idx := 0
 var cell_data: Dictionary = {}
 var cell_style := StyleBoxFlat.new()
+var neighbor_hl := false  # R3：8 邻域高亮（选中行为卡时）
 
 
 func _init() -> void:
@@ -38,8 +39,8 @@ func _redraw() -> void:
 	if zone == "habit":
 		bg = Color("e7edf6")
 	cell_style.bg_color = bg
-	cell_style.border_color = border
-	cell_style.set_border_width_all(2)
+	cell_style.border_color = Color("d4b95e") if neighbor_hl else border
+	cell_style.set_border_width_all(3 if neighbor_hl else 2)
 	cell_style.set_corner_radius_all(10)
 	add_theme_stylebox_override("panel", cell_style)
 	# 内容
@@ -104,6 +105,16 @@ static func play_icon(s: String) -> String:
 
 ## 行为定义表（Main._ensure_game 注入一次）
 static var behaviors_cache := {}
+
+
+## R3：8 邻域高亮开关（浅金描边；stylebox 属性变更即刻触发重绘）
+func set_neighbor_highlight(on: bool) -> void:
+	if neighbor_hl == on:
+		return
+	neighbor_hl = on
+	cell_style.border_color = Color("d4b95e") if on else Color("25211a")
+	cell_style.set_border_width_all(3 if on else 2)
+	add_theme_stylebox_override("panel", cell_style)
 
 
 func _gui_input(event: InputEvent) -> void:
