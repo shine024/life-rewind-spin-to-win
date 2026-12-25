@@ -1,20 +1,20 @@
 extends SceneTree
 ## T1 验收脚本（headless）：
 ##   Godot_v4.5.1-stable_win64_console.exe --headless --path godot --script res://tools/verify_config.gd
-## 验收项（GODOT交接任务清单 T1）：
-##   加载无错误；subjects 9 / methods 10 / logics 10 / habits 9
-##   / items.equips 18 / endings 8 / questions 27 / stages.order 8；VERSION = 9
+## 验收项（V10：去小学改初中开局 + 经典学习道具）：
+##   加载无错误；subjects 9 / methods 11 / logics 10 / habits 9
+##   / items.equips 22 / endings 8 / questions 27 / stages.order 5；VERSION = 9
 ## 附加：开发环境下与 ../web/data 逐文件字节比对，防止双份数据漂移（网页母版为 oracle）。
 
 const EXPECT := [
 	["subjects", "", 9],
-	["methods", "methods", 10],
+	["methods", "methods", 11],
 	["logics", "logics", 10],
 	["habits", "", 9],
-	["items", "equips", 18],
+	["items", "equips", 22],
 	["endings", "endings", 8],
 	["questions", "", 27],
-	["stages", "order", 8],
+	["stages", "order", 5],
 ]
 
 
