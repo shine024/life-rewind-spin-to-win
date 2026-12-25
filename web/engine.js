@@ -34,7 +34,7 @@
   const STAGES_DATA = D.stages;
   const STAGE_CONFIG = STAGES_DATA.stages;
   const STAGE_ORDER = STAGES_DATA.order;
-  const STAGE_ID = 'primary_mid';           // 默认学段（兼容旧导出；运行时以 state.stageId 为准）
+  const STAGE_ID = 'junior_y1';             // 默认学段（兼容旧导出；运行时以 state.stageId 为准）
   const STAGE = STAGE_CONFIG[STAGE_ID];
   const WEEK_SCHEDULE = STAGE.schedule;      // 兼容旧导出：默认学段课表
   const DAILY_ROUNDS = 8;                    // 兼容旧导出：默认日常局周数
@@ -245,7 +245,7 @@
   }
 
   // ============ 背包装备（0.6）：按形状占格，触底边出口行生效 ============
-  const BAG_EQUIP_ORDER = ['book', 'bookset', 'sports', 'gym', 'tablet', 'aiTablet', 'hobbyact', 'bagpack', 'lockclip', 'rerollcore', 'printer', 'lamp', 'timer', 'wordcard', 'bank', 'artset', 'codebook', 'labkit'];
+  const BAG_EQUIP_ORDER = ['book', 'bookset', 'sports', 'gym', 'tablet', 'aiTablet', 'hobbyact', 'bagpack', 'lockclip', 'rerollcore', 'printer', 'lamp', 'timer', 'wordcard', 'bank', 'artset', 'codebook', 'labkit', 'polyaBook', 'nce', 'huanggang', 'flashcard'];
   const BAG_EQUIPS = D.items.equips; // web/data/items.json（V9 18 件装备）
 
   const ITEMS = (function () {
@@ -448,10 +448,9 @@
   const ANSWER_POSITIVE = ANSWER_POOL.filter(a => a.kind === 'positive');
   const ANSWER_NEGATIVE = ANSWER_POOL.filter(a => a.kind === 'negative');
 
-  // 录取档（验证版小学中年级 -> 升学档）
-  const TIERS = D.tiers;                    // web/data/tiers.json：grades/junior/senior/gaokao
+  // 录取档（V10：开局初一划片入学，无小升初选校；仅中考后升高中 + 高考录取档）
+  const TIERS = D.tiers;                    // web/data/tiers.json：grades/senior/gaokao
   const GRADE_TIERS = TIERS.grades;
-  const JUNIOR_TIERS = TIERS.junior;
   const SENIOR_TIERS = TIERS.senior;
   const GAOKAO_TIERS = TIERS.gaokao;
   const RETAINED_TIER = GRADE_TIERS.find(t => t.rank === 0);
@@ -1082,6 +1081,7 @@
     const lvContest = eqMap.get('contest') || 0, lvMorning = eqMap.get('morning') || 0;
     const lvFeyn = eqMap.get('feynman') || 0, lvCorn = eqMap.get('cornell') || 0;
     const lvMeta = eqMap.get('metacog') || 0;
+    const lvPolya = eqMap.get('polya') || 0;
     const kewaiMult = lvKewai ? 1 + (0.5 + 0.1 * (lvKewai - 1)) * power : 1;
     const cuoMult = lvCuo ? 1 + (1.0 + 0.5 * (lvCuo - 1)) * power : 1;
     const mindThink = lvMind ? (0.5 + 0.25 * (lvMind - 1)) * power : 0;
@@ -1090,6 +1090,7 @@
     const contestMult = lvContest ? 1 + (0.2 + 0.05 * (lvContest - 1)) * power : 1;
     const morningMult = lvMorning ? 1 + (0.15 + 0.05 * (lvMorning - 1)) * power : 1;
     const morningThink = lvMorning ? 0.3 * lvMorning * power : 0;
+    const polyaThink = lvPolya ? (0.3 + 0.2 * (lvPolya - 1)) * power : 0;   // Polya：相邻数学课思考 +0.3→+0.7/格
     // 盘外基础效果（已解锁即生效）
     const kewaiBase = unEq.has('kewai') ? 1.05 : 1;
     const contestBase = unEq.has('contest') ? 1.08 : 1;
@@ -1254,6 +1255,7 @@
         if (hasMethodAt(idx, 'pomodoro') && pomoMult !== 1) { methodMult *= pomoMult; mParts.push(`番茄钟×${pomoMult.toFixed(2)}`); }
         if (hasMethodAt(idx, 'cornell') && cornellMult !== 1) { methodMult *= cornellMult; mParts.push(`康奈尔×${cornellMult.toFixed(2)}`); }
         if (hasMethodAt(idx, 'feynman')) { dThink += 0.4 * lvFeyn; } // 费曼佩戴：邻格思考
+        if (course === 'math' && hasMethodAt(idx, 'polya') && polyaThink > 0) { dThink += polyaThink; } // Polya 佩戴：邻格思考（对齐费曼，不进 mParts）
         let methodFlat = 0;
         if (course === 'math' && hasMethodAt(idx, 'mindmap') && mindFlat > 0) { methodFlat += mindFlat; mParts.push(`思维导图+${mindFlat.toFixed(1)}`); }
         let habitMult = habitFx.expAll;
@@ -1568,7 +1570,7 @@
       if (state.exam.full[s]) weights[s] = 0;
       else weights[s] = s === 'math' ? BOSS_MATH_WEIGHT : 1;
     }
-    const weekBase = EXAM_WEEK_BASE(state.round) * (state.mockEvent && state.mockEvent.id === 'mockStar' ? 1.2 : 1) * ((schoolFeature(state).hardBias || 1) !== 1 && state.examType !== 'final' ? schoolFeature(state).hardBias : 1);
+    const weekBase = EXAM_WEEK_BASE(state.round) * (state.mockEvent && state.mockEvent.id === 'mockStar' ? 1.2 : 1);
     for (const idx of CENTER_IDX) {
       const cell = state.board[idx];
       const subject = weightedSubjectPick(weights, rng);
@@ -1668,7 +1670,7 @@
   function examMethod(state, subject) {
     const power = methodPower(state);
     const lvKewai = methodLv(state, 'kewai'), lvMind = methodLv(state, 'mindmap'), lvPomo = methodLv(state, 'pomodoro');
-    const lvContest = methodLv(state, 'contest'), lvMorning = methodLv(state, 'morning');
+    const lvContest = methodLv(state, 'contest'), lvMorning = methodLv(state, 'morning'), lvPolya = methodLv(state, 'polya');
     let mult = 1; const notes = [];
     if (lvPomo) { const m = 1 + (0.04 + 0.015 * (lvPomo - 1)) * power; mult *= m; notes.push(`⏱️番茄钟×${m.toFixed(3)}`); }
     if (subject === 'chinese' || subject === 'english') {
@@ -1676,6 +1678,7 @@
     }
     if (subject === 'chinese' && lvMorning) { const m = 1 + (0.15 + 0.04 * (lvMorning - 1)) * power; mult *= m; notes.push(`☀️晨读计划×${m.toFixed(2)}`); }
     if (subject === 'math') {
+      if (lvPolya) { const m = 1 + (0.10 + 0.03 * (lvPolya - 1)) * power; mult *= m; notes.push(`📐解题四步法×${m.toFixed(2)}`); }
       if (lvMind) { const m = 1 + (0.08 + 0.03 * (lvMind - 1)) * power; mult *= m; notes.push(`🧭思维导图×${m.toFixed(2)}`); }
       if (lvContest) { const m = 1 + (0.15 + 0.04 * (lvContest - 1)) * power; mult *= m; notes.push(`🏆竞赛训练×${m.toFixed(2)}`); }
     }
@@ -2219,14 +2222,13 @@
     return events;
   }
 
-  // ============ V9 选校节点（§8.1 初中 5 档 / §8.2 高中 6 档） ============
+  // ============ V9 选校节点（V10：仅中考后升高中 §8.2 高中 6 档） ============
   function schoolGateOf(state) {
     const after = stageOf(state).after;
     return after && after.type === 'school' ? after.gate : null;
   }
   function schoolTableOf(state) {
-    const gate = schoolGateOf(state);
-    return gate === 'junior' ? JUNIOR_TIERS : (gate === 'senior' ? SENIOR_TIERS : null);
+    return schoolGateOf(state) === 'senior' ? SENIOR_TIERS : null;
   }
   function schoolOptions(state, discount) {
     const table = schoolTableOf(state);
@@ -2336,10 +2338,8 @@
   function schoolFeature(state) {
     const id = state.schoolId;
     return {
-      playBonus: id === 'j_putong' ? 1 : 0,
-      courseBonus: (id === 'j_zhongdian' || id === 's_zhongdian') ? 1 : 0,
-      hardBias: id === 'j_shiyan' ? 1.3 : 1,
-      weightMod: id === 'j_waiyu' ? { english: 1.4 } : (id === 's_wenke' ? { chinese: 1.3, english: 1.3 } : (id === 's_lique' ? { math: 1.3, physics: 1.3 } : null))
+      courseBonus: (id === 's_zhongdian') ? 1 : 0,
+      weightMod: (id === 's_wenke' ? { chinese: 1.3, english: 1.3 } : (id === 's_lique' ? { math: 1.3, physics: 1.3 } : null))
     };
   }
 
@@ -2984,7 +2984,7 @@
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,
     getPersonalities, getActiveHabits, habitTrackOf, computeHabitInteractions, readyHabitBehaviors, drawHabitOffer, examHabit, methodLv, methodPower, habitFxOf,
     QUESTION_TYPES, ANSWER_BEHAVIORS, ANSWER_POOL, ANSWER_POSITIVE, ANSWER_NEGATIVE,
-    TIERS, GRADE_TIERS, JUNIOR_TIERS, SENIOR_TIERS, GAOKAO_TIERS, RETAINED_TIER, INIT_STATS, CENTER_IDX, HABIT_IDX, METHOD_IDX, NEIGHBORS,
+    TIERS, GRADE_TIERS, SENIOR_TIERS, GAOKAO_TIERS, RETAINED_TIER, INIT_STATS, CENTER_IDX, HABIT_IDX, METHOD_IDX, NEIGHBORS,
     zoneOf, clamp, r1, r2, levelOfExp, getKnowledge, getMethods, getShopExpectation: expectedItemHits,
     expectedItemHits, statMods, examStat, examMethod,
     defaultMeta, applyMetaToState, endStage, NEG_HABITS, NEG_HABIT_ORDER,
