@@ -1278,7 +1278,7 @@
         agg.self.habitMult = bMult;
         let per = 0;
         for (const s of activeSubjects) {
-          const gain = selfBase * mult * tired * expMod * mMult * bMult * spring;
+          const gain = selfBase * mult * tired * expMod * mMult * bMult * spring * v102ExpMult * v102SelfMult;
           dExp[s] += gain;
           agg.self.expBy[s] = (agg.self.expBy[s] || 0) + gain;
           per = gain;
@@ -1346,7 +1346,7 @@
         if (course === 'chinese' || course === 'english') baseMod *= kewaiBase;
         if (course === 'chinese') baseMod *= morningBase;
         const subjMult = subjExpMult && subjExpMult[course] ? subjExpMult[course] : 1;
-        const gain = tileBase * expMod * baseMod * methodMult * habitMult * spring * subjMult * v102ExpMult * (course === 'chinese' ? v102ChineseMult : 1) * (course === 'self' ? v102SelfMult : 1) * (course === 'pe' ? v102PeMult : 1);
+        const gain = tileBase * expMod * baseMod * methodMult * habitMult * spring * subjMult * v102ExpMult * (course === 'chinese' ? v102ChineseMult : 1);
         dExp[course] += gain;
         a.exp += gain;
         if (course === 'math') { mathBoostTiles += (adjPositiveCount(idx) >= 2 ? 1 : 0); }
