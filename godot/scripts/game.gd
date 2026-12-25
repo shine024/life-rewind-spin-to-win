@@ -266,6 +266,11 @@ func finalize_stage() -> String:
 	meta.logics = carry.logics
 	meta.prep = carry.prep
 	meta.exp = carry.exp
+	# V10.2 局内字段回写（end_stage 已写 state.lastTierRank；eraFlags 跨学段保留）
+	meta.lastTierRank = state.get("lastTierRank")
+	meta.eraFlags = (state.get("eraFlags") if state.get("eraFlags") is Array else []).duplicate()
+	meta.sarsWeeks = max(0.0, F._num(state.get("sarsWeeks")))
+	meta.weekEventUp = true if state.get("weekEventUp") else false
 	if after == "ending":
 		var ending: Dictionary = F.compute_ending(state, meta)
 		meta.lastEnding = ending

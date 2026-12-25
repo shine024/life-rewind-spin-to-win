@@ -142,6 +142,19 @@ func sanitize_meta(m: Dictionary) -> Dictionary:
 	merged.habitTrack = m.get("habitTrack") if m.get("habitTrack") is Dictionary else {}
 	merged.genericTrack = m.get("genericTrack") if m.get("genericTrack") is Dictionary else {}
 	merged.negativeTrack = m.get("negativeTrack") if m.get("negativeTrack") is Dictionary else {}
+	# V10.2 局内字段
+	var eraf: Array = []
+	if m.get("eraFlags") is Array:
+		for f in m.eraFlags:
+			if f is String and f != "":
+				eraf.append(f)
+	merged.eraFlags = eraf
+	merged.sarsWeeks = max(0.0, F._num(m.get("sarsWeeks")))
+	merged.weekEventUp = true if m.get("weekEventUp") else false
+	if m.get("lastTierRank") != null:
+		merged.lastTierRank = max(0.0, F._num(m.get("lastTierRank")))
+	else:
+		merged.lastTierRank = null
 	merged.bestTierRank = float(m.get("bestTierRank") if m.get("bestTierRank") != null else 0.0)
 	merged.bestTierName = str(m.get("bestTierName") if m.get("bestTierName") != null else "")
 	merged.runs = float(m.get("runs") if m.get("runs") != null else 0.0)

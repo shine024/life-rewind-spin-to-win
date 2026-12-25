@@ -95,7 +95,8 @@ const PERSONALITIES := [
 	{"id": "arts", "name": "文艺少年", "icon": "🎭", "combo": ["reading", "hobby"], "desc": "语文经验 +8%；思考 +0.3/回合"},
 	{"id": "doer", "name": "行动派", "icon": "⚡", "combo": ["sports", "grind"], "desc": "体力 +0.5/回合，效率 +1/回合"},
 ]
-const QUEST_ORDER := ["mathBoost", "langAcc", "exclaim", "purify", "steady", "warnStamina", "warnMind", "combo"]
+const QUEST_ORDER := ["mathBoost", "langAcc", "exclaim", "purify", "steady", "warnStamina", "warnMind", "combo",
+	"perfectWeek", "zeroNeg", "fullNeighbor", "engCorner", "peGoal", "cuoZero", "warnMood", "warnStress"]
 const QUESTS := {
 	"mathBoost": {"id": "mathBoost", "kind": "main", "name": "周常·数学强化", "icon": "🔢", "desc": "本周数学课有 ≥2 格邻接 ≥2 个正向行为", "rewardText": "本周数学经验 ×1.15", "reward": {"expMathMult": 1.15}},
 	"langAcc": {"id": "langAcc", "kind": "main", "name": "周常·语言积累", "icon": "📖", "desc": "本周语文/英语课邻接「晨读」或「阅读课外书」", "rewardText": "思考 +2", "reward": {"think": 2.0}},
@@ -105,7 +106,18 @@ const QUESTS := {
 	"warnStamina": {"id": "warnStamina", "kind": "warn", "name": "警告·体能", "icon": "⚠️", "desc": "体力 <35 时发布：本周课表必须包含体育课", "rewardText": "完成无奖励；拒绝 → 效率 -10", "penalty": {"efficiency": -10.0}},
 	"warnMind": {"id": "warnMind", "kind": "warn", "name": "警告·心魔", "icon": "🌀", "desc": "负面 ≥2 时发布：本周必须清除 ≥1 张负向行为", "rewardText": "完成无奖励；拒绝 → 下周积分 -20", "penalty": {"spNext": -20.0}},
 	"combo": {"id": "combo", "kind": "hidden", "name": "隐藏·三科联动", "icon": "🔮", "desc": "本周同时触发语文/英语方法加成与数学方法加成", "rewardText": "顿悟进度 +1（最低级未满级方法）", "reward": {"methodProgressAny": 1}},
+	"perfectWeek": {"id": "perfectWeek", "kind": "challenge", "name": "挑战·满分周", "icon": "💯", "desc": "本周零负向落位且 ≥2 次感叹号", "rewardText": "思考 +2、积分 +30", "reward": {"think": 2.0, "sp": 30.0}},
+	"zeroNeg": {"id": "zeroNeg", "kind": "challenge", "name": "挑战·心无杂念", "icon": "🧘", "desc": "本周负向行为 0 落位", "rewardText": "顿悟进度 +1", "reward": {"methodProgressAny": 1}},
+	"fullNeighbor": {"id": "fullNeighbor", "kind": "challenge", "name": "挑战·全邻接", "icon": "🔗", "desc": "本周 ≥4 个正向行为全部邻接课时", "rewardText": "思考 +3", "reward": {"think": 3.0}},
+	"engCorner": {"id": "engCorner", "kind": "main", "name": "周常·英语角", "icon": "🗣️", "desc": "本周 ≥2 格英语课邻接正向行为", "rewardText": "本周英语经验 ×1.1", "reward": {"expEngMult": 1.1}},
+	"peGoal": {"id": "peGoal", "kind": "main", "name": "周常·体育达标", "icon": "⚽", "desc": "本周课表含体育课且结算体力回升", "rewardText": "体力 +5", "reward": {"stamina": 5.0}},
+	"cuoZero": {"id": "cuoZero", "kind": "main", "name": "周常·错题清零", "icon": "📕", "desc": "本周错题本清除 ≥1 张负向", "rewardText": "积分 +15", "reward": {"sp": 15.0}},
+	"warnMood": {"id": "warnMood", "kind": "warn", "name": "警告·心情", "icon": "💔", "desc": "心情 <35 时发布：本周课表须含爱好/玩耍 ≥2 格", "rewardText": "完成无奖励；拒绝 → 心情 -5", "penalty": {"mood": -5.0}},
+	"warnStress": {"id": "warnStress", "kind": "warn", "name": "警告·压力", "icon": "🌡️", "desc": "压力 >70 时发布：本周玩耍格 ≤1 个", "rewardText": "完成无奖励；拒绝 → 压力 +5", "penalty": {"stress": 5.0}},
 }
+
+# ============ V10.2 年代与同学点缀 ============
+const CLASSMATE_NAMES := ["林小雨", "陈皓", "王梦琪", "赵子轩", "李思远", "周婷婷", "吴宇森", "郑凯"]
 
 # ============ 运行时构建（依赖 data/*.json） ============
 var JUNIOR_PLUS := []
@@ -278,15 +290,52 @@ func _init(files: Dictionary) -> void:
 		{"id": "praise", "name": "老师表扬", "icon": "🌟", "desc": "本周心情 +5，思考 +1"},
 		{"id": "sick", "name": "生病请假", "icon": "🤒", "desc": "本周课时少 1 格，体力 -5"},
 		{"id": "parent", "name": "家长会", "icon": "🏫", "desc": "本周压力 +3，下周积分获取 +20%"},
+		# V10.2 A 批（无条件池，温和档）
+		{"id": "buddyHelp", "name": "同学互助", "icon": "🤝", "desc": "本周积分 +10，心情 +3"},
+		{"id": "canteen", "name": "食堂新窗口", "icon": "🍜", "desc": "本周心情 +4"},
+		{"id": "blackout", "name": "停电晚自习", "icon": "🕯️", "desc": "本周思考 +2，压力 +2"},
+		{"id": "rankSwing", "name": "月考排名波动", "icon": "📊", "desc": "本周心情随机 ±5"},
+		{"id": "sprint", "name": "期末冲刺周", "icon": "🔥", "desc": "本周经验 ×1.1，压力 +3"},
+		{"id": "sportsMeet", "name": "运动会", "icon": "🏃", "desc": "本周心情 +8，体力 -4"},
+		{"id": "fluSeason", "name": "换季感冒潮", "icon": "🤧", "desc": "本周体力 -4"},
+		{"id": "library", "name": "图书馆新书", "icon": "📚", "desc": "本周语文课经验 ×1.1"},
+		{"id": "newYear", "name": "元旦联欢", "icon": "🎉", "desc": "本周心情 +10，压力 -5"},
+		{"id": "contestSign", "name": "竞赛报名", "icon": "✍️", "desc": "本周思考 +2，压力 +3"},
+		{"id": "selfCheck", "name": "自习小灶", "icon": "💡", "desc": "本周自习课经验 ×1.15"},
+		{"id": "morningRun", "name": "晨跑打卡", "icon": "🌅", "desc": "本周体力 +5，压力 -2"},
+		{"id": "boardNews", "name": "黑板报征稿", "icon": "🖌️", "desc": "本周心情 +5，积分 +8"},
+		{"id": "rainDay", "name": "连绵阴雨", "icon": "🌧️", "desc": "本周心情 -3"},
 	]
 	EXTRA_WEEK_EVENTS = [
 		{"id": "contestEv", "name": "竞赛机会", "icon": "🏆", "desc": "本周数学课时经验 ×1.15（数学 ≥B 时出现）", "cond": func(s): return level_of_exp(_or(s.exp.get("math"), 0.0)) >= 4.0},
 		{"id": "artFest", "name": "艺术节", "icon": "🎭", "desc": "本周心情 +10，积分 +20（有爱好时出现）", "cond": func(s): return (s.hobbies if s.hobbies else []).size() > 0},
 		{"id": "love", "name": "早恋/暗恋", "icon": "💌", "desc": "青春期：心情 +10，效率 -5（可自然淡去）", "cond": func(s): return JUNIOR_PLUS.has(s.stageId)},
 		{"id": "peExam", "name": "体育中考", "icon": "🏅", "desc": "体力 ≥60：心情 +5；体力 <40：心情 -3（初三学年）", "cond": func(s): return s.stageId == "junior_y23"},
+		# V10.2 B 批 · 年代事件线（era_year/era_month 判定；一次性事件 once 键）
+		{"id": "olympicBid", "name": "北京申奥成功", "icon": "🎆", "desc": "举国欢腾：心情 +10（开局一次性）", "cond": func(s): return not era_once(s, "olympic") and _or(s.get("round"), 1.0) <= 2.0 and era_year(s) >= 2001, "once": "olympic"},
+		{"id": "qqChat", "name": "QQ 网聊", "icon": "💬", "desc": "小企鹅上线：心情 +6", "cond": func(s): return JUNIOR_PLUS.has(s.stageId)},
+		{"id": "jayAlbum", "name": "周杰伦新专辑", "icon": "🎧", "desc": "随身听单曲循环：心情 +8", "cond": func(s): return era_year(s) >= 2002},
+		{"id": "yaoNba", "name": "姚明登陆 NBA", "icon": "🏀", "desc": "本周体育课热血加倍（体育产出隐含）", "cond": func(s): return era_year(s) >= 2002},
+		{"id": "superGirl", "name": "超级女声", "icon": "🎤", "desc": "全班都在追：心情 +8", "cond": func(s): return era_year(s) == 2005},
+		{"id": "phs", "name": "家里买了小灵通", "icon": "📞", "desc": "联系方便：心情 +3，积分 +10（一次）", "cond": func(s): return not era_once(s, "phs") and era_year(s) >= 2003, "once": "phs"},
+		{"id": "sars", "name": "非典停课", "icon": "😷", "desc": "停课两周：课时产出 ×0.8，心情 +5", "cond": func(s): return era_year(s) == 2003 and era_month(s) >= 2 and era_month(s) <= 6},
+		{"id": "netBan", "name": "网吧严查", "icon": "🚫", "desc": "负面：压力 +4，积分 -10", "cond": func(s): return era_year(s) >= 2002, "neg": true},
+		# V10.2 C 批 · 同学点缀
+		{"id": "noteLend", "name": "同学借笔记", "icon": "📒", "desc": "TA 借走了你的笔记，还回来时夹了张字条", "cond": func(s): return JUNIOR_PLUS.has(s.stageId)},
+		{"id": "dutyTogether", "name": "一起值日", "icon": "🧹", "desc": "和同学打扫卫生：心情 +5，体力 -3", "cond": func(s): return JUNIOR_PLUS.has(s.stageId)},
+		{"id": "paperNote", "name": "传纸条", "icon": "📄", "desc": "上课传纸条被没收：心情 +4，压力 -2", "cond": func(s): return JUNIOR_PLUS.has(s.stageId)},
+		{"id": "teased", "name": "被起哄", "icon": "😜", "desc": "同学起哄你和 TA：心情 -3", "cond": func(s): return JUNIOR_PLUS.has(s.stageId)},
+		{"id": "birthday", "name": "同学生日", "icon": "🎂", "desc": "凑份子买礼物：心情 +6，积分 -10", "cond": func(s): return JUNIOR_PLUS.has(s.stageId)},
+		# V10.2 D 批 · 家庭事件链
+		{"id": "reportGood", "name": "成绩单签字·进步", "icon": "✍️", "desc": "爸妈很满意：积分 +20，心情 +5", "cond": func(s): return s.get("lastTierRank") != null and float(s.lastTierRank) >= 2.0},
+		{"id": "reportBad", "name": "成绩单签字·下滑", "icon": "📉", "desc": "爸妈脸色不好：压力 +8，本周积分 -10%", "cond": func(s): return s.get("lastTierRank") != null and float(s.lastTierRank) == 0.0, "neg": true},
+		{"id": "houseTalk", "name": "学区房话题", "icon": "🏠", "desc": "饭桌话题：好学校与学区房", "cond": func(s): return s.stageId == "junior_y1"},
+		{"id": "newYearMoney", "name": "压岁钱", "icon": "🧧", "desc": "过年的压岁钱：积分 +30", "cond": func(s): return (era_month(s) == 1 or era_month(s) == 2) and era_year(s) >= 2002},
+		{"id": "siblingShare", "name": "哥哥的旧教辅", "icon": "📖", "desc": "旧书不旧：语/数课经验 ×1.05（一世）", "cond": func(s): return not era_once(s, "sibling") and s.stageId == "junior_y1", "once": "sibling"},
 	]
 	EXTRA_NEG_EVENTS = [
 		{"id": "familyStorm", "name": "家庭变故", "icon": "⛈️", "neg": true, "desc": "压力 +10，积分 -20（每世系统可兜底一次）", "cond": func(_s): return true, "rate": 0.04},
+		{"id": "parentsFight", "name": "父母吵架", "icon": "💢", "neg": true, "desc": "心情 -6，压力 +4（每世系统可兜底一次）", "cond": func(_s): return true, "rate": 0.03},
 	]
 	NEG_WEEK_EVENTS = [
 		{"id": "phone", "name": "沉迷手机", "icon": "📱", "neg": true, "cond": func(s): return _or0(s.counters.get("playHeavyStreak")) >= 3.0, "desc": "本周多 1 玩耍格，积分获取 -10%"},
@@ -532,6 +581,7 @@ func default_meta() -> Dictionary:
 		"thinking": 0.0, "logic": 0.0, "logics": [],
 		"exp": exp,
 		"counters": {"clears": 0.0, "readingHits": 0.0, "mathThink": 0.0, "calmStreak": 0.0, "contestEvents": 0.0, "morningPlaced": 0.0, "playHeavyStreak": 0.0, "weekClears": 0.0, "genericTimemanage": 0.0, "genericReview": 0.0, "genericExercise": 0.0, "listenHomework": 0.0, "handupPlaced": 0.0, "notesPlaced": 0.0},
+		"eraFlags": [], "sarsWeeks": 0.0, "weekEventUp": false, "lastTierRank": null,
 		"schoolHistory": [], "currentSchool": null,
 		"bestTierRank": 0.0, "bestTierName": "", "endings": [],
 		"pastLife": {"grade": "D-", "examGrade": "D", "habits": 0.0, "mindset": "心态崩了", "ending": "加班猝死"},
@@ -583,6 +633,14 @@ func apply_meta_to_state(state: Dictionary, meta) -> void:
 	var mc: Dictionary = m.get("counters") if m.get("counters") is Dictionary else {}
 	for k in mc:
 		state.counters[k] = mc[k]
+	# V10.2 局内字段（跨学段延续：eraFlags 一次性事件标记 / 停课余周 / 排名波动方向 / 成绩单签字依据）
+	state.eraFlags = (m.get("eraFlags") if m.get("eraFlags") is Array else []).duplicate()
+	state.sarsWeeks = max(0.0, _num(m.get("sarsWeeks")))
+	state.weekEventUp = true if m.get("weekEventUp") else false
+	if m.get("lastTierRank") != null:
+		state.lastTierRank = _num(m.get("lastTierRank"))
+	else:
+		state.lastTierRank = null
 	state.prep = clamp(_num(m.get("prep")), 0.0, PREP_MAX)
 	var bag: Dictionary = m.get("bag") if m.get("bag") is Dictionary else {}
 	var placed_in: Array = bag.get("placed") if bag.get("placed") is Array else []
@@ -607,6 +665,12 @@ func normalize_bag(bag) -> void:
 ## 学段结束：自然恢复 + 继承（app 层写回 meta）
 func end_stage(state: Dictionary) -> Dictionary:
 	var st: Dictionary = state.stats
+	# V10.2：成绩单签字依据（reportGood/reportBad 门）——tier rank 回写
+	var res: Dictionary = state.get("result") if state.get("result") is Dictionary else {}
+	if not res.is_empty() and res.get("tier") is Dictionary:
+		state.lastTierRank = _or(res.tier.get("rank"), 0.0)
+	else:
+		state.lastTierRank = null
 	var sbon: Dictionary = state.get("schoolBonus") if state.get("schoolBonus") is Dictionary else {}
 	var recover: float = _or(sbon.get("moodRecover"), 1.0)
 	st.stamina = clamp(r1(st.stamina + 10.0), 0.0, 100.0)
@@ -1077,6 +1141,8 @@ func draw_quest_offer(state: Dictionary, rng: Callable) -> Array:
 	var r: Callable = rng if rng.is_valid() else Callable(self, "_randf")
 	var warn_stamina_ok: bool = float(state.stats.stamina) < 35.0
 	var warn_mind_ok: bool = state.negativeHabits.size() >= 2
+	var warn_mood_ok: bool = float(state.stats.mood) < 35.0
+	var warn_stress_ok: bool = float(state.stats.stress) > 70.0
 	var challenge_ok: bool = r.call() < 0.22
 	var pool: Array = []
 	for id in QUEST_ORDER:
@@ -1092,6 +1158,10 @@ func draw_quest_offer(state: Dictionary, rng: Callable) -> Array:
 		pool = ["warnStamina"]
 	if warn_mind_ok and r.call() < 0.5:
 		pool = ["warnMind"]
+	if warn_mood_ok and r.call() < 0.5:
+		pool = ["warnMood"]
+	if warn_stress_ok and r.call() < 0.5:
+		pool = ["warnStress"]
 	if pool.is_empty():
 		return events
 	var id: String = pick_one(pool, r)
@@ -1118,6 +1188,12 @@ func reject_quest(state: Dictionary) -> Dictionary:
 	if not q.is_empty() and q.get("penalty") is Dictionary and q.penalty.get("spNext"):
 		state.pendingSpMult = 1.0 + float(q.penalty.spNext) / 100.0 * 2.0
 		events.append({"type": "questPenalty", "id": q.id, "spNext": true})
+	if not q.is_empty() and q.get("penalty") is Dictionary and q.penalty.get("mood"):
+		state.stats.mood = clamp(r1(float(state.stats.mood) + float(q.penalty.mood)), 0.0, 100.0)
+		events.append({"type": "questPenalty", "id": q.id})
+	if not q.is_empty() and q.get("penalty") is Dictionary and q.penalty.get("stress"):
+		state.stats.stress = clamp(r1(float(state.stats.stress) + float(q.penalty.stress)), 0.0, 100.0)
+		events.append({"type": "questPenalty", "id": q.id})
 	return {"ok": true, "events": events}
 
 
@@ -1148,12 +1224,32 @@ func evaluate_quest(state: Dictionary, summary: Dictionary, events: Array) -> vo
 		done = state.stats.stress <= 45.0
 	if q.id == "warnStamina":
 		done = state.get("weekCourses", []).has("pe")
+	if q.id == "perfectWeek":
+		done = _or0(summary.get("negPlacedCount")) == 0.0 and _or0(summary.get("exclaimCount")) >= 2.0
+	if q.id == "zeroNeg":
+		done = _or0(summary.get("negPlacedCount")) == 0.0
+	if q.id == "fullNeighbor":
+		done = _or0(summary.get("posNeighborCount")) >= 4.0
+	if q.id == "engCorner":
+		done = _or0(summary.get("engAdjCount")) >= 2.0
+	if q.id == "peGoal":
+		done = state.get("weekCourses", []).has("pe") and float(summary.statDelta.stamina) > 0.0
+	if q.id == "cuoZero":
+		done = _or0(state.counters.get("weekClears")) >= 1.0
+	if q.id == "warnMood":
+		done = _or0(summary.get("playCells")) >= 2.0
+	if q.id == "warnStress":
+		done = _or0(summary.get("playCells")) <= 1.0
 	if not done:
 		return
 	state.quest = null
 	var reward: Dictionary = q.get("reward") if q.get("reward") is Dictionary else {}
 	if reward.get("expMathMult"):
 		summary.pendingMathMult = float(reward.expMathMult)
+	if reward.get("expEngMult"):
+		summary.pendingEngMult = float(reward.expEngMult)
+	if reward.get("stamina"):
+		state.stats.stamina = clamp(r1(float(state.stats.stamina) + float(reward.stamina)), 0.0, 100.0)
 	if reward.get("think"):
 		state.thinking = clamp(r1(state.thinking + float(reward.think)), 0.0, 100.0)
 	if reward.get("sp"):
@@ -1183,6 +1279,60 @@ static func to_fixed(v, d: int) -> String:
 	var s := "%.*f" % [d, f]
 	return s
 
+# ============ V10.2 年代层（eraNow 日历插值） ============
+static func era_range_of(stage_id: String) -> Dictionary:
+	match stage_id:
+		"junior_y1": return {"y0": 2001, "m0": 9, "y1": 2002, "m1": 7}
+		"junior_y23": return {"y0": 2002, "m0": 9, "y1": 2004, "m1": 6}
+		"senior_y1": return {"y0": 2004, "m0": 9, "y1": 2005, "m1": 7}
+		"senior_y2": return {"y0": 2005, "m0": 9, "y1": 2006, "m1": 7}
+		"senior_y3": return {"y0": 2006, "m0": 9, "y1": 2007, "m1": 6}
+	return {"y0": 2001, "m0": 9, "y1": 2002, "m1": 7}
+
+
+# 当前周在学段内的进度 0~1（修正版：total=全学段总周数；cur=round-1）
+func era_progress(state: Dictionary) -> float:
+	var units: Array = STAGE_CONFIG.get(state.stageId, {}).get("units", [{}])
+	var ui := clampi(int(state.get("unitIndex", 0)), 0, units.size() - 1)
+	var before := 0.0
+	var total := 0.0
+	for i in range(units.size()):
+		total += _or(units[i].get("weeks"), 8.0)
+	for i in range(ui):
+		before += _or(units[i].get("weeks"), 8.0)
+	var cur: float = min(_or(state.get("round"), 1.0) - 1.0, _or(units[ui].get("weeks"), 8.0))
+	return min(1.0, (before + cur) / max(1.0, total))
+
+
+# 日历年月插值：学段日历段 × 进度
+func era_now(state: Dictionary) -> Vector2i:
+	var r := era_range_of(str(state.stageId))
+	var p := era_progress(state)
+	var start_m := (int(r.y0) - 2000) * 12 + int(r.m0)
+	var end_m := (int(r.y1) - 2000) * 12 + int(r.m1)
+	var cur := int(js_round(start_m + (end_m - start_m) * p))
+	return Vector2i(2000 + int((cur - 1) / 12), (cur - 1) % 12 + 1)
+
+
+func era_year(state: Dictionary) -> int:
+	return era_now(state).x
+
+
+func era_month(state: Dictionary) -> int:
+	return era_now(state).y
+
+
+func era_once(state: Dictionary, flag: String) -> bool:
+	var flags = state.get("eraFlags")
+	return flags is Array and flags.has(flag)
+
+
+func era_mark(state: Dictionary, flag: String) -> void:
+	if not (state.get("eraFlags") is Array):
+		state.eraFlags = []
+	if not state.eraFlags.has(flag):
+		state.eraFlags.append(flag)
+
 # ============ 周事件 / 日常盘面 ============
 func _week_cond_met(ev: Dictionary, state: Dictionary) -> bool:
 	var c = ev.get("cond")
@@ -1196,13 +1346,18 @@ func pick_week_event(state: Dictionary, rng: Callable):
 	for ev in all_neg:
 		var rate: float = _or(ev.get("rate"), NEG_EVENT_RATE)
 		if _week_cond_met(ev, state) and rng.call() < rate:
+			if ev.get("once") != null:
+				era_mark(state, str(ev.get("once")))
 			return ev
 	if rng.call() < WEEK_EVENT_RATE:
 		var pool := WEEK_EVENTS.duplicate()
 		for ev in EXTRA_WEEK_EVENTS:
 			if _week_cond_met(ev, state):
 				pool.append(ev)
-		return pick_one(pool, rng)
+		var picked = pick_one(pool, rng)
+		if picked != null and picked.get("once") != null:
+			era_mark(state, str(picked.get("once")))
+		return picked
 	return null
 
 
@@ -1255,6 +1410,11 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 		state.roundNotes.append({"type": "event", "text": "%s 周事件「%s」：%s" % [str(ev.icon), str(ev.name), str(ev.desc)], "tone": "bad" if ev.get("neg") else "event"})
 		events.append({"type": "weekEvent", "id": ev.id, "neg": (true if ev.get("neg") else false)})
 	var ev_id = ev.get("id") if ev is Dictionary else null
+	if ev_id == "rankSwing":
+		state.weekEventUp = rng.call() < 0.5
+	# V10.2 非典停课：一次性置 2，apply_daily 结算时递减（不能放 compute_daily——悬停预览会反复调它）
+	if ev_id == "sars":
+		state.sarsWeeks = 2.0
 	var feat := school_feature(state)
 	var base_course_n: float = 6.0 + _or0(feat.get("courseBonus"))
 	var course_n := base_course_n - 1.0 if (ev_id == "sick" or ev_id == "activity" or ev_id == "phone") else base_course_n
@@ -1460,6 +1620,11 @@ func compute_daily(state: Dictionary) -> Dictionary:
 	var ev_id = ev.get("id") if not ev.is_empty() else null
 	var week_math_mult := 1.3 if ev_id == "quiz" else (1.15 if ev_id == "contestEv" else 1.0)
 	var sp_event_mod := 0.9 if ev_id == "phone" else 1.0
+	# V10.2 周事件倍率（sprint 经验 ×1.1 / library 语文 ×1.1 / selfCheck 自习 ×1.15）+ sars 停课 ×0.8
+	var v102_exp_mult := 1.1 if ev_id == "sprint" else 1.0
+	var v102_chinese_mult := 1.1 if ev_id == "library" else 1.0
+	var v102_self_mult := 1.15 if ev_id == "selfCheck" else 1.0
+	var sars_mult := 0.8 if _or0(state.get("sarsWeeks")) > 0.0 else 1.0
 	# 负面 debuff：脑雾
 	var brain_fog := 0.7 if st.brain < 30.0 else 1.0
 	var eq_lvs := {}
@@ -1522,6 +1687,11 @@ func compute_daily(state: Dictionary) -> Dictionary:
 	for note in state.get("roundNotes", []):
 		lines.append({"type": _or(note.get("type"), "info"), "value": note.get("value"), "subject": note.get("subject"), "cellIdx": note.get("cellIdx"), "text": note.get("text"), "tone": _or(note.get("tone"), "info")})
 
+	# V10.2 任务统计（负向落位 / 全邻接 / 英语邻接 / 玩耍格数）
+	var neg_placed_count := 0.0
+	var pos_neighbor_count := 0.0
+	var eng_adj_count := 0.0
+	var play_cells := 0.0
 	var placed: Array = []
 	var by_cell := {}
 	for idx in HABIT_IDX:
@@ -1532,6 +1702,14 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		var inst: Dictionary = {"uid": b.uid, "id": b.id, "tier": _or(b.get("tier"), 1.0), "placedAt": idx}
 		placed.append(inst)
 		by_cell[idx] = inst
+		var bdef: Dictionary = BEHAVIORS.get(b.id, {})
+		if bdef.get("positive"):
+			for n in NEIGHBORS[idx]:
+				if state.board[n].kind == "course":
+					pos_neighbor_count += 1.0
+					break
+		else:
+			neg_placed_count += 1.0
 	var cell_info := {}
 	var has_method_at := func(idx: int, id: String) -> bool:
 		for n in NEIGHBORS[idx]:
@@ -1649,7 +1827,7 @@ func compute_daily(state: Dictionary) -> Dictionary:
 			agg.self.habitMult = b_mult
 			var per := 0.0
 			for s in active_subjects:
-				var gain := self_base * mult * tired * exp_mod * m_mult * b_mult * spring
+				var gain := self_base * mult * tired * exp_mod * m_mult * b_mult * spring * v102_exp_mult * v102_self_mult * sars_mult
 				d_exp[s] += gain
 				agg.self.expBy[s] = _or0(agg.self.expBy.get(s)) + gain
 				per = gain
@@ -1760,13 +1938,17 @@ func compute_daily(state: Dictionary) -> Dictionary:
 			if course == "chinese":
 				base_mod *= morning_base
 			var subj_mult: float = float(subj_exp_mult.get(course)) if (subj_exp_mult is Dictionary and subj_exp_mult.get(course)) else 1.0
-			var gain: float = tile_base * exp_mod * base_mod * method_mult * habit_mult * spring * subj_mult
+			# V10.2：siblingShare（哥哥的旧教辅，一世）语/数 ×1.05
+			var sibling_mult := 1.05 if (state.get("eraFlags") is Array and state.eraFlags.has("sibling") and (course == "chinese" or course == "math")) else 1.0
+			var gain: float = tile_base * exp_mod * base_mod * method_mult * habit_mult * spring * subj_mult * v102_exp_mult * (v102_chinese_mult if course == "chinese" else 1.0) * sibling_mult * sars_mult
 			d_exp[course] += gain
 			a.exp += gain
 			if course == "math" and adj_positive_count.call(idx) >= 2:
 				math_boost_tiles += 1.0
 			if (course == "chinese" or course == "english") and adj_lang_acc.call(idx):
 				lang_acc_tiles += 1.0
+			if course == "english" and adj_positive_count.call(idx) >= 1:
+				eng_adj_count += 1.0
 			if gain >= 1.0:
 				exclaim_count += 1.0
 			var tags: Array = beh_tags.call(idx, func(b): return b.id == "listen" or b.id == "notes" or b.id == "homework" or b.id == "daydream" or b.id == "roughhouse" or (b.id == "morning" and (course == "chinese" or course == "english")) or (b.id == "handup" and course == "math"))
@@ -1784,6 +1966,7 @@ func compute_daily(state: Dictionary) -> Dictionary:
 			continue
 		var c: String = cell.content
 		play_counts[c] = _or0(play_counts.get(c)) + 1.0
+		play_cells += 1.0
 		if c == "play":
 			d_stat.mood += 1.0
 		elif c == "chat":
@@ -1923,6 +2106,86 @@ func compute_daily(state: Dictionary) -> Dictionary:
 	if ev_id == "familyStorm":
 		d_stat.stress += 10.0
 		sp_bonus -= 20.0
+	if ev_id == "parentsFight":
+		d_stat.mood -= 6.0
+		d_stat.stress += 4.0
+	# V10.2 A 批周事件
+	if ev_id == "buddyHelp":
+		sp_bonus += 10.0
+		d_stat.mood += 3.0
+	if ev_id == "canteen":
+		d_stat.mood += 4.0
+	if ev_id == "blackout":
+		d_think += 2.0
+		d_stat.stress += 2.0
+	if ev_id == "rankSwing":
+		d_stat.mood += 5.0 if state.get("weekEventUp") else -5.0
+	if ev_id == "sprint":
+		d_stat.stress += 3.0
+	if ev_id == "sportsMeet":
+		d_stat.mood += 8.0
+		d_stat.stamina -= 4.0
+	if ev_id == "fluSeason":
+		d_stat.stamina -= 4.0
+	if ev_id == "newYear":
+		d_stat.mood += 10.0
+		d_stat.stress -= 5.0
+	if ev_id == "contestSign":
+		d_think += 2.0
+		d_stat.stress += 3.0
+		state.counters.contestEvents = _or0(state.counters.get("contestEvents")) + 1.0
+	if ev_id == "morningRun":
+		d_stat.stamina += 5.0
+		d_stat.stress -= 2.0
+	if ev_id == "boardNews":
+		d_stat.mood += 5.0
+		sp_bonus += 8.0
+	if ev_id == "rainDay":
+		d_stat.mood -= 3.0
+	# V10.2 B 批年代事件（sarsWeeks=2 已在 spin_daily_board 落定处赋值，此处只管心情）
+	if ev_id == "olympicBid":
+		d_stat.mood += 10.0
+	if ev_id == "qqChat":
+		d_stat.mood += 6.0
+	if ev_id == "jayAlbum":
+		d_stat.mood += 8.0
+	if ev_id == "yaoNba":
+		d_stat.stamina += 1.0
+		d_stat.mood += 3.0
+	if ev_id == "superGirl":
+		d_stat.mood += 8.0
+	if ev_id == "phs":
+		d_stat.mood += 3.0
+		sp_bonus += 10.0
+	if ev_id == "sars":
+		d_stat.mood += 5.0
+	if ev_id == "netBan":
+		d_stat.stress += 4.0
+		sp_bonus -= 10.0
+	# V10.2 C 批同学事件
+	if ev_id == "noteLend":
+		d_stat.mood += 3.0
+		sp_bonus += 5.0
+	if ev_id == "dutyTogether":
+		d_stat.mood += 5.0
+		d_stat.stamina -= 3.0
+	if ev_id == "paperNote":
+		d_stat.mood += 4.0
+		d_stat.stress -= 2.0
+	if ev_id == "teased":
+		d_stat.mood -= 3.0
+	if ev_id == "birthday":
+		d_stat.mood += 6.0
+		sp_bonus -= 10.0
+	# V10.2 D 批家庭事件
+	if ev_id == "reportGood":
+		sp_bonus += 20.0
+		d_stat.mood += 5.0
+	if ev_id == "reportBad":
+		d_stat.stress += 8.0
+		sp_event_mod = min(sp_event_mod, 0.9)
+	if ev_id == "newYearMoney":
+		sp_bonus += 30.0
 
 	# 习惯：全局属性/思考部分
 	d_stat.stamina += float(habit_fx.stamina)
@@ -2049,6 +2312,7 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		"playCounts": play_counts, "cellInfo": cell_info, "placedCount": placed.size(),
 		"mathThinkGain": r1(math_think_gain), "morningPlaced": morning_placed, "exclaimCount": exclaim_count,
 		"mathBoostCount": math_boost_tiles, "langAccCount": lang_acc_tiles,
+		"negPlacedCount": neg_placed_count, "posNeighborCount": pos_neighbor_count, "engAdjCount": eng_adj_count, "playCells": play_cells,
 		"comboOk": combo_kewai and combo_math,
 	}
 
@@ -2064,9 +2328,15 @@ func apply_daily(state: Dictionary, summary: Dictionary) -> void:
 	if state.energyRounds > 0:
 		state.energyRounds -= 1.0
 	state.pendingSpMult = 1.0
+	# V10.2 sars：本周已按停课结算，剩余停课周数 -1（放 apply_daily：compute_daily 被悬停预览反复调用）
+	if _or0(state.get("sarsWeeks")) > 0.0:
+		state.sarsWeeks = _or0(state.get("sarsWeeks")) - 1.0
 	# 任务奖励：数学强化（当周数学经验 ×1.15）
 	if summary.get("pendingMathMult"):
 		state.exp.math = r1(float(state.exp.math) + float(summary.gains.math) * (float(summary.pendingMathMult) - 1.0))
+	# V10.2 任务奖励：英语角（当周英语经验 ×1.1）
+	if summary.get("pendingEngMult"):
+		state.exp.english = r1(float(state.exp.english) + float(summary.gains.english) * (float(summary.pendingEngMult) - 1.0))
 	# counters
 	var placed_ids: Array = []
 	for i in HABIT_IDX:
@@ -3494,6 +3764,11 @@ func new_life_reset(meta: Dictionary) -> Dictionary:
 	m.retainedThisLife = 0.0
 	m.statsCarry = {"stamina": 0.0, "brain": 0.0, "mood": 0.0, "stress": 0.0, "efficiency": 0.0}
 	m.prep = 0.0
+	# V10.2 本世局内字段清零（eraFlags 按"一世"语义清空）
+	m.lastTierRank = null
+	m.eraFlags = []
+	m.sarsWeeks = 0.0
+	m.weekEventUp = false
 	return m
 
 
@@ -3559,6 +3834,7 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"bag": {"level": 0.0, "placed": []},
 		"bagStash": [],
 		"counters": {},
+		"eraFlags": [], "sarsWeeks": 0.0, "weekEventUp": false, "lastTierRank": null,
 		"prep": 0.0,
 		"consumables": {"sticker": 0.0, "reroll": 0.0, "lockticket": 0.0, "mindcard": 0.0, "checkup": 0.0, "sprint": 0.0, "questRefresh": 0.0, "talk": 0.0, "intel": 0.0},
 		"energyRounds": 0.0,
