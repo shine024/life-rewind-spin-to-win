@@ -99,6 +99,12 @@
 - [x] 经典学习内容：装备《怎样解题》/《新概念英语》/黄冈密卷/自制记忆卡片（Leitner）+ 方法 Polya 解题四步法（ac371c5/4ebf6ea/f42c27f）
 - [x] 验收全面更新：verify_config 11/22/5、序章 19 beats、学段 5×2 断言；parity 40/40 重跑全等；T9 平衡 V10 新基线（smart 普通本科 83/重蹈覆辙 17）（a547372/64fdca6/745da28）
 
+## V10.2 内容大扩充（2026-12-25）
+- [x] 周事件 10→20（A 温和批 14）+ EXTRA 4→22（B 年代 8 / C 同学 5 / D 家庭 5）+ EXTRA_NEG +1（父母吵架）；eraNow 日历插值层（初一 2001-09 → 高考 2007-06）+ eraFlags 一次性事件门 + sarsWeeks 两周停课 + lastTierRank 签字门 + 同学名池 8（5daad70…699088d + d8bfe79）
+- [x] 任务 8→16（挑战 3/周常 3/警告 2，mood/stress penalty + expEngMult/stamina 奖励链）+ 4 个新 summary 统计键（negPlacedCount/posNeighborCount/engAdjCount/playCells）（d8bfe79）
+- [x] godot 镜像全量同步（ed155f3）：事件表/QUESTS/era 层/四局内字段链（default_meta/apply_meta_to_state/create_run/end_stage/new_life_reset/sanitize_meta/finalize_stage）+ verify_content 内容验收（16 任务/42 周事件池/8 名池/5 学段 era 映射）
+- [x] parity 40/40 重跑全等 + T9 平衡新基线 godot 与 web 逐项全等（smart 普通本科 80/重蹈覆辙 20/留级 0.79）；parity 归一化 diff 工具入库（22fbab6）
+
 ---
 
 ## 四、已知留待项（网页母版未收口，Godot 可按需补）
