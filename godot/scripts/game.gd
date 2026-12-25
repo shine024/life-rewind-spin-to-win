@@ -271,6 +271,9 @@ func finalize_stage() -> String:
 	meta.eraFlags = (state.get("eraFlags") if state.get("eraFlags") is Array else []).duplicate()
 	meta.sarsWeeks = max(0.0, F._num(state.get("sarsWeeks")))
 	meta.weekEventUp = true if state.get("weekEventUp") else false
+	# R1 家庭物品/学区房回写（跨学段延续；ending 分支 new_life_reset 清零）
+	meta.familyItems = (state.get("familyItems") if state.get("familyItems") is Array else []).duplicate()
+	meta.houseOwned = true if state.get("houseOwned") else false
 	if after == "ending":
 		var ending: Dictionary = F.compute_ending(state, meta)
 		meta.lastEnding = ending

@@ -155,6 +155,14 @@ func sanitize_meta(m: Dictionary) -> Dictionary:
 		merged.lastTierRank = max(0.0, F._num(m.get("lastTierRank")))
 	else:
 		merged.lastTierRank = null
+	# R1 家庭物品
+	var fami: Array = []
+	if m.get("familyItems") is Array:
+		for fi in m.familyItems:
+			if fi is String and F.FAMILY_ITEMS.has(fi):
+				fami.append(fi)
+	merged.familyItems = fami
+	merged.houseOwned = true if m.get("houseOwned") else false
 	merged.bestTierRank = float(m.get("bestTierRank") if m.get("bestTierRank") != null else 0.0)
 	merged.bestTierName = str(m.get("bestTierName") if m.get("bestTierName") != null else "")
 	merged.runs = float(m.get("runs") if m.get("runs") != null else 0.0)

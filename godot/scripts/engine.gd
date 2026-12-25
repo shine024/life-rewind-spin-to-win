@@ -148,6 +148,8 @@ var LOGIC_ORDER: Array = []
 var BAG_EQUIPS := {}
 var ITEMS := {}
 var FAMILY_ITEMS := {}
+# ============ V10.2 R1：家庭/社会物品获得链 ============
+var FAMILY_ITEM_IDS: Array = []
 var SHOP_SECTIONS: Array = []
 var HABITS := {}
 var HABIT_ORDER: Array = []
@@ -199,6 +201,9 @@ func _init(files: Dictionary) -> void:
 		HABIT_ORDER.append(h)
 	BAG_EQUIPS = D.items.equips
 	FAMILY_ITEMS = D.items.family
+	FAMILY_ITEM_IDS = []
+	for k in FAMILY_ITEMS:
+		FAMILY_ITEM_IDS.append(k)
 	STORY = D.story
 	SYS_LINES = D.system_lines
 	ENDINGS = D.endings.endings
@@ -332,10 +337,13 @@ func _init(files: Dictionary) -> void:
 		{"id": "houseTalk", "name": "学区房话题", "icon": "🏠", "desc": "饭桌话题：好学校与学区房", "cond": func(s): return s.stageId == "junior_y1"},
 		{"id": "newYearMoney", "name": "压岁钱", "icon": "🧧", "desc": "过年的压岁钱：积分 +30", "cond": func(s): return (era_month(s) == 1 or era_month(s) == 2) and era_year(s) >= 2002},
 		{"id": "siblingShare", "name": "哥哥的旧教辅", "icon": "📖", "desc": "旧书不旧：语/数课经验 ×1.05（一世）", "cond": func(s): return not era_once(s, "sibling") and s.stageId == "junior_y1", "once": "sibling"},
+		{"id": "tutorOffer", "name": "爸妈请家教", "icon": "👩‍🏫", "desc": "成绩单之后：单科经验 +15%/周（一世）", "cond": func(s): return (s.get("lastTierRank") != null and float(s.lastTierRank) == 0.0) and not era_once(s, "tutor"), "once": "tutor"},
+		{"id": "consoleGift", "name": "考试季的游戏机", "icon": "🎮", "desc": "爸妈松口买了游戏机：心情 +10，压力 -5（一世）", "cond": func(s): return s.stageId == "senior_y1" and not era_once(s, "console"), "once": "console"},
+		{"id": "expectTalk", "name": "父母的期望", "icon": "🎯", "desc": "望子成龙：任务奖励 +10%，压力 +3/周（一世）", "cond": func(s): return not era_once(s, "expect") and (s.get("lastTierRank") != null and float(s.lastTierRank) >= 2.0), "once": "expect"},
 	]
 	EXTRA_NEG_EVENTS = [
-		{"id": "familyStorm", "name": "家庭变故", "icon": "⛈️", "neg": true, "desc": "压力 +10，积分 -20（每世系统可兜底一次）", "cond": func(_s): return true, "rate": 0.04},
-		{"id": "parentsFight", "name": "父母吵架", "icon": "💢", "neg": true, "desc": "心情 -6，压力 +4（每世系统可兜底一次）", "cond": func(_s): return true, "rate": 0.03},
+		{"id": "familyStorm", "name": "家庭变故", "icon": "⛈️", "neg": true, "desc": "压力 +10，积分 -20（每世首次系统兜底：损失减半）", "cond": func(_s): return true, "rate": 0.04, "relief": "familyRelief"},
+		{"id": "parentsFight", "name": "父母吵架", "icon": "💢", "neg": true, "desc": "心情 -6，压力 +4（每世首次系统兜底：损失减半）", "cond": func(_s): return true, "rate": 0.03, "relief": "fightRelief"},
 	]
 	NEG_WEEK_EVENTS = [
 		{"id": "phone", "name": "沉迷手机", "icon": "📱", "neg": true, "cond": func(s): return _or0(s.counters.get("playHeavyStreak")) >= 3.0, "desc": "本周多 1 玩耍格，积分获取 -10%"},
@@ -343,6 +351,34 @@ func _init(files: Dictionary) -> void:
 		{"id": "doubt", "name": "心魔反问", "icon": "🌀", "neg": true, "cond": func(s): return (s.negativeHabits if s.negativeHabits else []).size() >= 2, "desc": "本周思考获取减半"},
 		{"id": "cold", "name": "感冒请假", "icon": "🤧", "neg": true, "cond": func(s): return s.stats.stamina < 40.0, "desc": "本周体力 -6，行为落位少 1 张"},
 	]
+
+
+# ============ V10.2 R1：家庭/社会物品获得链 ============
+## 本世已获得的家庭物品（去重、一世一次）；state.familyItems 局内字段
+func grant_family_item(state: Dictionary, id: String, events) -> bool:
+	if not FAMILY_ITEMS.has(id):
+		return false
+	if not (state.get("familyItems") is Array):
+		state.familyItems = []
+	if state.familyItems.has(id):
+		return false
+	state.familyItems.append(id)
+	if id == "house" and not state.get("houseOwned"):
+		state.houseOwned = true
+	if events is Array:
+		events.append({"type": "familyItem", "id": id})
+	state.roundNotes.append({"type": "event", "text": "%s 获得家庭物品「%s」：%s" % [str(FAMILY_ITEMS[id].icon), str(FAMILY_ITEMS[id].name), str(FAMILY_ITEMS[id].desc)], "tone": "item"})
+	return true
+
+
+func fam_course_weight(state: Dictionary, cid) -> float:
+	var fam = state.get("familyItems") if state.get("familyItems") is Array else []
+	var w := 1.0
+	if fam.has("tutor") and cid == "math":
+		w *= 1.15
+	if fam.has("cram") and (cid == "chinese" or cid == "english"):
+		w *= 1.15
+	return w
 
 
 # ============ JS 语义工具 ============
@@ -582,6 +618,7 @@ func default_meta() -> Dictionary:
 		"exp": exp,
 		"counters": {"clears": 0.0, "readingHits": 0.0, "mathThink": 0.0, "calmStreak": 0.0, "contestEvents": 0.0, "morningPlaced": 0.0, "playHeavyStreak": 0.0, "weekClears": 0.0, "genericTimemanage": 0.0, "genericReview": 0.0, "genericExercise": 0.0, "listenHomework": 0.0, "handupPlaced": 0.0, "notesPlaced": 0.0},
 		"eraFlags": [], "sarsWeeks": 0.0, "weekEventUp": false, "lastTierRank": null,
+		"familyItems": [], "houseOwned": false,
 		"schoolHistory": [], "currentSchool": null,
 		"bestTierRank": 0.0, "bestTierName": "", "endings": [],
 		"pastLife": {"grade": "D-", "examGrade": "D", "habits": 0.0, "mindset": "心态崩了", "ending": "加班猝死"},
@@ -641,6 +678,13 @@ func apply_meta_to_state(state: Dictionary, meta) -> void:
 		state.lastTierRank = _num(m.get("lastTierRank"))
 	else:
 		state.lastTierRank = null
+	var fam_in: Array = m.get("familyItems") if m.get("familyItems") is Array else []
+	var fam_out: Array = []
+	for fid in fam_in:
+		if FAMILY_ITEMS.has(fid):
+			fam_out.append(fid)
+	state.familyItems = fam_out
+	state.houseOwned = true if m.get("houseOwned") else false
 	state.prep = clamp(_num(m.get("prep")), 0.0, PREP_MAX)
 	var bag: Dictionary = m.get("bag") if m.get("bag") is Dictionary else {}
 	var placed_in: Array = bag.get("placed") if bag.get("placed") is Array else []
@@ -1253,7 +1297,8 @@ func evaluate_quest(state: Dictionary, summary: Dictionary, events: Array) -> vo
 	if reward.get("think"):
 		state.thinking = clamp(r1(state.thinking + float(reward.think)), 0.0, 100.0)
 	if reward.get("sp"):
-		state.sp = r1(state.sp + float(reward.sp))
+		var expect_mult := 1.1 if (state.get("familyItems") is Array and state.familyItems.has("expect")) else 1.0
+		state.sp = r1(state.sp + float(reward.sp) * expect_mult)
 	if reward.get("methodProgress"):
 		for m in state.methods:
 			if m.id == reward.methodProgress:
@@ -1367,7 +1412,8 @@ func build_week_course_pool(state: Dictionary, rng: Callable) -> Array:
 	var feat := school_feature(state)
 	var pool: Array = []
 	for cid in sch:
-		var w: float = _or(fx.courseWeight.get(cid), 1.0)
+		var fam_w := fam_course_weight(state, cid)
+		var w: float = _or(fx.courseWeight.get(cid), 1.0) * fam_w
 		if feat.get("weightMod") is Dictionary and feat.weightMod.get(cid):
 			w *= float(feat.weightMod[cid])
 		var times := int(max(1.0, js_round(float(sch[cid]) * w)))
@@ -2079,6 +2125,21 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		for p in state.bag.placed:
 			p.prof = _or0(p.get("prof")) + float(bag_fx.perWeek.hobby)
 
+	# V10.2 R1：家庭/社会物品每周效果
+	var fam_items = state.get("familyItems") if state.get("familyItems") is Array else []
+	if fam_items.has("friends"):
+		d_stat.mood += 5.0
+	if fam_items.has("love"):
+		d_stat.mood += 10.0
+		d_stat.efficiency -= 5.0
+	if fam_items.has("console"):
+		d_stat.mood += 10.0
+		d_stat.stress -= 5.0
+	if fam_items.has("expect"):
+		d_stat.stress += 3.0
+	if fam_items.has("cram"):
+		d_stat.stress += 1.0
+
 	# 周事件固定效果
 	if ev_id == "quiz":
 		d_stat.stress += 2.0
@@ -2103,12 +2164,20 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		d_stat.efficiency -= 5.0
 	if ev_id == "peExam":
 		d_stat.mood += 5.0 if st.stamina >= 60.0 else (-3.0 if st.stamina < 40.0 else 0.0)
-	if ev_id == "familyStorm":
-		d_stat.stress += 10.0
-		sp_bonus -= 20.0
-	if ev_id == "parentsFight":
-		d_stat.mood -= 6.0
-		d_stat.stress += 4.0
+	if ev_id == "familyStorm":  # R1 兜底：每世首次损失减半
+		var first_fs := not era_once(state, "familyRelief")
+		d_stat.stress += 5.0 if first_fs else 10.0
+		sp_bonus -= 10.0 if first_fs else 20.0
+		if first_fs:
+			era_mark(state, "familyRelief")
+			state.roundNotes.append({"type": "event", "text": "🛡️ 系统兜底：家庭变故首次损失减半", "tone": "item"})
+	if ev_id == "parentsFight":  # R1 兜底：每世首次损失减半
+		var first_pf := not era_once(state, "fightRelief")
+		d_stat.mood -= 3.0 if first_pf else 6.0
+		d_stat.stress += 2.0 if first_pf else 4.0
+		if first_pf:
+			era_mark(state, "fightRelief")
+			state.roundNotes.append({"type": "event", "text": "🛡️ 系统兜底：父母吵架首次损失减半", "tone": "item"})
 	# V10.2 A 批周事件
 	if ev_id == "buddyHelp":
 		sp_bonus += 10.0
@@ -2181,11 +2250,21 @@ func compute_daily(state: Dictionary) -> Dictionary:
 	if ev_id == "reportGood":
 		sp_bonus += 20.0
 		d_stat.mood += 5.0
+		grant_family_item(state, "friends", [])
 	if ev_id == "reportBad":
 		d_stat.stress += 8.0
 		sp_event_mod = min(sp_event_mod, 0.9)
+	if ev_id == "houseTalk":
+		grant_family_item(state, "house", [])  # 学区房话题：获得「名校学区房」通道（一世一次）
 	if ev_id == "newYearMoney":
 		sp_bonus += 30.0
+		grant_family_item(state, "money", [])
+	if ev_id == "tutorOffer":
+		grant_family_item(state, "tutor", [])
+	if ev_id == "consoleGift":
+		grant_family_item(state, "console", [])
+	if ev_id == "expectTalk":
+		grant_family_item(state, "expect", [])
 
 	# 习惯：全局属性/思考部分
 	d_stat.stamina += float(habit_fx.stamina)
@@ -2294,7 +2373,7 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		total_exp += float(gains[s])
 	total_exp = r1(total_exp)
 	var neg_sp_mult := 0.95 if state.negativeHabits.has("chatter") else 1.0
-	var sp_gain: float = r1(total_exp * SP_PER_EXP * float(habit_fx.spMult) * neg_sp_mult * sp_event_mod * ebing_sp_base * _or(sch_bonus.get("spMult"), 1.0) + sp_bonus)
+	var sp_gain: float = r1(total_exp * SP_PER_EXP * float(habit_fx.spMult) * neg_sp_mult * sp_event_mod * ebing_sp_base * _or(sch_bonus.get("spMult"), 1.0) * (1.05 if fam_items.has("phone") else 1.0) + sp_bonus)
 	var stat_delta := {"stamina": r1(d_stat.stamina), "brain": r1(d_stat.brain), "mood": r1(d_stat.mood), "stress": r1(d_stat.stress), "efficiency": r1(d_stat.efficiency)}
 	var thinking_gain := r1(d_think)
 
@@ -3450,6 +3529,16 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 			best.progress = 0.0
 			return {"ok": true, "events": [{"type": "buy", "item": item_id}, {"type": "methodUp", "id": best.id, "lv": best.lv, "fromShop": true}]}
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}, {"type": "methodProgress", "id": best.id, "progress": best.progress, "fromShop": true}]}
+	if item_id == "tutor" or item_id == "cram" or item_id == "phone":
+		var fam_owned = state.get("familyItems") if state.get("familyItems") is Array else []
+		if fam_owned.has(item_id):
+			return {"ok": false, "error": "本世已经拥有这件家庭物品了"}
+		state.sp = r1(float(state.sp) - float(def.price))
+		var granted := grant_family_item(state, item_id, null)
+		if not granted:
+			state.sp = r1(float(state.sp) + float(def.price))
+			return {"ok": false, "error": "获得失败"}
+		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
 	return {"ok": false, "error": "该物品尚未实装"}
 
 
@@ -3769,6 +3858,9 @@ func new_life_reset(meta: Dictionary) -> Dictionary:
 	m.eraFlags = []
 	m.sarsWeeks = 0.0
 	m.weekEventUp = false
+	# R1 本世家庭物品清零（一世语义）；学区房一并清
+	m.familyItems = []
+	m.houseOwned = false
 	return m
 
 
@@ -3835,6 +3927,7 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"bagStash": [],
 		"counters": {},
 		"eraFlags": [], "sarsWeeks": 0.0, "weekEventUp": false, "lastTierRank": null,
+		"familyItems": [], "houseOwned": false,
 		"prep": 0.0,
 		"consumables": {"sticker": 0.0, "reroll": 0.0, "lockticket": 0.0, "mindcard": 0.0, "checkup": 0.0, "sprint": 0.0, "questRefresh": 0.0, "talk": 0.0, "intel": 0.0},
 		"energyRounds": 0.0,
