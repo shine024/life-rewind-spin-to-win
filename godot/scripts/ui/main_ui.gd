@@ -60,12 +60,18 @@ func _build_static_ui() -> void:
 	shop_layer.visible = false
 	var bag_layer := _panel("BagLayer", Vector2(180, 100), Vector2(920, 520))
 	bag_layer.visible = false
+	var methods_layer := _panel("MethodsLayer", Vector2(180, 100), Vector2(920, 520))
+	methods_layer.visible = false
+	var subject_layer := _panel("SubjectPickLayer", Vector2(420, 260), Vector2(440, 200))
+	subject_layer.visible = false
 	_build_school(school_layer)
 	_build_track(track_layer)
 	_build_ending(ending_layer)
 	_build_result(result_layer)
 	_build_shop(shop_layer)
 	_build_bag(bag_layer)
+	_build_methods(methods_layer)
+	_build_subject_pick(subject_layer)
 
 
 func _panel(node_name: String, pos: Vector2, size: Vector2) -> Control:
@@ -253,6 +259,17 @@ func _build_right(right: Control) -> void:
 		if Game.state.get("questOffer") != null:
 			Game.accept_quest(Game.state.questOffer))
 	reject_btn.pressed.connect(func(): Game.reject_quest())
+	# R5：行为池 chips（neg 红样式；消耗品点选模式时可点负向）
+	var pool_lbl := _label(vb, "", 12, Color("857c6d"))
+	pool_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var pool_flow := FlowContainer.new()
+	pool_flow.add_theme_constant_override("h_separation", 4)
+	pool_flow.add_theme_constant_override("v_separation", 4)
+	vb.add_child(pool_flow)
+	# R5：消耗品使用条（按持有数与阶段动态渲染）
+	var consume_hb := HBoxContainer.new()
+	consume_hb.add_theme_constant_override("separation", 6)
+	vb.add_child(consume_hb)
 	var bubble := _panel("SysBubble", Vector2.ZERO, Vector2.ZERO)
 	bubble.visible = false
 	var bubble_lbl := _label(bubble, "", 13)
@@ -260,12 +277,174 @@ func _build_right(right: Control) -> void:
 	right.set_meta("event_lbl", event_lbl)
 	right.set_meta("quest_lbl", quest_lbl)
 	right.set_meta("bubble", bubble)
+	right.set_meta("pool_lbl", pool_lbl)
+	right.set_meta("pool_flow", pool_flow)
+	right.set_meta("consume_hb", consume_hb)
 	quest_lbl.custom_minimum_size = Vector2(0, 60)
 	var exam_lbl := _label(vb, "", 13, Color("9e711c"))
 	right.set_meta("exam_lbl", exam_lbl)
 	var log_lbl := _label(vb, "本周结算流水\n（结算后显示）", 13, Color("4b463c"))
 	log_lbl.custom_minimum_size = Vector2(0, 140)
 	right.set_meta("log_lbl", log_lbl)
+
+
+## 池子条目定义（对齐 web poolDefOf/isNegDef：daily=BEHAVIORS，exam=ANSWER_POOL）
+func _pool_def(id: String) -> Dictionary:
+	var F = Game.F
+	if str(Game.state.get("phase")) == "exam":
+		for a in F.ANSWER_POOL:
+			if str(a.get("id")) == id:
+				return a
+		return {}
+	return F.BEHAVIORS.get(id, {})
+
+
+func _pool_neg(id: String) -> bool:
+	var d: Dictionary = _pool_def(id)
+	if str(Game.state.get("phase")) == "exam":
+		return str(d.get("kind", "")) == "negative"
+	return not d.get("positive", false)
+
+
+# R5：行为池 chips 渲染（点选模式下负向可点 → 用卡）
+func _pool_refresh(right: Control) -> void:
+	var s: Dictionary = Game.state
+	if s.is_empty() or s.get("stats") == null:
+		return
+	var is_exam := str(s.get("phase")) == "exam"
+	var pool: Array = s.get("exam", {}).get("pool", []) if is_exam else s.get("habitPool", [])
+	if not pool is Array:
+		pool = []
+	var flow: FlowContainer = right.get_meta("pool_flow")
+	for c in flow.get_children():
+		c.queue_free()
+	var lbl: Label = right.get_meta("pool_lbl")
+	var picking: String = ""
+	if Game.ui_flags.get("mindcard_pick"):
+		picking = "mindcard"
+	elif Game.ui_flags.get("sticker_pick"):
+		picking = "sticker"
+	if pool.is_empty():
+		lbl.text = "%s：空" % ("答题池" if is_exam else "习惯池")
+		return
+	lbl.text = "%s（%d/%d）%s" % ["答题池" if is_exam else "习惯池", pool.size(),
+		Game.F.OUTER_SLOTS, "——点击要移除的负向行为 ✕" if picking != "" else ""]
+	for inst in pool:
+		var id := str(inst.get("id"))
+		var neg := _pool_neg(id)
+		var d: Dictionary = _pool_def(id)
+		var chip := Button.new()
+		chip.text = "%s %s" % [str(d.get("icon", "")), str(d.get("name", id))]
+		chip.add_theme_font_size_override("font_size", 11)
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(6)
+		sb.set_border_width_all(1)
+		if neg:
+			sb.bg_color = Color("f6e0dc")
+			sb.border_color = Color("b83730")
+			chip.add_theme_color_override("font_color", Color("8c2a24"))
+		else:
+			sb.bg_color = Color("e8f0e4")
+			sb.border_color = Color("2b9367")
+			chip.add_theme_color_override("font_color", Color("1e5b3f"))
+		chip.add_theme_stylebox_override("normal", sb)
+		chip.add_theme_stylebox_override("hover", sb)
+		chip.add_theme_stylebox_override("pressed", sb)
+		chip.add_theme_stylebox_override("disabled", sb)
+		chip.tooltip_text = str(d.get("desc", ""))
+		if picking != "" and neg and not s.get("settled"):
+			var uid = inst.get("uid")
+			var mode := picking
+			var pid := id
+			chip.pressed.connect(func():
+				_on_consume_pick(mode, uid, pid))
+		else:
+			chip.disabled = true
+		flow.add_child(chip)
+
+
+## 点选负向完成：用吞噬卡/订正贴后清模式（use_sticker 桥返回 bool，use_mindcard 返回 Dictionary）
+func _on_consume_pick(mode: String, uid, removed_id: String) -> void:
+	var ok := false
+	if mode == "mindcard":
+		var r: Dictionary = Game.use_mindcard(uid)
+		ok = r.get("ok", false)
+		if not ok:
+			Game.stage_event.emit(str(r.get("error")), "bad")
+	else:
+		ok = Game.use_sticker(uid)
+		if not ok:
+			Game.stage_event.emit("使用订正贴失败", "bad")
+	Game.ui_flags.mindcard_pick = false
+	Game.ui_flags.sticker_pick = false
+	if ok:
+		var d: Dictionary = _pool_def(removed_id)
+		var icon := "🌀" if mode == "mindcard" else "🩹"
+		Game.stage_event.emit("%s 已移除「%s」%s" % [icon, str(d.get("icon", "")), str(d.get("name", ""))], "item")
+
+
+# R5：消耗品使用条（对齐 web 按钮出现条件；结算后全禁用）
+func _consume_refresh(right: Control) -> void:
+	var s: Dictionary = Game.state
+	if s.is_empty() or s.get("stats") == null:
+		return
+	var F = Game.F
+	var hb: HBoxContainer = right.get_meta("consume_hb")
+	for c in hb.get_children():
+		c.queue_free()
+	var cons: Dictionary = s.get("consumables", {})
+	var phase := str(s.get("phase"))
+	var settled: bool = true if s.get("settled") else false
+	var is_exam := phase == "exam"
+	var pool: Array = s.get("exam", {}).get("pool", []) if is_exam else s.get("habitPool", [])
+	if not pool is Array:
+		pool = []
+	var neg_cnt := 0
+	for inst in pool:
+		if _pool_neg(str(inst.get("id"))):
+			neg_cnt += 1
+	# 锁定券（web lockBtn：daily 且有券 且未生效 未结算）
+	if not is_exam and float(cons.get("lockticket", 0)) > 0 and not settled and not s.get("lockTicketActive"):
+		var b1 := _button(hb, "🔒 锁定券 ×%d" % int(cons.get("lockticket", 0)), 12, Color("223b5e"), Color("f7f2e6"))
+		b1.pressed.connect(func(): Game.use_lock_ticket())
+	# 订正贴（有负向 且未结算）
+	if float(cons.get("sticker", 0)) > 0 and neg_cnt > 0:
+		var b2 := _button(hb, "🩹 订正贴 ×%d%s" % [int(cons.get("sticker", 0)), " ✕点负向" if Game.ui_flags.get("sticker_pick") else ""],
+			12, Color("fbf0d4"), Color("25211a"))
+		b2.disabled = settled
+		b2.pressed.connect(func():
+			Game.ui_flags.sticker_pick = not Game.ui_flags.sticker_pick
+			Game.ui_flags.mindcard_pick = false
+			if Game.ui_flags.sticker_pick:
+				Game.stage_event.emit("🩹 点击池子里带 ✕ 的负向行为，用订正贴永久移除（再点按钮取消）", "info")
+			_refresh())
+	# 吞噬卡（有负向 且未结算）
+	if float(cons.get("mindcard", 0)) > 0 and neg_cnt > 0:
+		var b3 := _button(hb, "🌀 吞噬卡 ×%d%s" % [int(cons.get("mindcard", 0)), " ✕点负向" if Game.ui_flags.get("mindcard_pick") else ""],
+			12, Color("fbf0d4"), Color("25211a"))
+		b3.disabled = settled
+		b3.pressed.connect(func():
+			Game.ui_flags.mindcard_pick = not Game.ui_flags.mindcard_pick
+			Game.ui_flags.sticker_pick = false
+			if Game.ui_flags.mindcard_pick:
+				Game.stage_event.emit("🌀 点击池子里带 ✕ 的负向行为，用心魔吞噬卡永久移除（再点按钮取消）", "info")
+			_refresh())
+	# 冲刺卡（考试中 且有券 未结算）
+	if is_exam and float(cons.get("sprint", 0)) > 0 and not settled:
+		var b4 := _button(hb, "🎯 冲刺卡 ×%d" % int(cons.get("sprint", 0)), 12, Color("b83730"), Color("fffdf8"))
+		b4.pressed.connect(func(): _subject_pick_open("sprint", "🎯 考前冲刺卡：指定单科基础分 ×1.2（选科目）"))
+	# 准备度冲刺（考试中 未用 准备度够 未结算——对齐 web sprintAvail）
+	if is_exam and not settled and not s.get("examPrepUsed") and float(s.get("prep", 0)) >= F.PREP_SPRINT_COST:
+		var b5 := _button(hb, "🎒 准备冲刺（%d 准备度）" % int(float(s.get("prep", 0))), 12, Color("b83730"), Color("fffdf8"))
+		b5.pressed.connect(func(): _subject_pick_open("prep", "🎒 学习准备度冲刺：消耗 3 点，指定单科基础分 ×1.1（每场 1 次）"))
+	# 谈心（有券 未结算）
+	if float(cons.get("talk", 0)) > 0:
+		var b6 := _button(hb, "💬 谈心 ×%d" % int(cons.get("talk", 0)), 12, Color("d2cdc0"), Color("25211a"))
+		b6.disabled = settled
+		b6.pressed.connect(func():
+			var r: Dictionary = Game.use_talk()
+			if r.get("ok"):
+				Game.stage_event.emit("💬 家长会谈心：压力 -5，心情 +5", "item"))
 
 
 # ---- 底部抽屉 ----
@@ -278,11 +457,9 @@ func _build_bottom(bottom: Control) -> void:
 	_label(hb, "行为池（抽取）", 12)
 	var draw_btn := _button(hb, "抽取 ×1", 13, Color("fbf0d4"), Color("25211a"))
 	draw_btn.pressed.connect(func():
-		var r: Dictionary = Game.draw_behavior()
-		if r.get("ok"):
-			_board_spin_anim())
+		_on_draw_pressed())
 	var shop_btn := _button(hb, "商城", 13, Color("d2cdc0"), Color("25211a"))
-	var skill_btn := _button(hb, "技能面板", 13, Color("d2cdc0"), Color("25211a"))
+	var skill_btn := _button(hb, "🧭 方法", 13, Color("d2cdc0"), Color("25211a"))
 	shop_btn.pressed.connect(func():
 		var ph: String = str(Game.state.get("phase"))
 		if ph == "result":
@@ -291,7 +468,9 @@ func _build_bottom(bottom: Control) -> void:
 			Game.shop_toggle(true)
 			$ShopLayer.visible = true
 			_shop_refresh($ShopLayer))
-	skill_btn.pressed.connect(func(): Game.stage_event.emit("技能面板（T5 后续接入）", "info"))
+	skill_btn.pressed.connect(func():
+		$MethodsLayer.visible = true
+		_methods_refresh($MethodsLayer))
 	var reroll_btn := _button(hb, "重摇", 14, Color("223b5e"), Color("f7f2e6"))
 	reroll_btn.pressed.connect(func(): Game.reroll())
 	var settle_btn := _button(hb, "结算本周", 14, Color("b83730"), Color("fffdf8"))
@@ -300,6 +479,35 @@ func _build_bottom(bottom: Control) -> void:
 	next_btn.pressed.connect(_on_next)
 	bottom.set_meta("settle_btn", settle_btn)
 	bottom.set_meta("next_btn", next_btn)
+	bottom.set_meta("draw_btn", draw_btn)
+
+
+## R5：抽取按钮（免费次数在 UI 层扣——对齐 web case 'draw'；用尽走付费再抽）
+func _on_draw_pressed() -> void:
+	var s: Dictionary = Game.state
+	if s.get("settled"):
+		Game.stage_event.emit("本周已结算，请进入下一周", "info")
+		return
+	var free_left := int(float(s.get("weeklyDraws", 0)))
+	if free_left > 0:
+		var r: Dictionary = Game.draw_behavior()
+		if r.get("ok"):
+			s.weeklyDraws = float(free_left) - 1.0
+			Game.SV.save_run(s)
+			Game.state_changed.emit()
+			_board_spin_anim()
+		elif r.get("needReplace"):
+			Game.stage_event.emit(str(r.get("error")), "bad")
+		else:
+			Game.stage_event.emit(str(r.get("error")), "bad")
+	else:
+		var r2: Dictionary = Game.draw_behavior_paid()
+		if r2.get("ok"):
+			_board_spin_anim()
+		elif r2.get("needReplace"):
+			Game.stage_event.emit(str(r2.get("error")), "bad")
+		else:
+			Game.stage_event.emit(str(r2.get("error")), "bad")
 
 
 func _on_settle() -> void:
@@ -643,7 +851,190 @@ func _result_refresh(layer: Control) -> void:
 		after_btn.text = "系统重启：开启下一学段 →"
 
 
-# ---- 系统商城（R3）----
+# ---- 方法佩戴面板（R5，对齐 web open-methods 弹窗）----
+func _build_methods(layer: Control) -> void:
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf6ec")
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(3)
+	sb.border_color = Color("25211a")
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	card.add_child(vb)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 24)
+	vb.add_child(head)
+	_label(head, "🧭 学习方法配置", 22)
+	var slots_lbl := _label(head, "", 14, Color("9e711c"))
+	slots_lbl.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_label(vb, "方法位于盘外技能树：满足组合条件自动解锁；佩戴后进入四角获得盘内倍率，未佩戴只保留盘外小加成。", 12, Color("857c6d"))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	var foot := HBoxContainer.new()
+	vb.add_child(foot)
+	var close_btn := _button(foot, "✕ 关闭", 14, Color("b83730"), Color("fffdf8"))
+	close_btn.pressed.connect(func():
+		layer.visible = false)
+	layer.set_meta("slots_lbl", slots_lbl)
+	layer.set_meta("list", list)
+
+
+func _methods_refresh(layer: Control) -> void:
+	var F = Game.F
+	var meta: Dictionary = Game.meta
+	var owned: Array = meta.get("methods", [])
+	var equipped: Array = meta.get("equippedMethods", []) if meta.get("equippedMethods") is Array else []
+	var slots: int = int(meta.get("equipSlots", 2))
+	(layer.get_meta("slots_lbl") as Label).text = "已解锁 %d/%d · 佩戴槽 %d/%d" % [
+		owned.size(), F.METHOD_ORDER.size(), equipped.size(), slots]
+	var list: VBoxContainer = layer.get_meta("list")
+	for c in list.get_children():
+		c.queue_free()
+	for id in F.METHOD_ORDER:
+		list.add_child(_method_row(layer, str(id), owned, equipped, slots))
+
+
+## 单张方法卡行（对齐 web renderMethodsConfigModal：锁定显解锁条件；佩戴中加色标）
+func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slots: int) -> Control:
+	var F = Game.F
+	var m: Dictionary = F.METHODS.get(id, {})
+	if m.is_empty():
+		return PanelContainer.new()
+	var row := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	var worn: bool = equipped.has(id)
+	var cur = null
+	for x in owned:
+		if str(x.get("id")) == id:
+			cur = x
+			break
+	if cur == null:
+		sb.bg_color = Color("ece8e0")
+	else:
+		sb.bg_color = Color("e8f0e4") if worn else Color("fffdf8")
+	sb.set_corner_radius_all(10)
+	sb.set_border_width_all(2)
+	sb.border_color = Color("2b9367") if worn else Color("d2cdc0")
+	row.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	row.add_child(hb)
+	var icon := _label(hb, str(m.get("icon", "")), 22)
+	icon.custom_minimum_size = Vector2(34, 0)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(mid)
+	var name_txt: String = "%s Lv%s%s" % [str(m.get("name", id)), str(int(float(cur.get("lv", 1)))), "  ●佩戴中" if worn else " 🔒" if cur == null else ""]
+	var name_col := Color("25211a") if cur != null else Color("857c6d")
+	_label(mid, name_txt, 15, name_col)
+	if cur == null:
+		var cond: Dictionary = F.METHOD_UNLOCK.get(id, {})
+		_label(mid, str(cond.get("desc", "尚未解锁")), 12, Color("857c6d"))
+		var c: Dictionary = Game.meta.get("counters", {})
+		var prog_txt: String = ""
+		if id == "mindmap":
+			prog_txt = "数学思考 %d/30" % int(float(c.get("mathThink", 0)))
+		elif id == "pomodoro":
+			prog_txt = "连续平静周 %d/3" % int(float(c.get("calmStreak", 0)))
+		elif id == "contest":
+			prog_txt = "佩戴竞赛结算周 %d/2" % int(float(c.get("contestEvents", 0)))
+		else:
+			prog_txt = "晨读落位 %d/6" % int(float(c.get("morningPlaced", 0)))
+		_label(mid, prog_txt, 11, Color("9e711c"))
+	else:
+		var prog_txt2: String = "满级" if float(cur.get("lv")) >= float(m.get("maxLv", 3)) else "顿悟进度 %d/%d" % [int(float(cur.get("progress", 0))), int(F.method_up_need(float(cur.get("lv", 1))))]
+		_label(mid, "%s · 佩戴考试效果随等级提升" % [str(m.get("desc", ""))], 12, Color("4b463c"))
+		_label(mid, prog_txt2, 11, Color("9e711c"))
+	var btn := _button(hb, "", 12,
+		Color("2b9367") if worn else Color("223b5e"),
+		Color("f7fff9") if worn else Color("f7f2e6"))
+	btn.custom_minimum_size = Vector2(90, 34)
+	if cur == null:
+		btn.disabled = true
+		btn.text = "未解锁"
+	elif worn:
+		btn.text = "卸下"
+	elif equipped.size() >= slots:
+		btn.disabled = true
+		btn.text = "槽已满"
+	else:
+		btn.text = "佩戴"
+	var mid_id := id
+	if not btn.disabled:
+		btn.pressed.connect(func():
+			var err: String = Game.toggle_equip(mid_id)
+			if err != "":
+				Game.stage_event.emit(err, "bad")
+			_methods_refresh(layer))
+	return row
+
+
+# ---- 科目选取层（R5：冲刺卡/准备冲刺共用，对齐 web exam 左栏三科按钮）----
+func _build_subject_pick(layer: Control) -> void:
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf6ec")
+	sb.set_corner_radius_all(14)
+	sb.set_border_width_all(3)
+	sb.border_color = Color("25211a")
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	card.add_child(vb)
+	var title := _label(vb, "", 15)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	vb.add_child(row)
+	var cancel := _button(vb, "取消", 12, Color("d2cdc0"), Color("25211a"))
+	cancel.pressed.connect(func(): layer.visible = false)
+	layer.set_meta("title", title)
+	layer.set_meta("row", row)
+	layer.set_meta("mode", "")
+
+
+func _subject_pick_open(mode: String, title: String) -> void:
+	var layer := $SubjectPickLayer
+	layer.set_meta("mode", mode)
+	(layer.get_meta("title") as Label).text = title
+	var row: HBoxContainer = layer.get_meta("row")
+	for c in row.get_children():
+		c.queue_free()
+	for s in Game.F.SUBJECT_IDS:
+		var sid := str(s)
+		var sub: Dictionary = Game.F.SUBJECTS.get(sid, {})
+		var b := _button(row, "%s 冲刺" % str(sub.get("icon", "")), 13, Color("223b5e"), Color("f7f2e6"))
+		b.custom_minimum_size = Vector2(110, 40)
+		var subject := sid
+		b.pressed.connect(func():
+			layer.visible = false
+			_subject_picked(mode, subject))
+	layer.visible = true
+
+
+func _subject_picked(mode: String, subject: String) -> void:
+	var r: Dictionary
+	if mode == "sprint":
+		r = Game.use_sprint_card(subject)
+	else:
+		r = Game.use_prep_sprint(subject)
+	if r.get("ok"):
+		Game.stage_event.emit("🎯 已对「%s」启用冲刺加成" % str(Game.F.SUBJECTS.get(subject, {}).get("name", subject)), "item")
+	else:
+		Game.stage_event.emit(str(r.get("error")), "bad")
+
+
+
 func _build_shop(layer: Control) -> void:
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -719,6 +1110,16 @@ func _shop_refresh(layer: Control) -> void:
 	var list: VBoxContainer = layer.get_meta("list")
 	for c in list.get_children():
 		c.queue_free()
+	# R5：已拥有物品（kind=replace 持有物）半价卖出块——双侧补齐，为空不渲染
+	var owned_items: Array = s.get("items", [])
+	if owned_items is Array and not owned_items.is_empty():
+		_label(list, "📦 已拥有物品（卖出返还 50% 积分）", 15, Color("9e711c"))
+		for it in owned_items:
+			var row := _shop_sell_row(layer, str(it.get("id")))
+			if row != null:
+				list.add_child(row)
+		var sep := HSeparator.new()
+		list.add_child(sep)
 	var sec: Dictionary = F.SHOP_SECTIONS[cur]
 	for id in sec.get("ids", []):
 		var row := _shop_card_row(layer, str(id))
@@ -831,6 +1232,43 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 				_shop_refresh(layer)
 			else:
 				Game.stage_event.emit(str(r.get("error")), "bad"))
+	return row
+
+
+## R5：已拥有物品卖出行（对齐 web renderShopModal 卖出分区——返还 Math.floor(price*0.5)）
+func _shop_sell_row(layer: Control, id: String) -> Control:
+	var F = Game.F
+	var def: Dictionary = F.ITEMS.get(id, {})
+	if def.is_empty():
+		return null
+	var refund := int(floor(float(def.get("price", 0.0)) * 0.5))
+	var row := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("f0ead8")
+	sb.set_corner_radius_all(10)
+	sb.set_border_width_all(2)
+	sb.border_color = Color("9e711c")
+	row.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	row.add_child(hb)
+	var icon := _label(hb, str(def.get("icon", "")), 22)
+	icon.custom_minimum_size = Vector2(34, 0)
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(mid)
+	_label(mid, "%s（已拥有）" % str(def.get("name", id)), 15)
+	_label(mid, str(def.get("desc", "")), 12, Color("4b463c"))
+	var btn := _button(hb, "卖出 · 返还 %d 积分" % refund, 12, Color("9e711c"), Color("fffdf8"))
+	btn.custom_minimum_size = Vector2(150, 36)
+	var sell_id := id
+	btn.pressed.connect(func():
+		var r: Dictionary = Game.shop_sell(sell_id)
+		if r.get("ok"):
+			Game.stage_event.emit("已卖出，返还 %d 积分" % int(r.get("refund", 0)), "item")
+			_shop_refresh(layer)
+		else:
+			Game.stage_event.emit(str(r.get("error")), "bad"))
 	return row
 
 
@@ -1117,11 +1555,30 @@ func _refresh() -> void:
 	# 按钮
 	(bottom_btn($BottomDock, "settle_btn") as Button).disabled = (true if s.get("settled") else false)
 	(bottom_btn($BottomDock, "next_btn") as Button).disabled = (false if s.get("settled") else true)
+	# R5：抽取按钮（免费次数 → 付费文案；对齐 web draw/draw-paid 按钮态）
+	var draw_btn2: Button = bottom_btn($BottomDock, "draw_btn")
+	if s.get("settled"):
+		draw_btn2.disabled = true
+		draw_btn2.text = "🎰 抽取（已结算）"
+	else:
+		draw_btn2.disabled = false
+		var free_left := int(float(s.get("weeklyDraws", 0)))
+		if free_left > 0:
+			draw_btn2.text = "🎰 定向抽取（免费剩 %d）" % free_left
+		elif float(s.get("sp", 0)) >= Game.F.DRAW_PRICE:
+			draw_btn2.text = "🎲 再抽（%d 积分）" % int(Game.F.DRAW_PRICE)
+		else:
+			draw_btn2.text = "🎲 再抽（需 %d 积分）" % int(Game.F.DRAW_PRICE)
+	# R5：行为池 chips + 消耗品使用条（右督导台动态区）
+	_pool_refresh($Supervision)
+	_consume_refresh($Supervision)
 	# R3 面板开着时同步刷新（state_changed 全量刷新链）
 	if $ShopLayer.visible:
 		_shop_refresh($ShopLayer)
 	if $BagLayer.visible:
 		_bag_refresh($BagLayer)
+	if $MethodsLayer.visible:
+		_methods_refresh($MethodsLayer)
 
 
 func bottom_btn(bottom: Control, key: String) -> Button:

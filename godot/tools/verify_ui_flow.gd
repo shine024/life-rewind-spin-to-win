@@ -149,6 +149,81 @@ func _initialize() -> void:
 		print("PASS  演出队列：stage_done 弹出 B → 队列清空")
 	G.stage_done()  # 清 busy，交还演出带稳态
 
+	# ---- 8) R5：卖出/佩戴/消耗品桥 ----
+	# 8a 卖出往返：正常流程 state.items 恒空（无 replace 物品），构造持有后测引擎语义
+	G.shop_toggle(true)
+	var items_before: int = (G.state.get("items", []) as Array).size()
+	if items_before == 0:
+		G.state.items.append({"id": "energy", "prof": 0.0})
+		items_before = 1
+	var sell_id: String = str(G.state.items[0].get("id"))
+	var sp_before: float = float(G.state.sp)
+	var sr: Dictionary = G.shop_sell(sell_id)
+	if not sr.get("ok"):
+		fails.append("shop_sell 失败: %s" % str(sr.get("error")))
+	else:
+		if (G.state.get("items", []) as Array).size() != items_before - 1:
+			fails.append("卖出后 items 未减")
+		elif float(G.state.sp) <= sp_before:
+			fails.append("卖出未回款")
+		else:
+			print("PASS  商城卖出（+%s 积分，返还 %s）" % [str(float(G.state.sp) - sp_before), str(sr.get("refund"))])
+	# 8b 卖出门：商城关闭时卖出应失败（引擎 shop open 门）
+	if not (G.state.get("items", []) as Array).is_empty():
+		var sell_id2: String = str(G.state.items[0].get("id"))
+		var sp_mid: float = float(G.state.sp)
+		G.shop_toggle(false)
+		var sr2: Dictionary = G.shop_sell(sell_id2)
+		if sr2.get("ok"):
+			fails.append("商城关门后卖出不应成功")
+		G.shop_toggle(true)
+	# 8c 背包物品排序（move_item：先加两件测换序）
+	(G.state.get("items", []) as Array).append({"id": "energy", "prof": 0.0})
+	(G.state.get("items", []) as Array).append({"id": "talk", "prof": 0.0})
+	var first_id: String = str(G.state.items[0].get("id"))
+	var mr: Dictionary = G.item_move(first_id, 1)
+	if not mr.get("ok"):
+		fails.append("item_move 失败: %s" % str(mr.get("error")))
+	elif str(G.state.items[0].get("id")) == first_id:
+		fails.append("item_move 后顺序未变")
+	else:
+		print("PASS  背包物品排序（move_item 换序）")
+	var mr2: Dictionary = G.item_move(str(G.state.items[1].get("id")), -1)
+	if not mr2.get("ok"):
+		fails.append("item_move(-1) 失败: %s" % str(mr2.get("error")))
+	# 8d 方法佩戴/卸下往返
+	var any_method: String = "cuotiben"
+	var eq_arr: Array = G.meta.get("equippedMethods", []) if G.meta.get("equippedMethods") is Array else []
+	var worn_before: bool = eq_arr.has(any_method)
+	var eq_err: String = G.toggle_equip(any_method)
+	if eq_err != "":
+		print("NOTE  toggle_equip 返回提示: %s（槽满场景，按非佩戴处理）" % eq_err)
+	var eq_arr2: Array = G.meta.get("equippedMethods", []) if G.meta.get("equippedMethods") is Array else []
+	var worn_now: bool = eq_arr2.has(any_method)
+	G.toggle_equip(any_method)
+	var eq_arr3: Array = G.meta.get("equippedMethods", []) if G.meta.get("equippedMethods") is Array else []
+	if worn_now == eq_arr3.has(any_method):
+		fails.append("toggle_equip 往返未复位")
+	elif worn_now == worn_before and eq_err == "":
+		fails.append("toggle_equip 第一次未翻转佩戴状态")
+	else:
+		print("PASS  方法佩戴/卸下往返")
+	# 8e 锁定券桥（无券时给一张再调）
+	G.state.consumables.lockticket = 1.0
+	var lt: Dictionary = G.use_lock_ticket()
+	if not lt.get("ok"):
+		fails.append("use_lock_ticket 失败: %s" % str(lt.get("error")))
+	elif not G.state.get("lockTicketActive"):
+		fails.append("锁定券使用后 lockTicketActive 未置位")
+	else:
+		print("PASS  锁定券使用")
+	# 8f 付费再抽桥存在性（不强跑——rng 依赖）
+	if not G.has_method("draw_behavior_paid"):
+		fails.append("draw_behavior_paid 桥缺失")
+	else:
+		print("PASS  draw_behavior_paid 桥存在")
+	G.shop_toggle(false)
+
 	if fails.is_empty():
 		print("T4+T5+R3 UI 全流程验收：全部通过 ✓")
 		quit(0)

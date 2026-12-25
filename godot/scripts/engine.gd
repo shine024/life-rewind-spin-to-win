@@ -3553,6 +3553,42 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 	return {"ok": false, "error": "该物品尚未实装"}
 
 
+# R5：卖出（镜像 web sellItem——半价返还；纯状态操作，零 rng）
+func sell_item(state: Dictionary, item_id: String) -> Dictionary:
+	var idx := -1
+	for i in range(state.items.size()):
+		if state.items[i].id == item_id:
+			idx = i
+			break
+	if idx < 0:
+		return {"ok": false, "error": "没有这件物品"}
+	if not (state.get("shop") is Dictionary and state.shop.get("open")):
+		return {"ok": false, "error": "只能在商店营业时卖出"}
+	var def: Dictionary = ITEMS.get(item_id, {})
+	var refund := int(floor(float(def.get("price", 0.0)) * 0.5))
+	state.items.remove_at(idx)
+	state.sp = r1(float(state.sp) + float(refund))
+	return {"ok": true, "refund": refund, "events": [{"type": "sell", "item": item_id, "refund": refund}]}
+
+
+# R5：背包物品排序（镜像 web moveItem——数组内换序，dir=-1 上移 / +1 下移；零 rng）
+func move_item(state: Dictionary, item_id: String, dir: int) -> Dictionary:
+	var idx := -1
+	for i in range(state.items.size()):
+		if state.items[i].id == item_id:
+			idx = i
+			break
+	if idx < 0:
+		return {"ok": false, "error": "没有这件物品"}
+	var j := idx + dir
+	if j < 0 or j >= state.items.size():
+		return {"ok": false, "error": "已经到顶了"}
+	var t = state.items[idx]
+	state.items[idx] = state.items[j]
+	state.items[j] = t
+	return {"ok": true}
+
+
 # ============ 结算 / 录取 ============
 func tier_req_met(state: Dictionary, tier: Dictionary, know_idx: Dictionary) -> bool:
 	var req: Dictionary = tier.get("req") if tier.get("req") is Dictionary else {}

@@ -1361,10 +1361,18 @@
   function renderShopModal() {
     const sections = F.SHOP_SECTIONS.map(sec => `<div class="shop-section"><div class="shop-section-title">${sec.name}</div><div class="shop-grid">${sec.ids.map(id => renderShopCard(id)).join('')}</div></div>`).join('');
     const bagSize = F.bagSize(G);
+    const ownedRows = (G.items || []).map(it => {
+      const d = F.ITEMS[it.id];
+      if (!d) return '';
+      const refund = Math.floor(d.price * 0.5);
+      return `<div class="shop-card owned"><div class="shop-card-top"><div class="shop-icon">${d.icon}</div><div class="shop-name-wrap"><div class="shop-name">${d.name}<span class="shop-tag owned">已拥有</span></div><div class="shop-price">${d.price} 积分</div></div></div><div class="shop-desc">${esc(d.desc)}</div><div class="shop-actions"><button class="btn secondary" data-act="sell" data-item="${it.id}" draggable="false">卖出 · 返还 ${refund} 积分</button></div></div>`;
+    }).join('');
+    const ownedSection = ownedRows ? `<div class="shop-section"><div class="shop-section-title">已拥有物品（卖出返还 50% 积分）</div><div class="shop-grid">${ownedRows}</div></div>` : '';
     return `<div class="modal-backdrop"><div class="modal shop-modal" role="dialog" aria-label="系统商城">
       <div class="shop-head"><div><div class="shop-kicker">满分系统商城 · 第 ${G.round} 周后可随时采购</div><h2>用积分强化你的系统</h2></div><div class="shop-wallet"><span>积分</span><b>${fmt1(G.sp)}</b></div></div>
       <div class="shop-sub">背包 Lv${G.bag.level}（${bagSize.w}×${bagSize.h}）· 装备触底边出口才生效 · 第 4/8 周结算后推荐来采购。</div>
       ${sections}
+      ${ownedSection}
       <div class="shop-foot"><div class="shop-foot-note">装备跨学段保留；消耗品不跨局；卖出返还 50% 积分。</div><button class="btn primary" data-act="close-shop">关闭商城 →</button></div>
     </div></div>`;
   }

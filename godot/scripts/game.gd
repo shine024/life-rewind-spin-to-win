@@ -20,6 +20,8 @@ var rng := Callable()
 var ui_flags := {
 	"story_act": 0, "story_beat": 0,
 	"shop_open": false, "bag_open": false,
+	"mindcard_pick": false, "sticker_pick": false,   # R5：消耗品点选模式
+	"sprint_pick": false, "prep_pick": false,
 }
 
 var _stage_queue: Array = []   # 演出带队列（R3）：[{text, tone}]
@@ -193,6 +195,106 @@ func buy_item(item_id: String) -> Dictionary:
 	if r.ok:
 		handle_events(r.events)
 		sys_line_shown.emit(F.sys_line("buyItem", rng))
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+# ============ R5：物品/互动收口桥 ============
+## 商城卖出（半价返还）
+func shop_sell(item_id: String) -> Dictionary:
+	var r: Dictionary = F.sell_item(state, item_id)
+	if r.get("ok"):
+		handle_events(r.get("events", []))
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+## 背包物品排序（dir=-1 上移 / +1 下移）
+func item_move(item_id: String, dir: int) -> Dictionary:
+	var r: Dictionary = F.move_item(state, item_id, dir)
+	if r.get("ok"):
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+## 方法佩戴/卸下（对齐 web toggle-equip：纯 meta 层操作；makeBoard 读 state.equippedMethods，
+## state 在下局 createRun 的 applyMetaToState 时更新——godot 对齐：只写 meta + save_meta）
+func toggle_equip(id: String) -> String:
+	if not meta.get("equippedMethods") is Array:
+		meta.equippedMethods = []
+	if meta.equippedMethods.has(id):
+		var kept: Array = []
+		for x in meta.equippedMethods:
+			if x != id:
+				kept.append(x)
+		meta.equippedMethods = kept
+	else:
+		if meta.equippedMethods.size() >= int(meta.get("equipSlots", 2)):
+			return "佩戴槽已满（%d），先卸下一个" % int(meta.get("equipSlots", 2))
+		meta.equippedMethods.append(id)
+	SV.save_meta(meta)
+	state_changed.emit()
+	return ""
+
+
+## 付费再抽（对齐 web draw-paid：扣费 + 抽取；免费次数门在 UI 按钮层）
+func draw_behavior_paid() -> Dictionary:
+	if float(state.get("sp", 0.0)) < F.DRAW_PRICE:
+		return {"ok": false, "error": "积分不足（需 %d）" % int(F.DRAW_PRICE)}
+	var r: Dictionary = F.draw_behavior_pick(state, rng)
+	if r.get("ok"):
+		state.sp = F.r1(float(state.sp) - float(F.DRAW_PRICE))
+		if r.get("event") is Dictionary:
+			handle_events([r.event])
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+## 消耗品使用桥（use_sticker 已有；R5 补齐缺口）
+func use_mindcard(uid) -> Dictionary:
+	var r: Dictionary = F.use_mindcard(state, uid)
+	if r.get("ok"):
+		handle_events(r.get("events", []))
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+func use_prep_sprint(subject: String) -> Dictionary:
+	var r: Dictionary = F.use_prep_sprint(state, subject)
+	if r.get("ok"):
+		handle_events(r.get("events", []))
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+func use_lock_ticket() -> Dictionary:
+	var r: Dictionary = F.use_lock_ticket(state)
+	if r.get("ok"):
+		handle_events(r.get("events", []))
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+func use_sprint_card(subject: String) -> Dictionary:
+	var r: Dictionary = F.use_sprint_card(state, subject)
+	if r.get("ok"):
+		handle_events(r.get("events", []))
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+func use_talk() -> Dictionary:
+	var r: Dictionary = F.use_talk(state)
+	if r.get("ok"):
+		handle_events(r.get("events", []))
 		SV.save_run(state)
 		state_changed.emit()
 	return r
