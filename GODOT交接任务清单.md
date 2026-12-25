@@ -105,6 +105,11 @@
 - [x] godot 镜像全量同步（ed155f3）：事件表/QUESTS/era 层/四局内字段链（default_meta/apply_meta_to_state/create_run/end_stage/new_life_reset/sanitize_meta/finalize_stage）+ verify_content 内容验收（16 任务/42 周事件池/8 名池/5 学段 era 映射）
 - [x] parity 40/40 重跑全等 + T9 平衡新基线 godot 与 web 逐项全等（smart 普通本科 80/重蹈覆辙 20/留级 0.79）；parity 归一化 diff 工具入库（22fbab6）
 
+## R1-R4 完善批（2026-12-25 晚）
+- [x] 家庭物品 9 件获得链 + 兜底首触减半 + buy_item 实装（web 98448e6 / godot be166b9；parity 40/40）
+- [x] P0 UI 批 2：商城/背包面板 + 拖拽 + 摇盘动画 + 演出队列（a225a07；verify_ui_flow 12 PASS）
+- [x] 同学名池接演出文案（R4）
+
 ---
 
 ## 四、已知留待项（网页母版未收口，Godot 可按需补）

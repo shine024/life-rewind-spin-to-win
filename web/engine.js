@@ -1578,6 +1578,18 @@
     if (evId === 'paperNote') { dStat.mood += 4; dStat.stress -= 2; }
     if (evId === 'teased') dStat.mood -= 3;
     if (evId === 'birthday') { dStat.mood += 6; spBonus -= 10; }
+    // R4：同学点缀个性化演出（名池确定性选取：round 轮转，零 rng）
+    if (evId === 'noteLend' || evId === 'dutyTogether' || evId === 'paperNote' || evId === 'teased' || evId === 'birthday') {
+      const mateName = CLASSMATE_NAMES[(state.round + evId.length) % CLASSMATE_NAMES.length];
+      const mateLines = {
+        noteLend: `${mateName} 借走了你的笔记，还回来时夹了张字条：「下次小测帮我占座！」`,
+        dutyTogether: `和 ${mateName} 一起值日，扫完地两人蹲在走廊看了会儿云`,
+        paperNote: `上课给 ${mateName} 传纸条，被老师截获当众念了出来`,
+        teased: `同学们起哄你和 ${mateName}，全班都在拍桌子`,
+        birthday: `${mateName} 过生日，大家凑份子买了礼物`
+      };
+      state.roundNotes.push({ type: 'event', text: `👤 ${mateLines[evId]}`, tone: 'item' });
+    }
     // V10.2 D 批家庭事件
     if (evId === 'reportGood') { spBonus += 20; dStat.mood += 5; grantFamilyItem(state, 'friends', []); }
     if (evId === 'reportBad') { dStat.stress += 8; spEventMod = Math.min(spEventMod, 0.9); }

@@ -2246,6 +2246,17 @@ func compute_daily(state: Dictionary) -> Dictionary:
 	if ev_id == "birthday":
 		d_stat.mood += 6.0
 		sp_bonus -= 10.0
+	# R4：同学点缀个性化演出（名池确定性选取：round 轮转，零 rng）
+	if ev_id == "noteLend" or ev_id == "dutyTogether" or ev_id == "paperNote" or ev_id == "teased" or ev_id == "birthday":
+		var mate_name: String = str(CLASSMATE_NAMES[int(state.round + ev_id.length()) % CLASSMATE_NAMES.size()])
+		var mate_lines := {
+			"noteLend": "%s 借走了你的笔记，还回来时夹了张字条：「下次小测帮我占座！」" % mate_name,
+			"dutyTogether": "和 %s 一起值日，扫完地两人蹲在走廊看了会儿云" % mate_name,
+			"paperNote": "上课给 %s 传纸条，被老师截获当众念了出来" % mate_name,
+			"teased": "同学们起哄你和 %s，全班都在拍桌子" % mate_name,
+			"birthday": "%s 过生日，大家凑份子买了礼物" % mate_name,
+		}
+		state.roundNotes.append({"type": "event", "text": "👤 " + str(mate_lines[ev_id]), "tone": "item"})
 	# V10.2 D 批家庭事件
 	if ev_id == "reportGood":
 		sp_bonus += 20.0
