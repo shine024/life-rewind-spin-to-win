@@ -105,9 +105,10 @@
     const units = (STAGE_CONFIG[state.stageId] || { units: [{}] }).units;
     const ui = Math.min(state.unitIndex || 0, units.length - 1);
     let before = 0;
+    let total = 0;
+    for (let i = 0; i < units.length; i++) total += units[i].weeks || 8;
     for (let i = 0; i < ui; i++) before += units[i].weeks || 8;
-    const cur = Math.min(state.round || 1, units[ui].weeks || 8);
-    const total = before + (units[ui].weeks || 8);
+    const cur = Math.min((state.round || 1) - 1, units[ui].weeks || 8);
     return Math.min(1, (before + cur) / Math.max(1, total));
   }
   // 日历年月插值：学段日历段 × 进度
