@@ -333,8 +333,12 @@ func _build_prologue(layer: Control) -> void:
 	card.add_child(vb)
 	var title := _label(vb, "", 20)
 	var scene_lbl := _label(vb, "", 13, Color("857c6d"))
-	var beats := _label(vb, "", 15)
+	var beats := RichTextLabel.new()
+	beats.bbcode_enabled = true
+	beats.fit_content = false
+	beats.scroll_active = true
 	beats.custom_minimum_size = Vector2(560, 320)
+	vb.add_child(beats)
 	var hb := HBoxContainer.new()
 	vb.add_child(hb)
 	var adv_btn := _button(hb, "继续 ▸", 15, Color("b83730"), Color("fffdf8"))
@@ -653,14 +657,17 @@ func _refresh() -> void:
 		var act: Dictionary = acts[Game.ui_flags.story_act]
 		(prologue.get_meta("title") as Label).text = "%s %s" % [str(act.icon), str(act.title)]
 		(prologue.get_meta("scene") as Label).text = str(act.scene)
-		var beats_txt := ""
+		var beats_lbl: RichTextLabel = prologue.get_meta("beats")
+		beats_lbl.clear()
 		for i in range(act.beats.size()):
 			if i <= Game.ui_flags.story_beat:
-				beats_txt += "▸ %s\n\n" % str(act.beats[i].text)
-		(prologue.get_meta("beats") as Label).text = beats_txt
+				beats_lbl.append_text("▸ %s\n\n" % str(act.beats[i].text))
+				if str(act.beats[i].get("art", "")) == "clock":
+					# LED 电子钟（story.json wake 幕；web 侧 .led-clock 红字黑底）
+					beats_lbl.append_text("[color=#ff4136]  ▌ 2 0 0 1 - 0 9 - 0 3   0 6 : 5 8 ▐[/color]\n\n")
 		var adv: Button = prologue.get_meta("adv")
 		var is_last: bool = Game.ui_flags.story_act >= acts.size() - 1 and Game.ui_flags.story_beat >= act.beats.size() - 1
-		adv.text = "系统绑定完成 · 开启新人生 →" if is_last else "继续 ▸"
+		adv.text = "醒来 · 开启新人生 →" if is_last else "继续 ▸"
 	else:
 		prologue.visible = false
 	# result 阶段 → 学段报告页
