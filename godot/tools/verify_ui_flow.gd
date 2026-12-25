@@ -38,7 +38,7 @@ func _initialize() -> void:
 	var sys_cnt := {"n": 0}
 	G.sys_line_shown.connect(func(_t): sys_cnt["n"] = sys_cnt["n"] + 1)
 	var guard := 0
-	while G.state.get("phase") == "story" and guard < 20:
+	while G.state.get("phase") == "story" and guard < 40:
 		guard += 1
 		G.story_advance()
 		await process_frame
