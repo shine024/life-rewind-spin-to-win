@@ -92,6 +92,13 @@
 ### T10 i18n ✅ 骨架（2026-12-25）
 - **产出**：`godot/i18n/translations.csv`（17 key × zh/en 骨架，en 占位=key）+ project.godot translation 注册；剩余中文按 data/*.json name/desc 抽 key 随 UI 全量批
 
+## V10 内容修订（2026-12-25）
+- [x] 去小学三学段，开局直接初一（划片普通初中，无小升初选校）——stages/tiers 数据 + 引擎 junior 链删除（a547372/2359961/4ebf6ea/f42c27f）
+- [x] 序章第四幕"醒来"：墙上 LED 电子钟 2001-09-03 06:58（web .led-clock 4d0d0eb + godot RichTextLabel 2561d00）
+- [x] 2001 年代审计：AI学习机→系统植入记忆卡（source:system 不落地）、错题打印机→错题活页夹；全部装备标 source（ac371c5）
+- [x] 经典学习内容：装备《怎样解题》/《新概念英语》/黄冈密卷/自制记忆卡片（Leitner）+ 方法 Polya 解题四步法（ac371c5/4ebf6ea/f42c27f）
+- [x] 验收全面更新：verify_config 11/22/5、序章 19 beats、学段 5×2 断言；parity 40/40 重跑全等；T9 平衡 V10 新基线（smart 普通本科 83/重蹈覆辙 17）（a547372/64fdca6/745da28）
+
 ---
 
 ## 四、已知留待项（网页母版未收口，Godot 可按需补）
