@@ -14,7 +14,7 @@ window.FMR_DATA = {
     "comeback": {
       "id": "comeback", "rank": 6, "name": "逆风翻盘", "icon": "📈",
       "cond": "985/重点本科 + 中后段逆袭 + 习惯 ≥4",
-      "text": "你不是天才。小学留过级，初中在普通学校里垫底过。但这一世你没有再放过任何一次机会：每一道错题、每一节自习、每一次早睡。录取结果出来的那晚，系统罕见地没有毒舌，只说了四个字：「卷宗已存。」上升的曲线不会说谎——你把一手普通的牌，打成了赢局。",
+      "text": "你不是天才。初中在普通学校里垫底过、留过级。但这一世你没有再放过任何一次机会：每一道错题、每一节自习、每一次早睡。录取结果出来的那晚，系统罕见地没有毒舌，只说了四个字：「卷宗已存。」上升的曲线不会说谎——你把一手普通的牌，打成了赢局。",
       "art": ["arrow_up", "school_gate", "figure"],
       "sysLine": "questDone",
       "past": "前世从重点中学划水到普通大学，再一路划水到猝死。这一世，你从谷底一路爬了上来。"
@@ -220,47 +220,81 @@ window.FMR_DATA = {
   items: {
   "equips": {
     "book":       { "id": "book", "name": "课外书", "icon": "📚", "w": 1, "h": 2, "price": 60, "hobby": "reading", "profNeed": 10,
+                    "source": "reality",
                     "fx": { "replace": { "reading": 0.30 } }, "desc": "触底边出口：玩耍格→阅读课外书 替换率 30%" },
     "bookset":    { "id": "bookset", "name": "书房套装", "icon": "🗄️", "w": 2, "h": 2, "price": 120,
+                    "source": "reality",
                     "fx": { "replace": { "reading": 0.40 }, "courseWeight": { "chinese": 1.10 }, "perWeek": { "mood": 0.5 } },
                     "desc": "触出口：玩耍→阅读 40%，语文课刷新 ×1.10，心情 +0.5/周（课外书升级版）" },
     "sports":     { "id": "sports", "name": "运动器材", "icon": "🏀", "w": 2, "h": 1, "price": 45, "hobby": "sports", "profNeed": 8,
+                    "source": "reality",
                     "fx": { "replace": { "sports": 0.25 }, "courseWeight": { "pe": 1.15 } }, "desc": "触出口：玩耍→体育运动 25%，体育课刷新权重 ×1.15" },
     "gym":        { "id": "gym", "name": "健身角", "icon": "🏋️", "w": 2, "h": 2, "price": 100,
+                    "source": "reality",
                     "fx": { "replace": { "sports": 0.35 }, "courseWeight": { "pe": 1.20 }, "perWeek": { "stamina": 1 } },
                     "desc": "触出口：玩耍→运动 35%，体育课刷新 ×1.20，体力 +1/周（运动器材升级版）" },
     "tablet":     { "id": "tablet", "name": "学习机", "icon": "💻", "w": 1, "h": 2, "price": 80, "hobby": "grind", "profNeed": 12,
+                    "source": "reality",
                     "fx": { "courseWeight": { "math": 1.20, "english": 1.20 }, "perWeek": { "stress": 0.5 } },
                     "desc": "触出口：数学/英语课时刷新权重 ×1.20，压力 +0.5/周" },
-    "aiTablet":   { "id": "aiTablet", "name": "AI学习机", "icon": "🤖", "w": 2, "h": 2, "price": 140,
+    "aiTablet":   { "id": "aiTablet", "name": "系统植入记忆卡", "icon": "🧠", "w": 2, "h": 2, "price": 140,
                     "fx": { "courseWeight": { "math": 1.25, "english": 1.25 }, "perWeek": { "stress": 0.3 } },
-                    "desc": "触出口：数学/英语课时刷新 ×1.25，压力 +0.3/周（学习机升级版）" },
+                    "source": "system",
+                    "desc": "触出口：数学/英语课时刷新 ×1.25，压力 +0.3/周（系统直接向宿主大脑推送课程；无实体，不产生现实交互）" },
     "hobbyact":   { "id": "hobbyact", "name": "爱好课", "icon": "🎨", "w": 1, "h": 1, "price": 55, "hobby": "hobby", "profNeed": 5,
+                    "source": "reality",
                     "fx": { "replace": { "hobbyact": 0.20 }, "perWeek": { "mood": 1 } }, "desc": "触出口：玩耍→爱好活动 20%，心情 +1/周" },
     "bagpack":    { "id": "bagpack", "name": "书包", "icon": "🎒", "w": 1, "h": 1, "price": 50,
+                    "source": "reality",
                     "fx": { "expand": 1 }, "desc": "购买后背包扩 1 列（可叠加，上限 6 列）" },
     "lockclip":   { "id": "lockclip", "name": "锁定夹", "icon": "🔒", "w": 1, "h": 1, "price": 30,
+                    "source": "reality",
                     "fx": { "lockCells": 1 }, "desc": "触出口：每周 1 个玩耍格不被替换" },
     "rerollcore": { "id": "rerollcore", "name": "重摇核心", "icon": "🎟️", "w": 1, "h": 1, "price": 35,
+                    "source": "reality",
                     "fx": { "rerollBonus": 1 }, "desc": "触出口：每周重摇次数 +1" },
-    "printer":    { "id": "printer", "name": "错题打印机", "icon": "🖨️", "w": 1, "h": 2, "price": 90,
+    "printer":    { "id": "printer", "name": "错题活页夹", "icon": "🗂️", "w": 1, "h": 2, "price": 90,
                     "fx": { "cuoBonus": 0.2, "clearBonus": 1 },
+                    "source": "reality",
                     "desc": "触出口：错题本效果 +20%，每周可清除负向 +1（重点校获取）" },
     "lamp":       { "id": "lamp", "name": "护眼灯", "icon": "💡", "w": 1, "h": 1, "price": 40,
+                    "source": "reality",
                     "fx": { "perWeek": { "brain": 0.3, "stress": -0.2 } }, "desc": "触出口：脑力 +0.3/周，压力 -0.2/周" },
     "timer":      { "id": "timer", "name": "计时器", "icon": "⏰", "w": 1, "h": 1, "price": 35,
+                    "source": "reality",
                     "fx": { "perWeek": { "efficiency": 0.5 } }, "desc": "触出口：效率 +0.5/周" },
     "wordcard":   { "id": "wordcard", "name": "单词卡", "icon": "🃏", "w": 1, "h": 1, "price": 40,
+                    "source": "reality",
                     "fx": { "courseWeight": { "english": 1.15 } }, "desc": "触出口：英语课刷新权重 ×1.15（外语校获取）" },
     "bank":       { "id": "bank", "name": "竞赛题库", "icon": "📕", "w": 1, "h": 2, "price": 100,
+                    "source": "reality",
                     "fx": { "courseWeight": { "math": 1.15 }, "perWeek": { "stress": 0.5 } },
                     "desc": "触出口：数学课刷新 ×1.15，压力 +0.5/周（实验校获取）" },
     "artset":     { "id": "artset", "name": "乐器/画笔", "icon": "🎹", "w": 1, "h": 1, "price": 50,
+                    "source": "reality",
                     "fx": { "perWeek": { "mood": 1, "hobby": 1 } }, "desc": "触出口：心情 +1/周，爱好熟练 +1/周（艺术校获取）" },
     "codebook":   { "id": "codebook", "name": "编程本", "icon": "💾", "w": 1, "h": 1, "price": 60,
+                    "source": "reality",
                     "fx": { "perWeek": { "logic": 0.5 } }, "desc": "触出口：逻辑 +0.5/周（理科校获取）" },
     "labkit":     { "id": "labkit", "name": "实验套装", "icon": "🧪", "w": 2, "h": 1, "price": 70,
+                    "source": "reality",
                     "fx": { "courseWeight": { "physics": 1.15, "chemistry": 1.15 } }, "desc": "触出口：物理/化学课刷新 ×1.15（理科校获取）" }
+    ,"polyaBook":  { "id": "polyaBook", "name": "《怎样解题》", "icon": "📘", "w": 1, "h": 2, "price": 85,
+                    "fx": { "courseWeight": { "math": 1.18 }, "perWeek": { "brain": 0.2 } },
+                    "source": "reality",
+                    "desc": "触出口：数学课刷新权重 ×1.18，脑力 +0.2/周（波利亚，1982 中译本）" },
+    "nce":         { "id": "nce", "name": "《新概念英语》", "icon": "📕", "w": 1, "h": 2, "price": 75,
+                    "fx": { "courseWeight": { "english": 1.18 }, "perWeek": { "brain": 0.2 } },
+                    "source": "reality",
+                    "desc": "触出口：英语课刷新权重 ×1.18，脑力 +0.2/周（外研社 1997 新版）" },
+    "huanggang":   { "id": "huanggang", "name": "黄冈密卷", "icon": "📗", "w": 1, "h": 1, "price": 65,
+                    "fx": { "courseWeight": { "math": 1.10, "physics": 1.10 }, "perWeek": { "stress": 0.4 } },
+                    "source": "reality",
+                    "desc": "触出口：数学/物理课刷新 ×1.10，压力 +0.4/周（刷卷代价）" },
+    "flashcard":   { "id": "flashcard", "name": "自制记忆卡片", "icon": "🗃️", "w": 1, "h": 2, "price": 70,
+                    "fx": { "courseWeight": { "chinese": 1.12, "english": 1.12 }, "perWeek": { "brain": 0.2 } },
+                    "source": "reality",
+                    "desc": "自习课手工制作、按遗忘周期分盒复习（Leitner 卡片盒）：语/英课刷新 ×1.12，脑力 +0.2/周" }
   },
   "consumables": {
     "sticker":     { "id": "sticker", "name": "错题订正贴", "icon": "🩹", "price": 25, "desc": "把习惯池/答题池里的一张负向行为永久移除；根治负向习惯并转化为思考" },
@@ -316,7 +350,7 @@ window.FMR_DATA = {
   }
 },
   methods: {
-  "order": ["cuotiben", "kewai", "mindmap", "pomodoro", "contest", "morning", "feynman", "cornell", "ebbinghaus", "metacog"],
+  "order": ["cuotiben", "kewai", "mindmap", "pomodoro", "contest", "morning", "feynman", "cornell", "ebbinghaus", "metacog", "polya"],
   "starters": ["cuotiben", "kewai"],
   "methods": {
     "cuotiben": {
@@ -377,6 +411,12 @@ window.FMR_DATA = {
       "unlock": { "desc": "已养成错题复盘习惯，且思考 ≥ 40", "cond": { "habit": "review", "thinking": 40 } },
       "desc": "考试全题 ×1.03→×1.05；每场 1 次把已答最低分题重算 ×1.25",
       "specRef": "§7.1 元认知复盘"
+    }
+    ,"polya": {
+      "id": "polya", "name": "Polya 解题四步法", "icon": "📐", "maxLv": 3,
+      "unlock": { "desc": "数学知识 ≥ C 级，且已养成错题复盘习惯", "cond": { "level": { "math": 3 }, "habit": "review" } },
+      "desc": "考试数学题 ×1.10→×1.16；相邻数学课思考 +0.3→+0.7/格",
+      "specRef": "§7.1 Polya 解题四步法"
     }
   }
 },
@@ -716,9 +756,6 @@ window.FMR_DATA = {
 ],
   stages: {
   "order": [
-    "primary_low",
-    "primary_mid",
-    "primary_high",
     "junior_y1",
     "junior_y23",
     "senior_y1",
@@ -726,127 +763,6 @@ window.FMR_DATA = {
     "senior_y3"
   ],
   "stages": {
-    "primary_low": {
-      "id": "primary_low",
-      "name": "小学低年级",
-      "short": "小学低",
-      "icon": "🎒",
-      "startGrade": "一年级",
-      "units": [
-        {
-          "kind": "daily",
-          "weeks": 8,
-          "label": "日常"
-        },
-        {
-          "kind": "daily",
-          "weeks": 8,
-          "label": "日常"
-        },
-        {
-          "kind": "exam",
-          "weeks": 6,
-          "examType": "final",
-          "label": "期末考试",
-          "subjects": [
-            "chinese",
-            "math",
-            "english"
-          ]
-        }
-      ],
-      "schedule": {
-        "chinese": 3,
-        "math": 3,
-        "pe": 1,
-        "meeting": 1
-      },
-      "after": {
-        "type": "stage"
-      }
-    },
-    "primary_mid": {
-      "id": "primary_mid",
-      "name": "小学中年级",
-      "short": "小学中",
-      "icon": "📚",
-      "startGrade": "三年级",
-      "units": [
-        {
-          "kind": "daily",
-          "weeks": 8,
-          "label": "日常"
-        },
-        {
-          "kind": "daily",
-          "weeks": 8,
-          "label": "日常"
-        },
-        {
-          "kind": "exam",
-          "weeks": 6,
-          "examType": "final",
-          "label": "期末考试",
-          "subjects": [
-            "chinese",
-            "math",
-            "english"
-          ]
-        }
-      ],
-      "schedule": {
-        "chinese": 3,
-        "math": 3,
-        "english": 2,
-        "pe": 1,
-        "self": 1
-      },
-      "after": {
-        "type": "stage"
-      }
-    },
-    "primary_high": {
-      "id": "primary_high",
-      "name": "小学高年级",
-      "short": "小学高",
-      "icon": "✏️",
-      "startGrade": "五年级",
-      "units": [
-        {
-          "kind": "daily",
-          "weeks": 8,
-          "label": "日常"
-        },
-        {
-          "kind": "daily",
-          "weeks": 8,
-          "label": "日常"
-        },
-        {
-          "kind": "exam",
-          "weeks": 6,
-          "examType": "final",
-          "label": "期末考试",
-          "subjects": [
-            "chinese",
-            "math",
-            "english"
-          ]
-        }
-      ],
-      "schedule": {
-        "chinese": 3,
-        "math": 3,
-        "english": 3,
-        "pe": 1,
-        "self": 1,
-        "meeting": 1
-      },
-      "after": {
-        "type": "school",
-        "gate": "junior"
-      }
-    },
     "junior_y1": {
       "id": "junior_y1",
       "name": "初一",
@@ -1070,6 +986,19 @@ window.FMR_DATA = {
         { "text": "「失败的话——回地府继续加班。别问加到多久。」", "art": "sys" }
       ]
     }
+    ,{
+      "id": "wake",
+      "title": "第四幕 · 醒来",
+      "icon": "⏰",
+      "scene": "家中卧室 · 2001年9月3日 周一",
+      "beats": [
+        { "text": "刺耳的闹钟把你拽出黑暗。你猛地睁眼——天花板、窗帘、贴着海报的墙。这是……小时候的房间？", "art": "room" },
+        { "text": "墙上电子钟红字安静地跳动：2001-09-03 06:58。", "art": "clock" },
+        { "text": "日历翻在 9 月 3 日，周一。书包立在床边，里面的课本还是崭新的——初一开学第一天。", "art": "calendar" },
+        { "text": "你攥了攥拳。重生了……回到了初中报到这一天。", "art": "dark" },
+        { "text": "「按学区划片，家门口的普通初中。督导，从今天开始。」系统的声音在耳边响起。", "art": "sys" }
+      ]
+    }
   ],
   "grade": "D-"
 },
@@ -1256,118 +1185,6 @@ window.FMR_DATA = {
       "stamp": "未达普通线",
       "minRatio": 0,
       "desc": "系统重启协议启动"
-    }
-  ],
-  "junior": [
-    {
-      "id": "j_putong",
-      "rank": 1,
-      "name": "普通初中",
-      "icon": "🏫",
-      "minRatio": 0.25,
-      "req": {},
-      "bonus": {
-        "stress": -5
-      },
-      "feature": "玩耍格 +1",
-      "gives": [
-        "基础教辅"
-      ]
-    },
-    {
-      "id": "j_zhongdian",
-      "rank": 2,
-      "name": "重点初中",
-      "icon": "🎓",
-      "minRatio": 0.52,
-      "req": {
-        "subjects": [
-          {
-            "subject": "math",
-            "levelIdx": 4
-          }
-        ]
-      },
-      "bonus": {
-        "brain": 5,
-        "expMult": 1.05
-      },
-      "feature": "课时 +1，自习多",
-      "gives": [
-        "错题本图纸",
-        "竞赛入门"
-      ]
-    },
-    {
-      "id": "j_shiyan",
-      "rank": 4,
-      "name": "实验初中",
-      "icon": "🧪",
-      "minRatio": 0.6,
-      "req": {
-        "subjects": [
-          {
-            "subject": "math",
-            "levelIdx": 5
-          }
-        ],
-        "thinking": 30
-      },
-      "bonus": {
-        "thinkMult": 1.1,
-        "stress": 5
-      },
-      "feature": "难题权重高",
-      "gives": [
-        "思维导图",
-        "竞赛训练"
-      ]
-    },
-    {
-      "id": "j_waiyu",
-      "rank": 3,
-      "name": "外语初中",
-      "icon": "🌐",
-      "minRatio": 0.56,
-      "req": {
-        "subjects": [
-          {
-            "subject": "english",
-            "levelIdx": 4
-          }
-        ]
-      },
-      "bonus": {
-        "subjectExp": {
-          "english": 1.1
-        }
-      },
-      "feature": "英语课时 +1",
-      "gives": [
-        "课外阅读",
-        "听力机"
-      ]
-    },
-    {
-      "id": "j_yishu",
-      "rank": 2,
-      "name": "艺术初中",
-      "icon": "🎨",
-      "minRatio": 0.48,
-      "req": {
-        "stats": {
-          "mood": 60
-        }
-      },
-      "bonus": {
-        "moodRecover": 1.1,
-        "spMult": 1.05
-      },
-      "feature": "爱好格替换率高",
-      "gives": [
-        "爱好课",
-        "画笔"
-      ]
     }
   ],
   "senior": [
