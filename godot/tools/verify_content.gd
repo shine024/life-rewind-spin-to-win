@@ -27,13 +27,13 @@ func _initialize() -> void:
 	# 2) 周事件池
 	if F.WEEK_EVENTS.size() != 20:
 		fails.append("WEEK_EVENTS = %d，应为 20" % F.WEEK_EVENTS.size())
-	if F.EXTRA_WEEK_EVENTS.size() != 23:
-		fails.append("EXTRA_WEEK_EVENTS = %d，应为 23（4 旧 + 8 年代 + 5 同学 + 6 家庭）" % F.EXTRA_WEEK_EVENTS.size())
+	if F.EXTRA_WEEK_EVENTS.size() != 22:
+		fails.append("EXTRA_WEEK_EVENTS = %d，应为 22（4 旧 + 8 年代 + 5 同学 + 5 家庭）" % F.EXTRA_WEEK_EVENTS.size())
 	if F.NEG_WEEK_EVENTS.size() != 4:
 		fails.append("NEG_WEEK_EVENTS = %d，应为 4" % F.NEG_WEEK_EVENTS.size())
 	if F.EXTRA_NEG_EVENTS.size() != 2:
 		fails.append("EXTRA_NEG_EVENTS = %d，应为 2（familyStorm + parentsFight）" % F.EXTRA_NEG_EVENTS.size())
-	if F.WEEK_EVENTS.size() == 20 and F.EXTRA_WEEK_EVENTS.size() == 23 and F.NEG_WEEK_EVENTS.size() == 4 and F.EXTRA_NEG_EVENTS.size() == 2:
+	if F.WEEK_EVENTS.size() == 20 and F.EXTRA_WEEK_EVENTS.size() == 22 and F.NEG_WEEK_EVENTS.size() == 4 and F.EXTRA_NEG_EVENTS.size() == 2:
 		print("PASS  周事件池：%d" % (F.WEEK_EVENTS.size() + F.EXTRA_WEEK_EVENTS.size()))
 
 	# 3) 同学名池

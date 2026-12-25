@@ -201,6 +201,12 @@
       meta.logics = carry.logics || meta.logics || [];
       meta.exp = carry.exp;
       meta.prep = carry.prep;
+      // V10.2 局内字段回写（endStage 已写 G.lastTierRank；eraFlags 为一次性年代事件标记，须跨学段保留）。
+      // 必须放在 ending 分支之前：该分支 newLifeReset 会把 lastTierRank/eraFlags 清零
+      meta.lastTierRank = G.lastTierRank;
+      meta.eraFlags = (G.eraFlags || []).slice();
+      meta.sarsWeeks = G.sarsWeeks || 0;
+      meta.weekEventUp = !!G.weekEventUp;
       const after = G.stageAfter || 'stage';
       const failed = (result.tier && (result.tier.rank || 0) === 0);
       if (failed) sysToast('retained');
@@ -269,6 +275,11 @@
     meta.exp = expAll;
     meta.bag = { level: G.bag.level, placed: G.bag.placed.map(p => ({ id: p.id, x: p.x, y: p.y, rot: p.rot, prof: p.prof || 0 })) };
     meta.equipSlots = G.equipSlots;
+    // V10.2 局内字段（与 engine.applyMetaToState 读的四个键一一对应）
+    meta.lastTierRank = G.lastTierRank;
+    meta.eraFlags = (G.eraFlags || []).slice();
+    meta.sarsWeeks = G.sarsWeeks || 0;
+    meta.weekEventUp = !!G.weekEventUp;
     saveMeta();
   }
 

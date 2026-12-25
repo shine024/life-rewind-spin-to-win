@@ -90,10 +90,32 @@
     { id: 'contestEv', name: '竞赛机会', icon: '🏆', desc: '本周数学课时经验 ×1.15（数学 ≥B 时出现）', cond: s => levelOfExp(s.exp.math) >= 4 },
     { id: 'artFest', name: '艺术节', icon: '🎭', desc: '本周心情 +10，积分 +20（有爱好时出现）', cond: s => (s.hobbies || []).length > 0 },
     { id: 'love', name: '早恋/暗恋', icon: '💌', desc: '青春期：心情 +10，效率 -5（可自然淡去）', cond: s => JUNIOR_PLUS.includes(s.stageId) },
-    { id: 'peExam', name: '体育中考', icon: '🏅', desc: '体力 ≥60：心情 +5；体力 <40：心情 -3（初三学年）', cond: s => s.stageId === 'junior_y23' }
+    { id: 'peExam', name: '体育中考', icon: '🏅', desc: '体力 ≥60：心情 +5；体力 <40：心情 -3（初三学年）', cond: s => s.stageId === 'junior_y23' },
+    // V10.2 B 批 · 年代事件线（eraYear/eraMonth 判定；一次性事件 once 键）
+    { id: 'olympicBid', name: '北京申奥成功', icon: '🎆', desc: '举国欢腾：心情 +10（开局一次性）', cond: s => !eraOnce(s, 'olympic') && s.round <= 2 && eraYear(s) >= 2001, once: 'olympic' },
+    { id: 'qqChat', name: 'QQ 网聊', icon: '💬', desc: '小企鹅上线：心情 +6', cond: s => JUNIOR_PLUS.includes(s.stageId) },
+    { id: 'jayAlbum', name: '周杰伦新专辑', icon: '🎧', desc: '随身听单曲循环：心情 +8', cond: s => eraYear(s) >= 2002 },
+    { id: 'yaoNba', name: '姚明登陆 NBA', icon: '🏀', desc: '本周体育课热血加倍（体育产出隐含）', cond: s => eraYear(s) >= 2002 },
+    { id: 'superGirl', name: '超级女声', icon: '🎤', desc: '全班都在追：心情 +8', cond: s => eraYear(s) === 2005 },
+    { id: 'phs', name: '家里买了小灵通', icon: '📞', desc: '联系方便：心情 +3，积分 +10（一次）', cond: s => !eraOnce(s, 'phs') && eraYear(s) >= 2003, once: 'phs' },
+    { id: 'sars', name: '非典停课', icon: '😷', desc: '停课两周：课时产出 ×0.8，心情 +5', cond: s => eraYear(s) === 2003 && eraMonth(s) >= 2 && eraMonth(s) <= 6 },
+    { id: 'netBan', name: '网吧严查', icon: '🚫', desc: '负面：压力 +4，积分 -10', cond: s => eraYear(s) >= 2002, neg: true },
+    // V10.2 C 批 · 同学点缀
+    { id: 'noteLend', name: '同学借笔记', icon: '📒', desc: 'TA 借走了你的笔记，还回来时夹了张字条', cond: s => JUNIOR_PLUS.includes(s.stageId) },
+    { id: 'dutyTogether', name: '一起值日', icon: '🧹', desc: '和同学打扫卫生：心情 +5，体力 -3', cond: s => JUNIOR_PLUS.includes(s.stageId) },
+    { id: 'paperNote', name: '传纸条', icon: '📄', desc: '上课传纸条被没收：心情 +4，压力 -2', cond: s => JUNIOR_PLUS.includes(s.stageId) },
+    { id: 'teased', name: '被起哄', icon: '😜', desc: '同学起哄你和 TA：心情 -3', cond: s => JUNIOR_PLUS.includes(s.stageId) },
+    { id: 'birthday', name: '同学生日', icon: '🎂', desc: '凑份子买礼物：心情 +6，积分 -10', cond: s => JUNIOR_PLUS.includes(s.stageId) },
+    // V10.2 D 批 · 家庭事件链
+    { id: 'reportGood', name: '成绩单签字·进步', icon: '✍️', desc: '爸妈很满意：积分 +20，心情 +5', cond: s => (s.lastTierRank != null && s.lastTierRank >= 2) },
+    { id: 'reportBad', name: '成绩单签字·下滑', icon: '📉', desc: '爸妈脸色不好：压力 +8，本周积分 -10%', cond: s => (s.lastTierRank != null && s.lastTierRank === 0), neg: true },
+    { id: 'houseTalk', name: '学区房话题', icon: '🏠', desc: '饭桌话题：好学校与学区房', cond: s => s.stageId === 'junior_y1' },
+    { id: 'newYearMoney', name: '压岁钱', icon: '🧧', desc: '过年的压岁钱：积分 +30', cond: s => (eraMonth(s) === 1 || eraMonth(s) === 2) && eraYear(s) >= 2002 },
+    { id: 'siblingShare', name: '哥哥的旧教辅', icon: '📖', desc: '旧书不旧：语/数课经验 ×1.05（一世）', cond: s => !eraOnce(s, 'sibling') && s.stageId === 'junior_y1', once: 'sibling' }
   ];
   const EXTRA_NEG_EVENTS = [
-    { id: 'familyStorm', name: '家庭变故', icon: '⛈️', neg: true, desc: '压力 +10，积分 -20（每世系统可兜底一次）', cond: () => true, rate: 0.04 }
+    { id: 'familyStorm', name: '家庭变故', icon: '⛈️', neg: true, desc: '压力 +10，积分 -20（每世系统可兜底一次）', cond: () => true, rate: 0.04 },
+    { id: 'parentsFight', name: '父母吵架', icon: '💢', neg: true, desc: '心情 -6，压力 +4（每世系统可兜底一次）', cond: () => true, rate: 0.03 }
   ];
   const NEG_WEEK_EVENTS = [
     { id: 'phone',  name: '沉迷手机', icon: '📱', neg: true, cond: s => (s.counters.playHeavyStreak || 0) >= 3, desc: '本周多 1 玩耍格，积分获取 -10%' },
@@ -785,6 +807,9 @@
   }
   // 学段结束：自然恢复 + 计算继承（返回 carry，app.js 写 meta；V9：9 科经验全量继承）
   function endStage(state) {
+    // V10.2：记录本学段 tier rank（≥2 进步 / 0 留级 / 1 平常），供下一学段 reportGood/reportBad 家庭事件判定；
+    // 由 app.js finalizeRun / syncMetaFromState 带回 meta，newLifeReset 清零
+    state.lastTierRank = (state.result && state.result.tier) ? (state.result.tier.rank || 0) : null;
     const st = state.stats;
     const recover = (state.schoolBonus && state.schoolBonus.moodRecover) || 1;
     st.stamina = clamp(r1(st.stamina + 10), 0, 100);
@@ -928,11 +953,13 @@
   function pickWeekEvent(state, rng) {
     for (const ev of NEG_WEEK_EVENTS.concat(EXTRA_NEG_EVENTS)) {
       const rate = ev.rate || NEG_EVENT_RATE;
-      try { if (ev.cond(state) && rng() < rate) return ev; } catch (e) { /* ignore */ }
+      try { if (ev.cond(state) && rng() < rate) { if (ev.once) eraMark(state, ev.once); return ev; } } catch (e) { /* ignore */ }
     }
     if (rng() < WEEK_EVENT_RATE) {
       const pool = WEEK_EVENTS.concat(EXTRA_WEEK_EVENTS.filter(ev => { try { return ev.cond(state); } catch (e) { return false; } }));
-      return pickOne(pool, rng);
+      const ev = pickOne(pool, rng);
+      if (ev && ev.once) eraMark(state, ev.once);
+      return ev;
     }
     return null;
   }
@@ -951,6 +978,9 @@
     }
     const evId = ev ? ev.id : null;
     if (evId === 'rankSwing') state.weekEventUp = rng() < 0.5;
+    // V10.2 非典停课：本周起连续两周课时产出 ×0.8（在此一次性置 2，computeDaily 结算时于 applyDaily 递减；
+    // 不能放 computeDaily 消费区——该函数被 inspectDailyCell 悬停路径反复调用）
+    if (evId === 'sars') state.sarsWeeks = 2;
     const feat = schoolFeature(state);
     const baseCourseN = 6 + (feat.courseBonus || 0);
     const courseN = (evId === 'sick' || evId === 'activity' || evId === 'phone') ? baseCourseN - 1 : baseCourseN;
@@ -1130,7 +1160,7 @@
     const evId = ev ? ev.id : null;
     const weekMathMult = evId === 'quiz' ? 1.3 : (evId === 'contestEv' ? 1.15 : 1);
     const spMultEvent = state.pendingSpMult || 1;
-    const spEventMod = evId === 'phone' ? 0.9 : 1;
+    let spEventMod = evId === 'phone' ? 0.9 : 1; // V10.2：let — reportBad（成绩单签字·下滑）会在消费区再打折
     // 负面 debuff：脑雾（脑力<30 经验×0.7）
     const brainFog = st.brain < 30 ? 0.7 : 1;
     const eqLvs = new Map((state.equippedMethods || []).map(id => [id, (state.methods.find(m => m.id === id) || {}).lv || 1]));
@@ -1278,7 +1308,7 @@
         agg.self.habitMult = bMult;
         let per = 0;
         for (const s of activeSubjects) {
-          const gain = selfBase * mult * tired * expMod * mMult * bMult * spring * v102ExpMult * v102SelfMult;
+          const gain = selfBase * mult * tired * expMod * mMult * bMult * spring * v102ExpMult * v102SelfMult * (state.sarsWeeks > 0 ? 0.8 : 1); // V10.2 sars 停课 ×0.8
           dExp[s] += gain;
           agg.self.expBy[s] = (agg.self.expBy[s] || 0) + gain;
           per = gain;
@@ -1346,7 +1376,10 @@
         if (course === 'chinese' || course === 'english') baseMod *= kewaiBase;
         if (course === 'chinese') baseMod *= morningBase;
         const subjMult = subjExpMult && subjExpMult[course] ? subjExpMult[course] : 1;
-        const gain = tileBase * expMod * baseMod * methodMult * habitMult * spring * subjMult * v102ExpMult * (course === 'chinese' ? v102ChineseMult : 1);
+        // V10.2：siblingShare（哥哥的旧教辅，一世）语/数 ×1.05；sars（停课两周）课时 ×0.8
+        const siblingMult = (state.eraFlags && state.eraFlags.includes('sibling') && (course === 'chinese' || course === 'math')) ? 1.05 : 1;
+        const sarsMult = state.sarsWeeks > 0 ? 0.8 : 1;
+        const gain = tileBase * expMod * baseMod * methodMult * habitMult * spring * subjMult * v102ExpMult * (course === 'chinese' ? v102ChineseMult : 1) * siblingMult * sarsMult;
         dExp[course] += gain;
         a.exp += gain;
         if (course === 'math') { mathBoostTiles += (adjPositiveCount(idx) >= 2 ? 1 : 0); }
@@ -1436,6 +1469,7 @@
     if (evId === 'love') { dStat.mood += 10; dStat.efficiency -= 5; }
     if (evId === 'peExam') { dStat.mood += st.stamina >= 60 ? 5 : (st.stamina < 40 ? -3 : 0); }
     if (evId === 'familyStorm') { dStat.stress += 10; spBonus -= 20; }
+    if (evId === 'parentsFight') { dStat.mood -= 6; dStat.stress += 4; } // V10.2 D 批负面
     // V10.2 A 批周事件
     if (evId === 'buddyHelp') { spBonus += 10; dStat.mood += 3; }
     if (evId === 'canteen') dStat.mood += 4;
@@ -1449,6 +1483,26 @@
     if (evId === 'morningRun') { dStat.stamina += 5; dStat.stress -= 2; }
     if (evId === 'boardNews') { dStat.mood += 5; spBonus += 8; }
     if (evId === 'rainDay') dStat.mood -= 3;
+    // V10.2 B 批年代事件（sars 的 sarsWeeks=2 在 spinDailyBoard 事件落定处赋值，此处只管心情）
+    if (evId === 'olympicBid') dStat.mood += 10;
+    if (evId === 'qqChat') dStat.mood += 6;
+    if (evId === 'jayAlbum') dStat.mood += 8;
+    if (evId === 'yaoNba') { dStat.stamina += 1; dStat.mood += 3; } // 体育格走 dStat 无经验产出，不用 v102PeMult
+    if (evId === 'superGirl') dStat.mood += 8;
+    if (evId === 'phs') { dStat.mood += 3; spBonus += 10; }
+    if (evId === 'sars') dStat.mood += 5;
+    if (evId === 'netBan') { dStat.stress += 4; spBonus -= 10; }
+    // V10.2 C 批同学事件
+    if (evId === 'noteLend') { dStat.mood += 3; spBonus += 5; }
+    if (evId === 'dutyTogether') { dStat.mood += 5; dStat.stamina -= 3; }
+    if (evId === 'paperNote') { dStat.mood += 4; dStat.stress -= 2; }
+    if (evId === 'teased') dStat.mood -= 3;
+    if (evId === 'birthday') { dStat.mood += 6; spBonus -= 10; }
+    // V10.2 D 批家庭事件
+    if (evId === 'reportGood') { spBonus += 20; dStat.mood += 5; }
+    if (evId === 'reportBad') { dStat.stress += 8; spEventMod = Math.min(spEventMod, 0.9); }
+    if (evId === 'houseTalk') { /* 纯演出，无数值 */ }
+    if (evId === 'newYearMoney') spBonus += 30;
 
     // 习惯习惯：全局属性/思考部分
     dStat.stamina += habitFx.stamina;
@@ -1549,6 +1603,8 @@
     for (const k of STAT_KEYS) state.stats[k] = clamp(r1(state.stats[k] + summary.statDelta[k]), 0, 100);
     if (state.energyRounds > 0) state.energyRounds -= 1;
     state.pendingSpMult = 1; // parent 事件的下周积分+20% 已用
+    // V10.2 sars：本周已按停课结算，剩余停课周数 -1（放 applyDaily 而非 computeDaily 末尾：后者被悬停预览反复调用）
+    if (state.sarsWeeks > 0) state.sarsWeeks -= 1;
     // 任务奖励：数学强化（当周数学经验 ×1.15）
     if (summary.pendingMathMult) {
       state.exp.math = r1(state.exp.math + summary.gains.math * (summary.pendingMathMult - 1));
@@ -3047,6 +3103,11 @@
     m.retainedThisLife = 0;
     m.statsCarry = { stamina: 0, brain: 0, mood: 0, stress: 0, efficiency: 0 };
     m.prep = 0;
+    // V10.2 本世局内字段清零：成绩单签字依据 / 一次性年代事件标记（申奥·小灵通·教辅按"一世"计）/ 停课剩余周 / 排名波动方向
+    m.lastTierRank = null;
+    m.eraFlags = [];
+    m.sarsWeeks = 0;
+    m.weekEventUp = false;
     return m;
   }
 
@@ -3064,6 +3125,7 @@
     MAX_METHODS, METHOD_ORDER, METHOD_OFFER_RATE, METHOD_UP_NEED, EPIPHANY_RATE,
     SUBJECT_IDS, STAT_KEYS, LEVELS, LEVEL_EXP, SUBJECTS, COURSES, PLAY_SYMBOLS, BASE_PLAY_IDS,
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
+    EXTRA_WEEK_EVENTS, EXTRA_NEG_EVENTS,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
     STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
