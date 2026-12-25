@@ -62,7 +62,7 @@ godot/
                              右督导台（工单/毒舌/考试进度/流水）/底部抽屉/演出带浮层/
                              序章层/选校页/选科页/结局页/学段报告页 + 选中换位/tooltip
 tools/（godot/tools/）
-├── verify_config.gd    T1 验收；附带 godot/data ↔ web/data 字节比对（防双节比对（防双份数据漂移）
+├── verify_config.gd    T1 验收；附带 godot/data ↔ web/data 字节比对（防双份数据漂移）
 ├── verify_save.gd      T3 验收（含脏 meta 清洗断言）
 ├── verify_ui_flow.gd   T4/T5 验收（实例化真实 main.tscn）
 ├── verify_full_life.gd T6-T8 验收（2 世全流程；Game 直驱不依赖 UI）
@@ -96,7 +96,7 @@ $GODOT --headless --path godot --script res://tools/verify_save.gd
 # T4/T5 UI 全流程（序章→盘面→结算→下一周→存档往返）
 $GODOT --headless --path godot --script res://tools/verify_ui_flow.gd
 
-# T6-T8 两世全流程（8 学段/选校/选科/结局）
+# T6-T8 两世全流程（5 学段/选校/选科/结局；V10 无小学）
 $GODOT --headless --path godot --script res://tools/verify_full_life.gd
 
 # T2 parity 对照（oracle 在 Node 侧；两边各跑 20 seed × 双策略后 diff 必须为空）
