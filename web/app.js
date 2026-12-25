@@ -207,6 +207,8 @@
       meta.eraFlags = (G.eraFlags || []).slice();
       meta.sarsWeeks = G.sarsWeeks || 0;
       meta.weekEventUp = !!G.weekEventUp;
+      meta.houseOwned = !!G.houseOwned;
+      meta.familyItems = (G.familyItems || []).slice();
       const after = G.stageAfter || 'stage';
       const failed = (result.tier && (result.tier.rank || 0) === 0);
       if (failed) sysToast('retained');
@@ -280,6 +282,8 @@
     meta.eraFlags = (G.eraFlags || []).slice();
     meta.sarsWeeks = G.sarsWeeks || 0;
     meta.weekEventUp = !!G.weekEventUp;
+    meta.houseOwned = !!G.houseOwned;
+    meta.familyItems = (G.familyItems || []).slice();
     saveMeta();
   }
 

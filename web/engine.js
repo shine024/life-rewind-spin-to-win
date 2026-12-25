@@ -111,11 +111,14 @@
     { id: 'reportBad', name: '成绩单签字·下滑', icon: '📉', desc: '爸妈脸色不好：压力 +8，本周积分 -10%', cond: s => (s.lastTierRank != null && s.lastTierRank === 0), neg: true },
     { id: 'houseTalk', name: '学区房话题', icon: '🏠', desc: '饭桌话题：好学校与学区房', cond: s => s.stageId === 'junior_y1' },
     { id: 'newYearMoney', name: '压岁钱', icon: '🧧', desc: '过年的压岁钱：积分 +30', cond: s => (eraMonth(s) === 1 || eraMonth(s) === 2) && eraYear(s) >= 2002 },
-    { id: 'siblingShare', name: '哥哥的旧教辅', icon: '📖', desc: '旧书不旧：语/数课经验 ×1.05（一世）', cond: s => !eraOnce(s, 'sibling') && s.stageId === 'junior_y1', once: 'sibling' }
+    { id: 'siblingShare', name: '哥哥的旧教辅', icon: '📖', desc: '旧书不旧：语/数课经验 ×1.05（一世）', cond: s => !eraOnce(s, 'sibling') && s.stageId === 'junior_y1', once: 'sibling' },
+    { id: 'tutorOffer', name: '爸妈请家教', icon: '👩‍🏫', desc: '成绩单之后：单科经验 +15%/周（一世）', cond: s => (s.lastTierRank != null && s.lastTierRank === 0) && !eraOnce(s, 'tutor'), once: 'tutor' },
+    { id: 'consoleGift', name: '考试季的游戏机', icon: '🎮', desc: '爸妈松口买了游戏机：心情 +10，压力 -5（一世）', cond: s => s.stageId === 'senior_y1' && !eraOnce(s, 'console'), once: 'console' },
+    { id: 'expectTalk', name: '父母的期望', icon: '🎯', desc: '望子成龙：任务奖励 +10%，压力 +3/周（一世）', cond: s => !eraOnce(s, 'expect') && (s.lastTierRank != null && s.lastTierRank >= 2), once: 'expect' }
   ];
   const EXTRA_NEG_EVENTS = [
-    { id: 'familyStorm', name: '家庭变故', icon: '⛈️', neg: true, desc: '压力 +10，积分 -20（每世系统可兜底一次）', cond: () => true, rate: 0.04 },
-    { id: 'parentsFight', name: '父母吵架', icon: '💢', neg: true, desc: '心情 -6，压力 +4（每世系统可兜底一次）', cond: () => true, rate: 0.03 }
+    { id: 'familyStorm', name: '家庭变故', icon: '⛈️', neg: true, desc: '压力 +10，积分 -20（每世首次系统兜底：损失减半）', cond: () => true, rate: 0.04, relief: 'familyRelief' },
+    { id: 'parentsFight', name: '父母吵架', icon: '💢', neg: true, desc: '心情 -6，压力 +4（每世首次系统兜底：损失减半）', cond: () => true, rate: 0.03, relief: 'fightRelief' }
   ];
   const NEG_WEEK_EVENTS = [
     { id: 'phone',  name: '沉迷手机', icon: '📱', neg: true, cond: s => (s.counters.playHeavyStreak || 0) >= 3, desc: '本周多 1 玩耍格，积分获取 -10%' },
@@ -346,6 +349,26 @@
     return out;
   })();
   const FAMILY_ITEMS = D.items.family; // §6.3 家庭/社会物品（事件用）
+  // ============ V10.2 R1：家庭/社会物品获得链 ============
+  const FAMILY_ITEM_IDS = Object.keys(FAMILY_ITEMS);
+  // 本世已获得的家庭物品（去重、一世一次）；state.familyItems 局内字段
+  function grantFamilyItem(state, id, events) {
+    if (!FAMILY_ITEMS[id]) return false;
+    if (!state.familyItems) state.familyItems = [];
+    if (state.familyItems.includes(id)) return false;
+    state.familyItems.push(id);
+    if (id === 'house' && !state.houseOwned) { state.houseOwned = true; }
+    if (events) events.push({ type: 'familyItem', id });
+    state.roundNotes.push({ type: 'event', text: `${FAMILY_ITEMS[id].icon} 获得家庭物品「${FAMILY_ITEMS[id].name}」：${FAMILY_ITEMS[id].desc}`, tone: 'item' });
+    return true;
+  }
+  function famCourseWeight(state, cid) {
+    const fam = state.familyItems || [];
+    let w = 1;
+    if (fam.includes('tutor') && cid === 'math') w *= 1.15;
+    if (fam.includes('cram') && (cid === 'chinese' || cid === 'english')) w *= 1.15;
+    return w;
+  }
   const SHOP_ORDER = ['bag1', 'bag2', 'bag3', 'book', 'sports', 'tablet', 'hobbyact', 'bagpack', 'lockclip', 'rerollcore', 'xueba', 'spring', 'sticker', 'reroll', 'energy', 'lockticket'];
   const SHOP_SECTIONS = [
     { name: '背包扩容', ids: ['bag1', 'bag2', 'bag3'] },
@@ -705,7 +728,7 @@
     if (q.reward && q.reward.expEngMult) summary.pendingEngMult = q.reward.expEngMult;
     if (q.reward && q.reward.stamina) state.stats.stamina = clamp(r1(state.stats.stamina + q.reward.stamina), 0, 100);
     if (q.reward && q.reward.think) state.thinking = clamp(r1(state.thinking + q.reward.think), 0, 100);
-    if (q.reward && q.reward.sp) state.sp = r1(state.sp + q.reward.sp);
+    if (q.reward && q.reward.sp) state.sp = r1(state.sp + q.reward.sp * ((state.familyItems || []).includes('expect') ? 1.1 : 1));
     if (q.reward && q.reward.methodProgress) { const m = state.methods.find(x => x.id === q.reward.methodProgress); if (m) m.progress = (m.progress || 0) + 1; }
     if (q.reward && q.reward.methodProgressAny) {
       let best = null;
@@ -802,6 +825,7 @@
       exp,
       counters: { clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0, listenHomework: 0, handupPlaced: 0, notesPlaced: 0 },
       eraFlags: [], sarsWeeks: 0, weekEventUp: false, lastTierRank: null,
+      familyItems: [],
       schoolHistory: [], currentSchool: null,
       bestTierRank: 0, bestTierName: '', endings: [],
       pastLife: { grade: 'D-', examGrade: 'D', habits: 0, mindset: '心态崩了', ending: '加班猝死' }, // §2.3 前世指标（结局对照用）
@@ -827,6 +851,8 @@
     state.sarsWeeks = Number(m.sarsWeeks) || 0;
     state.weekEventUp = !!m.weekEventUp;
     state.lastTierRank = (m.lastTierRank === 0 || m.lastTierRank) ? m.lastTierRank : null;
+    state.familyItems = (m.familyItems || []).filter(id => FAMILY_ITEMS[id]);
+    state.houseOwned = !!m.houseOwned; // R1：学区房跨学段延续（newLifeReset 换世清零）
     state.prep = clamp(Number(m.prep) || 0, 0, PREP_MAX);
     const bag = m.bag && typeof m.bag === 'object' ? m.bag : {};
     state.bag = {
@@ -974,7 +1000,8 @@
     const feat = schoolFeature(state);
     const pool = [];
     for (const cid of Object.keys(sch)) {
-      let w = (fx.courseWeight && fx.courseWeight[cid]) || 1;
+      const famW = famCourseWeight(state, cid);
+      let w = ((fx.courseWeight && fx.courseWeight[cid]) || 1) * famW;
       if (feat.weightMod && feat.weightMod[cid]) w *= feat.weightMod[cid];
       const times = Math.max(1, Math.round(sch[cid] * w));
       for (let i = 0; i < times; i++) pool.push(cid);
@@ -1494,6 +1521,14 @@
       for (const p of (state.bag && state.bag.placed) || []) p.prof = (p.prof || 0) + bagFx.perWeek.hobby;
     }
 
+    // V10.2 R1：家庭/社会物品每周效果
+    const famItems = state.familyItems || [];
+    if (famItems.includes('friends')) dStat.mood += 5;
+    if (famItems.includes('love')) { dStat.mood += 10; dStat.efficiency -= 5; }
+    if (famItems.includes('console')) { dStat.mood += 10; dStat.stress -= 5; }
+    if (famItems.includes('expect')) dStat.stress += 3;
+    if (famItems.includes('cram')) dStat.stress += 1;
+
     // 周事件固定效果
     if (evId === 'quiz') dStat.stress += 2;
     if (evId === 'praise') { dStat.mood += 5; dThink += 1; }
@@ -1505,8 +1540,16 @@
     if (evId === 'artFest') { dStat.mood += 10; spBonus += 20; }
     if (evId === 'love') { dStat.mood += 10; dStat.efficiency -= 5; }
     if (evId === 'peExam') { dStat.mood += st.stamina >= 60 ? 5 : (st.stamina < 40 ? -3 : 0); }
-    if (evId === 'familyStorm') { dStat.stress += 10; spBonus -= 20; }
-    if (evId === 'parentsFight') { dStat.mood -= 6; dStat.stress += 4; } // V10.2 D 批负面
+    if (evId === 'familyStorm') { // R1 兜底：每世首次损失减半
+      const first = !eraOnce(state, 'familyRelief');
+      dStat.stress += first ? 5 : 10; spBonus -= first ? 10 : 20;
+      if (first) { eraMark(state, 'familyRelief'); state.roundNotes.push({ type: 'event', text: '🛡️ 系统兜底：家庭变故首次损失减半', tone: 'item' }); }
+    }
+    if (evId === 'parentsFight') { // R1 兜底：每世首次损失减半
+      const first = !eraOnce(state, 'fightRelief');
+      dStat.mood -= first ? 3 : 6; dStat.stress += first ? 2 : 4;
+      if (first) { eraMark(state, 'fightRelief'); state.roundNotes.push({ type: 'event', text: '🛡️ 系统兜底：父母吵架首次损失减半', tone: 'item' }); }
+    }
     // V10.2 A 批周事件
     if (evId === 'buddyHelp') { spBonus += 10; dStat.mood += 3; }
     if (evId === 'canteen') dStat.mood += 4;
@@ -1536,10 +1579,13 @@
     if (evId === 'teased') dStat.mood -= 3;
     if (evId === 'birthday') { dStat.mood += 6; spBonus -= 10; }
     // V10.2 D 批家庭事件
-    if (evId === 'reportGood') { spBonus += 20; dStat.mood += 5; }
+    if (evId === 'reportGood') { spBonus += 20; dStat.mood += 5; grantFamilyItem(state, 'friends', []); }
     if (evId === 'reportBad') { dStat.stress += 8; spEventMod = Math.min(spEventMod, 0.9); }
-    if (evId === 'houseTalk') { /* 纯演出，无数值 */ }
-    if (evId === 'newYearMoney') spBonus += 30;
+    if (evId === 'houseTalk') { if (!grantFamilyItem(state, 'house', [])) {} } // 学区房话题：获得「名校学区房」通道（一世一次）
+    if (evId === 'newYearMoney') { spBonus += 30; grantFamilyItem(state, 'money', []); }
+    if (evId === 'tutorOffer') grantFamilyItem(state, 'tutor', []);
+    if (evId === 'consoleGift') grantFamilyItem(state, 'console', []);
+    if (evId === 'expectTalk') grantFamilyItem(state, 'expect', []);
 
     // 习惯习惯：全局属性/思考部分
     dStat.stamina += habitFx.stamina;
@@ -1615,7 +1661,7 @@
     for (const s of SUBJECT_IDS) gains[s] = r1(dExp[s]);
     const totalExp = r1(SUBJECT_IDS.reduce((t, s) => t + gains[s], 0));
     const negSpMult = (state.negativeHabits || []).includes('chatter') ? 0.95 : 1;
-    const spGain = r1(totalExp * SP_PER_EXP * habitFx.spMult * negSpMult * spEventMod * ebingSpBase * (schBonus.spMult || 1) + spBonus);
+    const spGain = r1(totalExp * SP_PER_EXP * habitFx.spMult * negSpMult * spEventMod * ebingSpBase * (schBonus.spMult || 1) * (famItems.includes('phone') ? 1.05 : 1) + spBonus);
     const statDelta = { stamina: r1(dStat.stamina), brain: r1(dStat.brain), mood: r1(dStat.mood), stress: r1(dStat.stress), efficiency: r1(dStat.efficiency) };
     const thinkingGain = r1(dThink);
 
@@ -2901,6 +2947,13 @@
       }
       return { ok: true, events: [{ type: 'buy', item: itemId }, { type: 'methodProgress', id: best.id, progress: best.progress, fromShop: true }] };
     }
+    if (itemId === 'tutor' || itemId === 'cram' || itemId === 'phone') {
+      if ((state.familyItems || []).includes(itemId)) return { ok: false, error: '本世已经拥有这件家庭物品了' };
+      state.sp = r1(state.sp - def.price);
+      const granted = grantFamilyItem(state, itemId, null);
+      if (!granted) { state.sp = r1(state.sp + def.price); return { ok: false, error: '获得失败' }; }
+      return { ok: true, events: [{ type: 'buy', item: itemId }] };
+    }
     return { ok: false, error: '该物品尚未实装' };
   }
 
@@ -3149,6 +3202,8 @@
     m.eraFlags = [];
     m.sarsWeeks = 0;
     m.weekEventUp = false;
+    m.familyItems = [];
+    m.houseOwned = false;
     return m;
   }
 
@@ -3181,6 +3236,7 @@
     METHOD_UNLOCK, checkMethodUnlocks, QUEST_ORDER, QUESTS, drawQuestOffer, acceptQuest, rejectQuest,
     CLASSMATE_NAMES, eraRangeOf, eraProgress, eraNow, eraYear, eraMonth, eraOnce, eraMark, classmateName,
     drawBehaviorPick, completeDrawReplace, usePrepSprint, useLockTicket, computeNegativeInteractions, useMindcard, useCheckup, useSprintCard, useQuestRefresh, useTalk, FAMILY_ITEMS,
+    FAMILY_ITEM_IDS, grantFamilyItem, famCourseWeight,
     bagEffects, bagSize: (typeof bagSize === 'function' ? bagSize : null), canPlaceBag: (typeof canPlaceBag === 'function' ? canPlaceBag : null),
     placeBagItem: (typeof placeBagItem === 'function' ? placeBagItem : null), removeBagItem: (typeof removeBagItem === 'function' ? removeBagItem : null), equipCells: (typeof equipCells === 'function' ? equipCells : null),
     createRun, startDaily, startExam, endDaily, setupDailyRound, setupExamRound, spinDailyBoard, spinExamBoard,
