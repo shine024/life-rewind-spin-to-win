@@ -1049,11 +1049,12 @@
     const isLastBeat = (ui.storyBeat || 0) >= act.beats.length - 1;
     const artMap = {
       office: '🏢', msg: '💬', dark: '🌑', judge: '⚖️', book: '📜', brush: '🖌️',
-      bind: '🔗', sys: '🤖', grade: '📉'
+      bind: '🔗', sys: '🤖', grade: '📉', room: '🛏️', clock: '⏰', calendar: '📅'
     };
     const beatsHtml = act.beats.map((b, i) => {
       const shown = i <= (ui.storyBeat || 0);
-      return `<div class="story-beat ${shown ? 'shown' : ''}"><span class="story-art">${artMap[b.art] || '✨'}</span><p>${esc(b.text)}</p></div>`;
+      const clockLed = b.art === 'clock' ? '<div class="led-clock">2001-09-03 06:58</div>' : '';
+      return `<div class="story-beat ${shown ? 'shown' : ''}"><span class="story-art">${artMap[b.art] || '✨'}</span><p>${esc(b.text)}</p>${clockLed}</div>`;
     }).join('');
     return `<div class="prologue-wrap">
       <div class="prologue-card">
@@ -1063,7 +1064,7 @@
         <div class="prologue-beats">${beatsHtml}</div>
         <div class="prologue-actions">
           ${isLast && isLastBeat
-            ? '<button class="btn primary big" data-act="story-advance">系统绑定完成 · 开启新人生 →</button>'
+            ? '<button class="btn primary big" data-act="story-advance">醒来 · 开启新人生 →</button>'
             : '<button class="btn primary big" data-act="story-advance">继续 ▸</button>'}
           <button class="btn ghost" data-act="story-skip">跳过序章 ≫</button>
         </div>
@@ -1615,7 +1616,7 @@
         // 逆袭标记：从普通校跃升到更高档
         const prev = meta.currentSchool;
         if (prev) {
-          const rankOf = (id) => ({ j_putong: 1, j_yishu: 2, j_zhongdian: 2, j_waiyu: 3, j_shiyan: 4, s_putong: 1, s_teyi: 2, s_zhongdian: 2, s_guoji: 3, s_wenke: 3, s_lique: 4 }[id] || 0);
+          const rankOf = (id) => ({ s_putong: 1, s_teyi: 2, s_zhongdian: 2, s_guoji: 3, s_wenke: 3, s_lique: 4 }[id] || 0);
           if (rankOf(sid) > rankOf(prev.id) && /putong/.test(prev.id)) meta.schoolJump = true;
         }
         meta.schoolHistory.push({ stage: G.stageId, school: sid, life: meta.life || 1 });

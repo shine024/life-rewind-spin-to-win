@@ -857,6 +857,11 @@ button, [draggable="true"] { -webkit-user-drag: element; }
 .story-beat.shown { opacity: 1; transform: none; }
 .story-art { font-size: 22px; line-height: 1.4; }
 .story-beat p { margin: 0; font-size: 14.5px; line-height: 1.7; color: #e8dcc0; }
+.led-clock { display: inline-block; margin: 6px 0 2px 30px; padding: 6px 12px;
+  font-family: 'Consolas', 'Courier New', monospace; font-size: 16px; letter-spacing: 3px;
+  color: #ff4136; background: #170605; border: 1px solid #40100c; border-radius: 4px;
+  text-shadow: 0 0 6px rgba(255, 65, 54, .55); animation: ledblink 2s steps(2) infinite; }
+@keyframes ledblink { 50% { opacity: .78; } }
 .prologue-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
 .prologue-dots { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
 .prologue-dots .dot { width: 8px; height: 8px; border-radius: 50%; background: #4a4234; }
