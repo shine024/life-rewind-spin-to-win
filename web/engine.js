@@ -608,7 +608,8 @@
   }
 
   // ============ 系统任务（0.6）：每周可选，接受/跳过 ============
-  const QUEST_ORDER = ['mathBoost', 'langAcc', 'exclaim', 'purify', 'steady', 'warnStamina', 'warnMind', 'combo'];
+  const QUEST_ORDER = ['mathBoost', 'langAcc', 'exclaim', 'purify', 'steady', 'warnStamina', 'warnMind', 'combo',
+    'perfectWeek', 'zeroNeg', 'fullNeighbor', 'engCorner', 'peGoal', 'cuoZero', 'warnMood', 'warnStress'];
   const QUESTS = {
     mathBoost: { id: 'mathBoost', kind: 'main', name: '周常·数学强化', icon: '🔢', desc: '本周数学课有 ≥2 格邻接 ≥2 个正向行为', rewardText: '本周数学经验 ×1.15', reward: { expMathMult: 1.15 } },
     langAcc:   { id: 'langAcc', kind: 'main', name: '周常·语言积累', icon: '📖', desc: '本周语文/英语课邻接「晨读」或「阅读课外书」', rewardText: '思考 +2', reward: { think: 2 } },
@@ -617,17 +618,30 @@
     steady:    { id: 'steady', kind: 'main', name: '状态·稳心态', icon: '🧘', desc: '周末结算时压力 ≤45', rewardText: '积分 +25', reward: { sp: 25 } },
     warnStamina: { id: 'warnStamina', kind: 'warn', name: '警告·体能', icon: '⚠️', desc: '体力 <35 时发布：本周课表必须包含体育课', rewardText: '完成无奖励；拒绝 → 效率 -10', penalty: { efficiency: -10 } },
     warnMind: { id: 'warnMind', kind: 'warn', name: '警告·心魔', icon: '🌀', desc: '负面 ≥2 时发布：本周必须清除 ≥1 张负向行为', rewardText: '完成无奖励；拒绝 → 下周积分 -20', penalty: { spNext: -20 } },
-    combo: { id: 'combo', kind: 'hidden', name: '隐藏·三科联动', icon: '🔮', desc: '本周同时触发语文/英语方法加成与数学方法加成', rewardText: '顿悟进度 +1（最低级未满级方法）', reward: { methodProgressAny: 1 } }
+    combo: { id: 'combo', kind: 'hidden', name: '隐藏·三科联动', icon: '🔮', desc: '本周同时触发语文/英语方法加成与数学方法加成', rewardText: '顿悟进度 +1（最低级未满级方法）', reward: { methodProgressAny: 1 } },
+    // V10.2 任务加厚
+    perfectWeek: { id: 'perfectWeek', kind: 'challenge', name: '挑战·满分周', icon: '💯', desc: '本周零负向落位且 ≥2 次感叹号', rewardText: '思考 +2、积分 +30', reward: { think: 2, sp: 30 } },
+    zeroNeg: { id: 'zeroNeg', kind: 'challenge', name: '挑战·心无杂念', icon: '🧘', desc: '本周负向行为 0 落位', rewardText: '顿悟进度 +1', reward: { methodProgressAny: 1 } },
+    fullNeighbor: { id: 'fullNeighbor', kind: 'challenge', name: '挑战·全邻接', icon: '🔗', desc: '本周 ≥4 个正向行为全部邻接课时', rewardText: '思考 +3', reward: { think: 3 } },
+    engCorner: { id: 'engCorner', kind: 'main', name: '周常·英语角', icon: '🗣️', desc: '本周 ≥2 格英语课邻接正向行为', rewardText: '本周英语经验 ×1.1', reward: { expEngMult: 1.1 } },
+    peGoal: { id: 'peGoal', kind: 'main', name: '周常·体育达标', icon: '⚽', desc: '本周课表含体育课且结算体力回升', rewardText: '体力 +5', reward: { stamina: 5 } },
+    cuoZero: { id: 'cuoZero', kind: 'main', name: '周常·错题清零', icon: '📕', desc: '本周错题本清除 ≥1 张负向', rewardText: '积分 +15', reward: { sp: 15 } },
+    warnMood: { id: 'warnMood', kind: 'warn', name: '警告·心情', icon: '💔', desc: '心情 <35 时发布：本周课表须含爱好/玩耍 ≥2 格', rewardText: '完成无奖励；拒绝 → 心情 -5', penalty: { mood: -5 } },
+    warnStress: { id: 'warnStress', kind: 'warn', name: '警告·压力', icon: '🌡️', desc: '压力 >70 时发布：本周玩耍格 ≤1 个', rewardText: '完成无奖励；拒绝 → 压力 +5', penalty: { stress: 5 } },
   };
   function drawQuestOffer(state, rng) {
     const events = [];
     const warnStaminaOk = state.stats.stamina < 35;
     const warnMindOk = (state.negativeHabits || []).length >= 2;
+    const warnMoodOk = state.stats.mood < 35;
+    const warnStressOk = state.stats.stress > 70;
     const challengeOk = rng() < 0.22;
     let pool = QUEST_ORDER.filter(id => QUESTS[id].kind !== 'challenge' && QUESTS[id].kind !== 'hidden' && QUESTS[id].kind !== 'warn');
     if (challengeOk) pool = QUEST_ORDER.filter(id => QUESTS[id].kind === 'challenge');
     if (warnStaminaOk && rng() < 0.5) pool = ['warnStamina'];
     if (warnMindOk && rng() < 0.5) pool = ['warnMind'];
+    if (warnMoodOk && rng() < 0.5) pool = ['warnMood'];
+    if (warnStressOk && rng() < 0.5) pool = ['warnStress'];
     if (!pool.length) return events;
     const id = pickOne(pool, rng);
     state.questOffer = id;
@@ -652,6 +666,14 @@
       state.pendingSpMult = 1 + q.penalty.spNext / 100 * 2; // 下周积分约 -20%（×0.8）
       events.push({ type: 'questPenalty', id: q.id, spNext: true });
     }
+    if (q && q.penalty && q.penalty.mood) {
+      state.stats.mood = clamp(r1(state.stats.mood + q.penalty.mood), 0, 100);
+      events.push({ type: 'questPenalty', id: q.id });
+    }
+    if (q && q.penalty && q.penalty.stress) {
+      state.stats.stress = clamp(r1(state.stats.stress + q.penalty.stress), 0, 100);
+      events.push({ type: 'questPenalty', id: q.id });
+    }
     return { ok: true, events };
   }
   // settleRound 里评估完成（computeDaily 已输出统计）
@@ -669,9 +691,19 @@
     if (q.id === 'combo') done = !!summary.comboOk;
     if (q.id === 'steady') done = state.stats.stress <= 45;
     if (q.id === 'warnStamina') done = (state.weekCourses || []).includes('pe');
+    if (q.id === 'perfectWeek') done = (summary.negPlacedCount || 0) === 0 && (summary.exclaimCount || 0) >= 2;
+    if (q.id === 'zeroNeg') done = (summary.negPlacedCount || 0) === 0;
+    if (q.id === 'fullNeighbor') done = (summary.posNeighborCount || 0) >= 4;
+    if (q.id === 'engCorner') done = (summary.engAdjCount || 0) >= 2;
+    if (q.id === 'peGoal') done = ((state.weekCourses || []).includes('pe')) && (summary.statDelta.stamina > 0);
+    if (q.id === 'cuoZero') done = (state.counters.weekClears || 0) >= 1;
+    if (q.id === 'warnMood') done = (summary.playCells || 0) >= 2;
+    if (q.id === 'warnStress') done = (summary.playCells || 0) <= 1;
     if (!done) return;
     state.quest = null;
     if (q.reward && q.reward.expMathMult) summary.pendingMathMult = q.reward.expMathMult;
+    if (q.reward && q.reward.expEngMult) summary.pendingEngMult = q.reward.expEngMult;
+    if (q.reward && q.reward.stamina) state.stats.stamina = clamp(r1(state.stats.stamina + q.reward.stamina), 0, 100);
     if (q.reward && q.reward.think) state.thinking = clamp(r1(state.thinking + q.reward.think), 0, 100);
     if (q.reward && q.reward.sp) state.sp = r1(state.sp + q.reward.sp);
     if (q.reward && q.reward.methodProgress) { const m = state.methods.find(x => x.id === q.reward.methodProgress); if (m) m.progress = (m.progress || 0) + 1; }
@@ -1218,17 +1250,20 @@
 
     const placed = [];
     const byCell = {};
+    // 任务统计（0.6）：数学强化 / 语言积累 / 感叹号 / 思考累计；V10.2 加负向落位/正向邻接/英语邻接/玩耍格
+    let mathBoostTiles = 0, langAccTiles = 0, exclaimCount = 0, mathThinkGain = 0, morningPlaced = 0, negPlacedCount = 0, posNeighborCount = 0, engAdjCount = 0, playCells = 0;
     for (const idx of HABIT_IDX) {
       const b = state.board[idx] && state.board[idx].behavior;
       if (!b) continue;
       const inst = { uid: b.uid, id: b.id, tier: b.tier || 1, placedAt: idx };
       placed.push(inst);
       byCell[idx] = inst;
+      const bDef = BEHAVIORS[b.id];
+      if (bDef && bDef.positive) posNeighborCount += (NEIGHBORS[idx].some(n => state.board[n].kind === 'course') ? 1 : 0);
+      else negPlacedCount += 1;
     }
     const cellInfo = {};
     const hasMethodAt = (idx, id) => NEIGHBORS[idx].some(n => { const c = state.board[n]; return c.zone === 'method' && c.method === id; });
-    // 任务统计（0.6）：数学强化 / 语言积累 / 感叹号 / 思考累计
-    let mathBoostTiles = 0, langAccTiles = 0, exclaimCount = 0, mathThinkGain = 0, morningPlaced = 0;
     const adjPositiveCount = (idx) => NEIGHBORS[idx].filter(n => { const b = byCell[n]; return b && BEHAVIORS[b.id] && BEHAVIORS[b.id].positive; }).length;
     const adjLangAcc = (idx) => NEIGHBORS[idx].some(n => {
       const b = byCell[n];
@@ -1384,6 +1419,7 @@
         a.exp += gain;
         if (course === 'math') { mathBoostTiles += (adjPositiveCount(idx) >= 2 ? 1 : 0); }
         if ((course === 'chinese' || course === 'english') && adjLangAcc(idx)) langAccTiles += 1;
+        if (course === 'english' && adjPositiveCount(idx) >= 1) engAdjCount += 1;
         if (gain >= 1) exclaimCount += 1;
         const tags = behTags(idx, b => b.id === 'listen' || b.id === 'notes' || b.id === 'homework' || b.id === 'daydream' || b.id === 'roughhouse' || (b.id === 'morning' && (course === 'chinese' || course === 'english')) || (b.id === 'handup' && course === 'math'));
         cellInfo[idx] = {
@@ -1401,6 +1437,7 @@
       if (cell.kind !== 'play') continue;
       const c = cell.content;
       playCounts[c] = (playCounts[c] || 0) + 1;
+      playCells += 1;
       if (c === 'play') dStat.mood += 1;
       else if (c === 'chat') { dStat.mood += 0.5; dStat.efficiency -= 0.5; }
       else if (c === 'reading') { dExp.chinese += 1 * expMod; dStat.brain += 0.5; }
@@ -1591,6 +1628,7 @@
       playCounts, cellInfo, placedCount: placed.length,
       mathThinkGain: r1(mathThinkGain), morningPlaced, exclaimCount,
       mathBoostCount: mathBoostTiles, langAccCount: langAccTiles,
+      negPlacedCount, posNeighborCount, engAdjCount, playCells,
       comboOk: comboKewai && comboMath
     };
   }
@@ -1608,6 +1646,9 @@
     // 任务奖励：数学强化（当周数学经验 ×1.15）
     if (summary.pendingMathMult) {
       state.exp.math = r1(state.exp.math + summary.gains.math * (summary.pendingMathMult - 1));
+    }
+    if (summary.pendingEngMult) {
+      state.exp.english = r1(state.exp.english + summary.gains.english * (summary.pendingEngMult - 1));
     }
     // counters
     const placedIds = HABIT_IDX.map(i => state.board[i] && state.board[i].behavior).filter(Boolean).map(b => b.id);
