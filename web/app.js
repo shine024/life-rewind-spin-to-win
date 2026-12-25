@@ -317,7 +317,7 @@
     return `<div class="menu-wrap">
       <section class="menu-hero">
         <div>
-          <span class="menu-kicker">🎡 满分系统绑定 · 网页验证版 0.6 · 小学中年级</span>
+          <span class="menu-kicker">🎡 满分系统绑定 · 网页验证版 0.6 · 初一到高三</span>
           <h1 class="menu-title">重开人生：转盘逆袭<small>Life Rewind: Spin to Win</small></h1>
           <p class="menu-tagline">「满分系统」绑定成功。每周摇一次 5×5 转盘：中央按<b>周课表</b>落课时、外圈落行为；<b>背包</b>里的装备触底边出口改写刷新与替换；行为邻接课时自动<b>点亮习惯</b>；完成<b>系统任务</b>拿奖励；负面行为纠缠会<b>固化负面习惯</b>。期末把知识等级、五维属性、思考与准备度兑现成<b>录取档</b>——不达标就重开一世，学段资产全部继承。</p>
           <div class="menu-actions">
@@ -339,7 +339,7 @@
         <div class="feature-card"><div class="f-icon">💡</div><h3>技能面板：习惯 / 方法 / 负面</h3><p>正向行为邻接课时累计满 4 点<b>自动点亮习惯</b>（跨周跨学段）；学习方法满足<b>组合条件</b>解锁、佩戴进四角（初始 2 槽，升学扩到 4）；负面行为纠缠固化<b>负面习惯</b>（浮躁/注意力分散/话痨），订正贴可根治并转化思考。</p></div>
         <div class="feature-card"><div class="f-icon">📋</div><h3>系统任务 + 学段继承</h3><p>每周可选 1 个<b>系统任务</b>（周常/挑战/警告），完成拿奖励、拒绝警告有惩罚；期末消耗<b>准备度</b>做单科冲刺。学段结束按比例继承属性、100% 继承思考 / 知识经验 / 习惯 / 方法 / 背包，重开一世再来。</p></div>
       </section>
-      <div class="menu-foot"><span>验证版范围：只做小学中年级一个学段；其他学段、6×6 盘面、拖拽放置与美术音效尚未实装。</span><span>建议桌面浏览器体验（Chrome / Edge）。</span></div>
+      <div class="menu-foot"><span>验证版范围：初一到高三全学段（V10）；6×6 盘面、拖拽放置与美术音效尚未实装。</span><span>建议桌面浏览器体验（Chrome / Edge）。</span></div>
     </div>`;
   }
 
@@ -470,7 +470,7 @@
       return `<button class="mini-btn" data-act="prep-sprint" data-subject="${s}" draggable="false" ${sprintAvail ? '' : 'disabled'} title="消耗 3 点准备度：本周${sub.name}基础分 ×1.1（每场 1 次）">${sub.icon} 冲刺</button>`;
     }).join('');
     return `<div class="panel exam-info-card">
-      <div class="panel-title">期末考试 <span class="sub">小学中年级 · 第 ${G.round}/${G.maxRound} 周</span></div>
+      <div class="panel-title">${G.examLabel || '期末考试'} <span class="sub">${(F.STAGE_CONFIG[G.stageId] || F.STAGE).name} · 第 ${G.round}/${G.maxRound} 周</span></div>
       <div class="exam-total"><b>${fmt1(ex.total)}</b><span>/ ${F.FULL_SCORE * 3} 分</span></div>
       ${rows}
       <div class="round-dots" style="margin-top:12px">${dots}</div>
@@ -1194,7 +1194,7 @@
     }).join('');
     return `<div class="school-wrap"><div class="school-card-head">
       <h1>${esc(stageName)}</h1>
-      <p class="school-sub">凭小学/初中成绩报考。普通校永远开放；更好的学校有总分与单科门槛。选校后校风加成贯穿下一学段。</p>
+      <p class="school-sub">凭中考成绩报考高中。普通校永远开放；更好的学校有总分与单科门槛。选校后校风加成贯穿下一学段。</p>
       ${meta.houseOwned ? '<div class="side-note ok">🏠 名校学区房生效：所有门槛 -10%</div>' : ''}
     </div><div class="school-grid">${rows}</div>
     <div class="school-actions"><button class="btn ghost" data-act="school-back">← 返回结算</button></div></div>`;
@@ -1415,7 +1415,7 @@
     }).join('');
     const shopRows = F.SHOP_SECTIONS.map(sec => `<tr><td><b>${sec.name}</b></td><td colspan="3">${sec.ids.map(id => { const d = shopDefOf(id); return `${d.icon}${d.name}(${d.price})`; }).join('、')}</td></tr>`).join('');
     return `<div class="modal-backdrop"><div class="modal rules-modal" role="dialog" aria-label="规则与系统说明">
-      <div class="rules-head"><div><h2>规则 & 满分系统说明</h2><p>网页验证版 0.6《重开人生：转盘逆袭》· 小学中年级：2 个日常局（各 8 周）+ 1 次期末（6 周），约 15–20 分钟</p></div><button class="btn ghost" data-act="close-rules">✕ 关闭</button></div>
+      <div class="rules-head"><div><h2>规则 & 满分系统说明</h2><p>网页验证版 0.6《重开人生：转盘逆袭》· 初一到高三 5 学段（V10）：日常局 + 期中/中考/一模/二模/高考，约 15–20 分钟</p></div><button class="btn ghost" data-act="close-rules">✕ 关闭</button></div>
       <div class="rules-body">
         <div class="rules-callout">0.6 核心变化：回合改为<b>周</b>；砍掉强制三选一弹窗改为<b>每周定向抽取</b>；新增<b>可变背包</b>（装备占格/旋转/出口邻接）、<b>技能面板</b>（习惯自动点亮、方法组合解锁+佩戴、负面习惯固化）、<b>系统任务</b>与<b>系统商城</b>；学段资产（属性偏移/思考/知识/习惯/方法/背包/准备度）跨世继承。</div>
 

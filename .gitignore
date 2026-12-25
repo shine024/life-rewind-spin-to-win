@@ -2,3 +2,4 @@ node_modules/
 web/tools/shot_*.png
 key/
 .workbuddy-ai/
+web/tools/state_v9_tmp.json

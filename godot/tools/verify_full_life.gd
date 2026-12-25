@@ -132,7 +132,7 @@ func _initialize() -> void:
 	else:
 		print("PASS  到达结局：%s（历经学段 %s）" % [ending_id, ", ".join(stage_seq)])
 	# V10：留级是合法路径（rank=0 → 同学段重跑），学段总数不定长。
-	# 结构断言：① 每世到达结局 ② 全 5 学段序列在 2 世内各出现 ≥1 次 ③ 留级只允许发生在 junior 学段（senior 无 gate 重考压力时不应锁死）。
+	# 结构断言：① 每世到达结局 ② 全 5 学段序列在 2 世内各出现 ≥1 次。
 	var seq_txt := "," + ", ".join(stage_seq).replace(" ", "") + ","
 	var seq_all_5 := true
 	for sid in ["junior_y1", "junior_y23", "senior_y1", "senior_y2", "senior_y3"]:

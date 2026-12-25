@@ -46,7 +46,7 @@
                     "fx": { "perWeek": { "efficiency": 0.5 } }, "desc": "触出口：效率 +0.5/周" },
     "wordcard":   { "id": "wordcard", "name": "单词卡", "icon": "🃏", "w": 1, "h": 1, "price": 40,
                     "source": "reality",
-                    "fx": { "courseWeight": { "english": 1.15 } }, "desc": "触出口：英语课刷新权重 ×1.15（外语校获取）" },
+                    "fx": { "courseWeight": { "english": 1.15 } }, "desc": "触出口：英语课刷新权重 ×1.15（国际高中获取）" },
     "bank":       { "id": "bank", "name": "竞赛题库", "icon": "📕", "w": 1, "h": 2, "price": 100,
                     "source": "reality",
                     "fx": { "courseWeight": { "math": 1.15 }, "perWeek": { "stress": 0.5 } },

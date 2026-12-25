@@ -103,7 +103,7 @@ func _build_top(top: Control) -> void:
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hb.add_theme_constant_override("separation", 18)
 	top.add_child(hb)
-	var stage_lbl := _label(hb, "小学中年级·三年级\n第3周/8 · 第1世", 14)
+	var stage_lbl := _label(hb, "初一·七年级\n第1周/12 · 第1世", 14)
 	stage_lbl.custom_minimum_size = Vector2(150, 0)
 	var stats_lbl := _label(hb, "体 46  脑 52  情 61  压 38  效 55", 13)
 	stats_lbl.custom_minimum_size = Vector2(300, 0)
