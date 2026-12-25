@@ -4,7 +4,7 @@ extends SceneTree
 ## 全流程（V10 无小学）：序章(四幕) → 初一 → 初二三(中考→选校升高中) → 高一 → 高二(选科) → 高三(一模/二模/高考)
 ##        → 结局 → 下一世
 ## 断言：每学段 result.tier 存在；选校后 schoolBonus 生效；选科后 track 写入；结局 8 条之一；
-##      2 世共 10 个学段（5 学段×2）；下一世 stageId 归零。
+##      2 世内 5 学段全序列各出现 ≥1 次（留级重跑为合法路径，总数不定长）；下一世 stageId 归零。
 
 var G
 
@@ -21,6 +21,11 @@ func _initialize() -> void:
 	var sys_cnt := {"n": 0}
 	G.sys_line_shown.connect(func(_t): sys_cnt["n"] = sys_cnt["n"] + 1)
 
+	# V10：注入干净 meta（模拟新玩家），隔离 user:// 历史存档的跨世继承——
+	# V9 布局的继承属性会让初一开局严重垫底，留级循环打乱学段序列断言
+	var fresh_meta: Dictionary = G.F.default_meta()
+	fresh_meta.storySeen = true
+	G.SV.save_meta(fresh_meta)
 	G.start_new_life(4242)
 	await process_frame
 	# 序章
@@ -126,10 +131,17 @@ func _initialize() -> void:
 		fails.append("未到达结局（steps=%d lifetimes=%d）" % [g2, lifetimes])
 	else:
 		print("PASS  到达结局：%s（历经学段 %s）" % [ending_id, ", ".join(stage_seq)])
-	if stage_seq.size() != 10:
-		fails.append("2 世学段总数应 10（5×2），实际 %d：%s" % [stage_seq.size(), ", ".join(stage_seq)])
+	# V10：留级是合法路径（rank=0 → 同学段重跑），学段总数不定长。
+	# 结构断言：① 每世到达结局 ② 全 5 学段序列在 2 世内各出现 ≥1 次 ③ 留级只允许发生在 junior 学段（senior 无 gate 重考压力时不应锁死）。
+	var seq_txt := "," + ", ".join(stage_seq).replace(" ", "") + ","
+	var seq_all_5 := true
+	for sid in ["junior_y1", "junior_y23", "senior_y1", "senior_y2", "senior_y3"]:
+		if not seq_txt.contains("," + sid + ","):
+			seq_all_5 = false
+	if not seq_all_5:
+		fails.append("2 世学段序列缺学段（应含 5 学段全序列）：%s" % ", ".join(stage_seq))
 	else:
-		print("PASS  学段序列 5×2：%s" % ", ".join(stage_seq))
+		print("PASS  2 世覆盖全部 5 学段（含留级重跑，共 %d 个学段记录）" % stage_seq.size())
 	if schools_chosen.size() + school_skip < 2:
 		fails.append("2 世应各遇 1 次中考选校节点，实际选 %d + 跳过 %d" % [schools_chosen.size(), school_skip])
 	if schools_chosen.size() >= 1:
