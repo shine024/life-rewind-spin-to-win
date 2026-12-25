@@ -86,6 +86,54 @@
     { id: 'doubt',  name: '心魔反问', icon: '🌀', neg: true, cond: s => (s.negativeHabits || []).length >= 2, desc: '本周思考获取减半' },
     { id: 'cold',   name: '感冒请假', icon: '🤧', neg: true, cond: s => s.stats.stamina < 40, desc: '本周体力 -6，行为落位少 1 张' }
   ];
+  // ============ V10.2 年代与同学点缀 ============
+  const CLASSMATE_NAMES = ['林小雨', '陈皓', '王梦琪', '赵子轩', '李思远', '周婷婷', '吴宇森', '郑凯'];
+  // 学段 → 日历段（重生 2001-09 初一开学；中考 2004-06、高考 2007-06）
+  // junior_y1: 2001-09 ~ 2002-07 | junior_y23: 2002-09 ~ 2004-06
+  // senior_y1: 2004-09 ~ 2005-07 | senior_y2: 2005-09 ~ 2006-07 | senior_y3: 2006-09 ~ 2007-06
+  function eraRangeOf(state) {
+    const sid = state.stageId;
+    if (sid === 'junior_y1') return { y0: 2001, m0: 9, y1: 2002, m1: 7 };
+    if (sid === 'junior_y23') return { y0: 2002, m0: 9, y1: 2004, m1: 6 };
+    if (sid === 'senior_y1') return { y0: 2004, m0: 9, y1: 2005, m1: 7 };
+    if (sid === 'senior_y2') return { y0: 2005, m0: 9, y1: 2006, m1: 7 };
+    if (sid === 'senior_y3') return { y0: 2006, m0: 9, y1: 2007, m1: 6 };
+    return { y0: 2001, m0: 9, y1: 2002, m1: 7 };
+  }
+  // 当前周在学段内的进度 0~1（unit 序 + round）
+  function eraProgress(state) {
+    const units = (STAGE_CONFIG[state.stageId] || { units: [{}] }).units;
+    const ui = Math.min(state.unitIndex || 0, units.length - 1);
+    let before = 0;
+    for (let i = 0; i < ui; i++) before += units[i].weeks || 8;
+    const cur = Math.min(state.round || 1, units[ui].weeks || 8);
+    const total = before + (units[ui].weeks || 8);
+    return Math.min(1, (before + cur) / Math.max(1, total));
+  }
+  // 日历年月插值：学段日历段 × 进度
+  function eraNow(state) {
+    const r = eraRangeOf(state);
+    const p = eraProgress(state);
+    const startM = (r.y0 - 2000) * 12 + r.m0;
+    const endM = (r.y1 - 2000) * 12 + r.m1;
+    const cur = Math.round(startM + (endM - startM) * p);
+    return { y: 2000 + Math.floor((cur - 1) / 12), m: ((cur - 1) % 12) + 1 };
+  }
+  function eraYear(state) { return eraNow(state).y; }
+  function eraMonth(state) { return eraNow(state).m; }
+  function eraOnce(state, flag) { // 一次性年代事件门
+    if (!state.eraFlags) state.eraFlags = [];
+    return state.eraFlags.includes(flag);
+  }
+  function eraMark(state, flag) {
+    if (!state.eraFlags) state.eraFlags = [];
+    if (!state.eraFlags.includes(flag)) state.eraFlags.push(flag);
+  }
+  function classmateName(state, rng) { // 同学事件取名（同 seed 两侧一致）
+    const pool = CLASSMATE_NAMES;
+    const i = Math.floor(rng() * pool.length) % pool.length;
+    return pool[i];
+  }
   const PREP_MAX = 20;        // 学习准备度上限
   const PREP_SPRINT_COST = 3; // 考试冲刺消耗
   const DRAW_FREE_PER_WEEK = 1; // 每周免费定向抽取次数
@@ -683,6 +731,7 @@
       thinking: 0, logic: 0, logics: [],
       exp,
       counters: { clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0, listenHomework: 0, handupPlaced: 0, notesPlaced: 0 },
+      eraFlags: [], sarsWeeks: 0, weekEventUp: false, lastTierRank: null,
       schoolHistory: [], currentSchool: null,
       bestTierRank: 0, bestTierName: '', endings: [],
       pastLife: { grade: 'D-', examGrade: 'D', habits: 0, mindset: '心态崩了', ending: '加班猝死' }, // §2.3 前世指标（结局对照用）
@@ -704,6 +753,10 @@
     state.equippedMethods = (Array.isArray(m.equippedMethods) ? m.equippedMethods : STARTER_METHODS.slice())
       .filter(id => owned.some(x => x.id === id)).slice(0, 4);
     state.counters = Object.assign({ clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0, listenHomework: 0, handupPlaced: 0, notesPlaced: 0 }, m.counters || {});
+    state.eraFlags = Array.isArray(m.eraFlags) ? m.eraFlags.slice() : [];
+    state.sarsWeeks = Number(m.sarsWeeks) || 0;
+    state.weekEventUp = !!m.weekEventUp;
+    state.lastTierRank = (m.lastTierRank === 0 || m.lastTierRank) ? m.lastTierRank : null;
     state.prep = clamp(Number(m.prep) || 0, 0, PREP_MAX);
     const bag = m.bag && typeof m.bag === 'object' ? m.bag : {};
     state.bag = {
@@ -2989,6 +3042,7 @@
     expectedItemHits, statMods, examStat, examMethod,
     defaultMeta, applyMetaToState, endStage, NEG_HABITS, NEG_HABIT_ORDER,
     METHOD_UNLOCK, checkMethodUnlocks, QUEST_ORDER, QUESTS, drawQuestOffer, acceptQuest, rejectQuest,
+    CLASSMATE_NAMES, eraRangeOf, eraProgress, eraNow, eraYear, eraMonth, eraOnce, eraMark, classmateName,
     drawBehaviorPick, completeDrawReplace, usePrepSprint, useLockTicket, computeNegativeInteractions, useMindcard, useCheckup, useSprintCard, useQuestRefresh, useTalk, FAMILY_ITEMS,
     bagEffects, bagSize: (typeof bagSize === 'function' ? bagSize : null), canPlaceBag: (typeof canPlaceBag === 'function' ? canPlaceBag : null),
     placeBagItem: (typeof placeBagItem === 'function' ? placeBagItem : null), removeBagItem: (typeof removeBagItem === 'function' ? removeBagItem : null), equipCells: (typeof equipCells === 'function' ? equipCells : null),
