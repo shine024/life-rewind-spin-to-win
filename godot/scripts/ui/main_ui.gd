@@ -72,6 +72,11 @@ func _build_static_ui() -> void:
 	_build_bag(bag_layer)
 	_build_methods(methods_layer)
 	_build_subject_pick(subject_layer)
+	# R7 epilogue 尾声幕（全屏黑场，盖 EndingLayer）
+	var epilogue_layer := _panel("EpilogueLayer", Vector2(0, 0), Vector2(1280, 720))
+	epilogue_layer.visible = false
+	epilogue_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_build_epilogue(epilogue_layer)
 
 
 func _panel(node_name: String, pos: Vector2, size: Vector2) -> Control:
@@ -729,15 +734,22 @@ func _refresh_track_btns(layer: Control) -> void:
 	confirm_btn.disabled = not (sel.size() == 3 and has_first)
 	confirm_btn.text = "确认选科 →" if sel.size() == 3 else "已选 %d/3（须含物理或历史）" % sel.size()
 
-# ---- 结局页 ----
+# ---- 结局页（R7 对齐 web renderEndingPage：art 场景 / 六行统计 / 知识 chips / 毒舌台词 / 历世） ----
+const ART_MAP := {
+	"school_gate": "🏫", "sunshine": "☀️", "figure": "🧑‍🎓", "sys_bubble": "🤖",
+	"arrow_up": "📈", "classroom": "🪟", "sunset": "🌇", "easel": "🎨", "field": "⚽",
+	"plane": "✈️", "globe": "🌏", "office": "🏢", "trees": "🌳", "desk": "🖥️",
+	"hell_gate": "👺", "dark": "🌑", "judge": "⚖️", "book": "📜", "gold_light": "✨",
+}
+
 func _build_ending(layer: Control) -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0.05, 0.04, 0.03, 0.9)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(dim)
 	var card := PanelContainer.new()
-	card.position = Vector2(190, 50)
-	card.size = Vector2(900, 620)
+	card.position = Vector2(190, 24)
+	card.size = Vector2(900, 672)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("faf6ec")
 	sb.set_corner_radius_all(16)
@@ -746,43 +758,230 @@ func _build_ending(layer: Control) -> void:
 	card.add_theme_stylebox_override("panel", sb)
 	layer.add_child(card)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 5)
 	card.add_child(vb)
-	var icon_title := _label(vb, "", 26, Color("b9831f"))
-	var body := _label(vb, "", 15)
-	body.custom_minimum_size = Vector2(840, 230)
+	var icon_title := _label(vb, "", 24, Color("b9831f"))
+	var cond_lbl := _label(vb, "", 12, Color("857c6d"))
+	var art_lbl := _label(vb, "", 28)
+	art_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var body := _label(vb, "", 14)
+	body.custom_minimum_size = Vector2(840, 122)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var stats_lbl := _label(vb, "", 13, Color("4b463c"))
-	var past_lbl := _label(vb, "", 14, Color("223b5e"))
-	past_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var sys_lbl := _label(vb, "", 13, Color("b83730"))
+	var past_lbl := _label(vb, "", 13, Color("223b5e"))
+	past_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# 六行统计：2×3 网格（对齐 web ending-stats 六行）
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 2)
+	vb.add_child(grid)
+	var stat_lbls: Array = []
+	for i in range(6):
+		stat_lbls.append(_label(grid, "", 13, Color("4b463c")))
+	var know_lbl := _label(vb, "", 13, Color("223b5e"))
 	var hist_lbl := _label(vb, "", 12, Color("857c6d"))
-	var next_btn := _button(vb, "判官合上卷宗 · 开启下一世 →", 16, Color("b83730"), Color("fffdf8"))
-	next_btn.pressed.connect(func():
-		layer.visible = false
-		Game.start_next_life())
+	var next_btn := _button(vb, "判官合上卷宗 · 开启下一世 →", 15, Color("b83730"), Color("fffdf8"))
+	# R7：首次点击不立即开新世——先播 epilogue 尾声幕（beats 空则直通）
+	next_btn.pressed.connect(_epilogue_start)
 	layer.set_meta("icon_title", icon_title)
+	layer.set_meta("cond", cond_lbl)
+	layer.set_meta("art", art_lbl)
 	layer.set_meta("body", body)
-	layer.set_meta("stats", stats_lbl)
-	layer.set_meta("past", past_lbl)
 	layer.set_meta("sys", sys_lbl)
+	layer.set_meta("past", past_lbl)
+	layer.set_meta("stats", stat_lbls)
+	layer.set_meta("know", know_lbl)
 	layer.set_meta("hist", hist_lbl)
+
+
+func _subj_name(s: String) -> String:
+	var sub: Dictionary = Game.F.SUBJECTS.get(s, {})
+	return str(sub.get("name", s)) if not sub.is_empty() else s
+
 
 func _ending_refresh(layer: Control) -> void:
 	var e: Dictionary = Game.last_ending()
 	if e.is_empty():
 		return
-	(layer.get_meta("icon_title") as Label).text = "%s %s（lifeScore %d）" % [str(e.icon), str(e.name), int(e.lifeScore)]
+	var endings_list: Array = Game.meta.get("endings") if Game.meta.get("endings") is Array else []
+	(layer.get_meta("icon_title") as Label).text = "%s %s（第 %d 世）" % [str(e.icon), str(e.name), endings_list.size()]
+	(layer.get_meta("cond") as Label).text = "%s · 录取：%s" % [str(e.cond), str(e.uniName)]
+	# art 场景行（web ART_MAP 同款 emoji 表）
+	var art_arr: Array = e.art if e.art is Array else []
+	var art_parts: Array = []
+	for a in art_arr:
+		art_parts.append(str(ART_MAP.get(str(a), "✨")))
+	(layer.get_meta("art") as Label).text = "  ".join(art_parts)
 	(layer.get_meta("body") as Label).text = str(e.text)
+	# 毒舌行：渲染实际台词（对齐 web F.sysLine(e.sysLine, Math.random)），非原始 key
+	(layer.get_meta("sys") as Label).text = "🤖 %s" % Game.F.sys_line(str(e.sysLine), Game.rng)
+	(layer.get_meta("past") as Label).text = "与前世的对照：%s" % str(e.past)
+	# 六行统计（顺序对齐 web：评分/学力/习惯/选科/负面/距满分）
 	var track_arr: Array = e.track if e.track is Array else []
-	(layer.get_meta("stats") as Label).text = "学力 %d · 习惯 %d · 负面 %d · 大学 %s · 选科 %s" % [int(e.academic), int(e.habitN), int(e.negN), str(e.uniName), "、".join(track_arr)]
-	(layer.get_meta("past") as Label).text = "前世对照：%s" % str(e.past)
-	(layer.get_meta("sys") as Label).text = "督导仪：%s" % str(e.sysLine)
-	var hist: Array = []
-	var endings_list: Array = Game.meta.get("endings", [])
+	var track_txt := "—"
+	if not track_arr.is_empty():
+		var tnames: Array = []
+		for s in track_arr:
+			tnames.append(_subj_name(str(s)))
+		track_txt = "+".join(tnames)
+	var stat_lines: Array = [
+		"人生评分 %d/100" % int(e.lifeScore),
+		"学力 %d" % int(e.academic),
+		"习惯 %d 项" % int(e.habitN),
+		"选科 %s" % track_txt,
+		"负面残留 %d 项" % int(e.negN),
+		"距满分 %d 分" % int(e.nextGap),
+	]
+	var stat_lbls: Array = layer.get_meta("stats")
+	for i in range(6):
+		(stat_lbls[i] as Label).text = str(stat_lines[i])
+	# 知识 chips：exp>0 →「语 B+」（subject 首字 + 等级 key，对齐 web ending-know）
+	var know: Array = e.knowledge if e.knowledge is Array else []
+	var know_parts: Array = []
+	for k in know:
+		if k is Dictionary and float(k.get("exp", 0)) > 0:
+			var kidx := int(float(k.get("idx", 0)))
+			var lvl: Dictionary = Game.F.LEVELS[kidx] if kidx >= 0 and kidx < Game.F.LEVELS.size() else {}
+			know_parts.append("%s %s" % [_subj_name(str(k.get("subject", ""))).substr(0, 1), str(lvl.get("key", ""))])
+	(layer.get_meta("know") as Label).text = ("知识：" + "  ".join(know_parts)) if not know_parts.is_empty() else ""
+	# 历世 chips（对齐 web ending-history：第 N 世 · name · score 分）
+	var hist_parts: Array = []
 	for h in endings_list.slice(-6):
-		hist.append("第%s世 %s(%s分)" % [str(int(h.life)), str(h.name), str(int(h.score))])
-	(layer.get_meta("hist") as Label).text = "历世：" + "；".join(hist)
+		hist_parts.append("第 %d 世 · %s · %d 分" % [int(float(h.get("life", 1))), str(h.get("name", "")), int(float(h.get("score", 0)))])
+	(layer.get_meta("hist") as Label).text = ("历世：\n" + "\n".join(hist_parts)) if not hist_parts.is_empty() else ""
+
+
+# ---- R7 epilogue 尾声幕（结局确认 → 判官合卷 → 下一世预告；纯表现层零 rng） ----
+var _ep_idx := 0
+var _ep_tween: Tween = null
+
+
+func _build_epilogue(layer: Control) -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(0.04, 0.035, 0.03, 0.94)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	# 本世高光回放行（三件，渲染层从 ending 已有字段拼）
+	var hl := _label(layer, "", 12, Color("8a7d63"))
+	hl.position = Vector2(240, 288)
+	hl.custom_minimum_size = Vector2(800, 0)
+	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# 中央 beat 文字（15px 居中，maxwidth 800 ≈ web 640 文字区）
+	var beat := _label(layer, "", 15, Color("f7f2e6"))
+	beat.position = Vector2(240, 320)
+	beat.custom_minimum_size = Vector2(800, 0)
+	beat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	beat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# 底部提示 + 右上「跳过 »」
+	var tip := _label(layer, "点击快进 · Esc 跳过", 11, Color("5f5544"))
+	tip.position = Vector2(520, 672)
+	var skip_btn := _button(layer, "跳过 »", 12, Color("2a251d"), Color("f7f2e6"))
+	skip_btn.position = Vector2(1170, 14)
+	skip_btn.pressed.connect(func(): _epilogue_end())
+	# 点击层任意处：快速过（直接跳到末拍）
+	layer.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			_epilogue_tap())
+	layer.set_meta("hl", hl)
+	layer.set_meta("beat", beat)
+
+
+func _epilogue_start() -> void:
+	var beats: Array = Game.epilogue_beats()
+	if beats.is_empty():
+		_epilogue_next_life()   # 老档无 epilogue 数据：直通下一世
+		return
+	_ep_idx = 0
+	var layer := $EpilogueLayer
+	(layer.get_meta("hl") as Label).text = _epilogue_highlights()
+	layer.modulate.a = 1.0
+	layer.visible = true
+	_epilogue_beat_show(0, false)
+
+
+func _epilogue_beat_show(i: int, fast: bool) -> void:
+	var beats: Array = Game.epilogue_beats()
+	if beats.is_empty():
+		return
+	_ep_idx = i
+	var beat: Label = $EpilogueLayer.get_meta("beat")
+	beat.modulate.a = 0.0
+	beat.text = str(beats[i])
+	if _ep_tween:
+		_ep_tween.kill()
+	_ep_tween = create_tween()
+	var fade_in := 0.2 if fast else 0.6   # 每拍淡入 600ms（快进 200ms）
+	var hold := 0.45 if fast else 1.4      # 停 1400ms
+	_ep_tween.tween_property(beat, "modulate:a", 1.0, fade_in)
+	_ep_tween.tween_interval(hold)
+	if i + 1 < beats.size():
+		_ep_tween.tween_callback(func(): _epilogue_beat_show(i + 1, fast))
+	else:
+		_ep_tween.tween_interval(0.8)      # 末拍后 800ms 淡出
+		_ep_tween.tween_callback(func(): _epilogue_end())
+
+
+func _epilogue_tap() -> void:
+	if not $EpilogueLayer.visible:
+		return
+	var beats: Array = Game.epilogue_beats()
+	if _ep_idx >= beats.size() - 1:
+		_epilogue_end()
+	else:
+		_epilogue_beat_show(beats.size() - 1, true)   # 快速过：直接跳到末拍
+
+
+func _epilogue_end() -> void:
+	if not $EpilogueLayer.visible:
+		return
+	if _ep_tween:
+		_ep_tween.kill()
+		_ep_tween = null
+	var layer := $EpilogueLayer
+	var tw := create_tween()
+	tw.tween_property(layer, "modulate:a", 0.0, 0.4)   # 层 0.4s 淡出
+	tw.tween_callback(func():
+		layer.visible = false
+		layer.modulate.a = 1.0
+		_epilogue_next_life())
+
+
+func _epilogue_next_life() -> void:
+	$EndingLayer.visible = false
+	Game.start_next_life()
+
+
+## 本世三件高光（录取/选科/最强科，对齐 web epilogueHighlights；零 rng 固定拼法）
+func _epilogue_highlights() -> String:
+	var e: Dictionary = Game.last_ending()
+	if e.is_empty():
+		return ""
+	var hl: Array = []
+	var uni := str(e.get("uniName", "—"))
+	if uni != "—" and uni != "":
+		hl.append("录取 " + uni)
+	var track_arr: Array = e.track if e.track is Array else []
+	if not track_arr.is_empty():
+		var tnames: Array = []
+		for s in track_arr:
+			tnames.append(_subj_name(str(s)))
+		hl.append("选科 " + "+".join(tnames))
+	var know: Array = e.knowledge if e.knowledge is Array else []
+	var best: Dictionary = {}
+	for k in know:
+		if k is Dictionary and float(k.get("exp", 0)) > 0:
+			if best.is_empty() or float(k.get("idx", 0)) > float(best.get("idx", 0)):
+				best = k
+	if not best.is_empty():
+		var lvl: Dictionary = Game.F.LEVELS[int(float(best.get("idx", 0)))]
+		hl.append("%s %s" % [_subj_name(str(best.get("subject", ""))), str(lvl.get("key", ""))])
+	return ("本世 · " + " · ".join(hl)) if not hl.is_empty() else ""
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if $EpilogueLayer.visible and event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+		_epilogue_end()
 
 # ---- 学段报告页（result 确认） ----
 func _build_result(layer: Control) -> void:

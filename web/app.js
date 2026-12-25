@@ -12,7 +12,7 @@
   let meta = loadMeta();
   let rollTimer = null;
   let rollTicker = null;
-  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false };
+  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false, epilogue: { shown: false, beatIdx: 0 } };
 
   // ============ 存储 ============
   function defaultMeta() { return F.defaultMeta(); }
@@ -72,7 +72,7 @@
     return null;
   }
   function resetUi() {
-    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0 };
+    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, epilogue: { shown: false, beatIdx: 0 } };
     clearTimeout(rollTimer); rollTimer = null;
     stopRollTicker();
     stopStage();
@@ -1145,6 +1145,85 @@
     </div></div>`;
   }
 
+  // ============ R7 epilogue 尾声幕（结局确认 → 判官合卷 → 下一世预告；纯表现层，零 rng） ============
+  let epilogueTimers = [];
+  function epilogueBeats() {
+    const e = meta.lastEnding;
+    const eps = e && e.epilogue;
+    const beats = (eps && Array.isArray(eps.beats)) ? eps.beats : [];
+    if (!beats.length) return [];
+    const hist = meta.endings || [];
+    // 下一世代号：finalize 时 newLifeReset 已把 meta.life 推进到下一世，endings 末条 life = 当前世序
+    const curLife = hist.length ? hist[hist.length - 1].life : (meta.life || 1);
+    const n = curLife + 1;
+    return beats.map(b => String(b).replace(/%d/g, String(n)));
+  }
+  // 本世三件高光回放（渲染层从 ending 已有字段拼，零 rng、零新增数据依赖）
+  function epilogueHighlights() {
+    const e = meta.lastEnding;
+    if (!e) return '';
+    const hl = [];
+    if (e.uniName && e.uniName !== '—') hl.push('录取 ' + e.uniName);
+    if (Array.isArray(e.track) && e.track.length) hl.push('选科 ' + e.track.map(s => SUBJ_NAMES[s]).join('+'));
+    const top = (e.knowledge || []).filter(k => k.exp > 0).sort((a, b) => b.idx - a.idx)[0];
+    if (top && F.SUBJECTS[top.subject]) hl.push(F.SUBJECTS[top.subject].name + ' ' + F.LEVELS[top.idx].key);
+    return hl.length ? '本世 · ' + hl.join(' · ') : '';
+  }
+  function epilogueLayerEl() {
+    let el = document.getElementById('epilogue-layer');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'epilogue-layer';
+      el.className = 'epilogue-layer';
+      el.dataset.act = 'epilogue-tap';
+      el.innerHTML = '<div class="epilogue-hl"></div><div class="epilogue-beat"></div><div class="epilogue-tip">点击快进 · Esc 跳过</div><button class="epilogue-skip" data-act="epilogue-skip">跳过 »</button>';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+  function clearEpTimers() { for (const t of epilogueTimers) clearTimeout(t); epilogueTimers = []; }
+  function showEpBeat(i, fast) {
+    const beats = epilogueBeats();
+    ui.epilogue.beatIdx = i;
+    const lbl = epilogueLayerEl().querySelector('.epilogue-beat');
+    lbl.classList.remove('in');
+    lbl.textContent = beats[i] || '';
+    epilogueTimers.push(setTimeout(() => lbl.classList.add('in'), 30)); // 淡入 600ms（CSS transition）
+    const wait = (fast ? 200 : 600) + (fast ? 450 : 1400);
+    epilogueTimers.push(setTimeout(() => {
+      if (i + 1 < beats.length) showEpBeat(i + 1, fast);
+      else epilogueTimers.push(setTimeout(finishEpilogue, 800)); // 末拍后 800ms 淡出
+    }, wait));
+  }
+  function startEpilogue() {
+    const beats = epilogueBeats();
+    if (!beats.length) { finishNextLife(); return; } // 老档无 epilogue 数据：直通下一世
+    ui.epilogue = { shown: true, beatIdx: 0 };
+    clearEpTimers();
+    const el = epilogueLayerEl();
+    el.querySelector('.epilogue-hl').textContent = epilogueHighlights();
+    el.classList.add('on');
+    showEpBeat(0, false);
+  }
+  function epilogueTap() {
+    if (!ui.epilogue.shown) return;
+    const beats = epilogueBeats();
+    clearEpTimers();
+    if (ui.epilogue.beatIdx >= beats.length - 1) finishEpilogue();
+    else showEpBeat(beats.length - 1, true); // 快速过：直接跳到末拍
+  }
+  function finishEpilogue() {
+    if (!ui.epilogue.shown) return;
+    clearEpTimers();
+    epilogueLayerEl().classList.remove('on');
+    ui.epilogue = { shown: false, beatIdx: 0 };
+    epilogueTimers.push(setTimeout(finishNextLife, 420)); // 层 0.4s 淡出后开新世
+  }
+  function finishNextLife() {
+    ui.endingOpen = false;
+    startNewRun();
+  }
+
   // ============ V9 简化结局页（§11：文字+简图+前世对照） ============
   const ART_MAP = {
     school_gate: '🏫', sunshine: '☀️', figure: '🧑‍🎓', sys_bubble: '🤖',
@@ -1604,7 +1683,14 @@
         const e = meta.lastEnding;
         if (e && e.sysLine) sysToast(e.sysLine);
       } render(); break;
-      case 'next-life': ui.endingOpen = false; startNewRun(); break;
+      case 'next-life': {
+        // R7：首次点击不立即开新世 —— 先播 epilogue 尾声幕（beats 空则直通）
+        if (!ui.epilogue.shown && epilogueBeats().length) { startEpilogue(); break; }
+        finishNextLife();
+        break;
+      }
+      case 'epilogue-tap': epilogueTap(); break;
+      case 'epilogue-skip': finishEpilogue(); break;
       case 'track-toggle': {
         const sid = actEl.dataset.id;
         const cur = ui.trackSel || [];
@@ -1908,6 +1994,7 @@
 
   // ============ 启动 ============
   document.addEventListener('click', onClick);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.epilogue && ui.epilogue.shown) finishEpilogue(); });
   document.addEventListener('mouseover', onMouseOver);
   document.addEventListener('mouseout', onMouseOut);
   render();

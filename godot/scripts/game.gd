@@ -535,6 +535,30 @@ func last_ending() -> Dictionary:
 	return meta.get("lastEnding") if meta.get("lastEnding") is Dictionary else {}
 
 
+## epilogue beats（R7）：返回当前结局的尾声 4 拍文本（%d 已替换为下一世代号）。
+## 纯表现层：只读 endings.json 死文本，零 rng。
+func epilogue_beats() -> Array:
+	var e: Dictionary = last_ending()
+	if e.is_empty():
+		return []
+	var eps = e.get("epilogue")
+	if not eps is Dictionary:
+		return []
+	var beats_in: Array = eps.get("beats", [])
+	if beats_in.is_empty():
+		return []
+	# 下一世代号：finalize 时 new_life_reset 已把 meta.life 推进到下一世，
+	# endings 末条 life = 当前世序 → 下一世 = 末条 life + 1（endings 空则退 meta.life + 1）
+	var n := int(float(meta.get("life", 1))) + 1
+	var endings_list: Array = meta.get("endings") if meta.get("endings") is Array else []
+	if not endings_list.is_empty():
+		n = int(float(endings_list[endings_list.size() - 1].get("life", 1))) + 1
+	var out: Array = []
+	for b in beats_in:
+		out.append(str(b).replace("%d", str(n)))
+	return out
+
+
 ## 结局页「下一世」按钮
 func start_next_life(seed_value: int = -1) -> void:
 	start_new_life(seed_value)

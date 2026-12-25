@@ -224,6 +224,50 @@ func _initialize() -> void:
 		print("PASS  draw_behavior_paid 桥存在")
 	G.shop_toggle(false)
 
+	# ---- 9) R7：epilogue 尾声幕（数据直查 + 桥 + compute_ending 返回键）----
+	# 9a 数据直查：8 结局各有 epilogue.beats 4 拍，末拍含 %d 占位符
+	var ep_bad := 0
+	for eid in G.F.D.endings.order:
+		var epd: Dictionary = G.F.D.endings.endings[eid].get("epilogue", {})
+		var ep_beats: Array = epd.get("beats", []) if epd.get("beats") is Array else []
+		if ep_beats.size() != 4 or not String(ep_beats[3]).contains("%d"):
+			ep_bad += 1
+			printerr("FAIL  epilogue 数据 %s: beats=%d" % [eid, ep_beats.size()])
+	if ep_bad > 0:
+		fails.append("epilogue 数据不完整 %d/8" % ep_bad)
+	else:
+		print("PASS  epilogue 数据 8 结局 × 4 拍（末拍含 %d）")
+	# 9b 桥：塞 lastEnding 后 epilogue_beats 返回 4 拍且 %d 已替换为下一世代号
+	G.meta.lastEnding = {"id": "perfect", "epilogue": G.F.D.endings.endings.perfect.epilogue}
+	var beats: Array = G.epilogue_beats()
+	if beats.size() != 4:
+		fails.append("epilogue beats = %d，应为 4" % beats.size())
+	else:
+		print("PASS  epilogue beats 4 拍")
+	var beat_str := ""
+	for b in beats:
+		if String(b).contains("%d"):
+			fails.append("epilogue beat 未替换占位符: %s" % b)
+			break
+		beat_str = String(b)
+	# 9c compute_ending 返回键：构造最小 state（低学力 → relapse）验引擎真带出 epilogue
+	var ep_state := {
+		"result": {"tier": {"id": "u_top", "rank": 4.0, "name": "顶尖名校"}},
+		"stats": {"stress": 30.0, "mood": 70.0},
+		"habits": [], "negativeHabits": [], "hobbies": [], "track": [],
+		"thinking": 0.0, "logic": 0.0, "retainedThisLife": 0.0,
+		"exp": {}, "methods": [],
+	}
+	for sid in G.F.SUBJECT_IDS:
+		ep_state.exp[sid] = 0.0
+	var le: Dictionary = G.F.compute_ending(ep_state, {"life": 1})
+	if le.get("epilogue") is Dictionary and (le.get("epilogue") as Dictionary).get("beats", []).size() == 4:
+		print("PASS  compute_ending 返回携带 epilogue（%s，桥末拍「%s」）" % [str(le.id), beat_str])
+	else:
+		fails.append("compute_ending 未携带 epilogue")
+	# 清理：不留测试残留（9b 塞的 lastEnding 还原）
+	G.meta.lastEnding = {}
+
 	if fails.is_empty():
 		print("T4+T5+R3 UI 全流程验收：全部通过 ✓")
 		quit(0)

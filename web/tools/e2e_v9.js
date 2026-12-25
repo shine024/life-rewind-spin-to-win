@@ -178,10 +178,18 @@ async function loadAndProbe(browser, errors, stateObj, wait, actions, mobile) {
       await page.screenshot({ path: SHOT('shot_v9_ending.png') });
       const next = await page.locator('[data-act="next-life"]').count();
       if (next) {
+        // R7：首次点击不立即开新世——先播 epilogue 尾声幕，断言层与首拍，再跳过
         await page.click('[data-act="next-life"]');
         await page.waitForTimeout(300);
+        const epLayer = await page.locator('.epilogue-layer.on').count();
+        const epBeat = epLayer ? (await page.locator('.epilogue-beat').textContent()).trim() : '';
+        const epHl = epLayer ? (await page.locator('.epilogue-hl').textContent()).trim() : '';
+        if (epLayer) {
+          await page.click('.epilogue-skip');
+          await page.waitForTimeout(800);
+        }
         const prologueAgain = await page.locator('.prologue-card').count();
-        report.push(`结局页: 卡片=${endingCard} 简图元素=${artN} 结局=${ending.name}(${ending.lifeScore}分) 下一世回序章=${prologueAgain > 0}`);
+        report.push(`结局页: 卡片=${endingCard} 简图元素=${artN} 结局=${ending.name}(${ending.lifeScore}分) 尾声幕=${epLayer > 0} 首拍="${epBeat}" 高光="${epHl}" 下一世回序章=${prologueAgain > 0}`);
       } else report.push(`结局页: 卡片=${endingCard} 但无 next-life 按钮`);
     } else report.push('结局页: playLife 未到结局（异常）');
     try { if (page) await page.close(); } catch (e) {}

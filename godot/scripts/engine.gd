@@ -3871,6 +3871,8 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 	return {
 		"id": id, "name": def.name, "icon": def.icon, "rank": def.rank, "text": def.text, "art": def.art,
 		"sysLine": def.sysLine, "past": def.past, "cond": def.cond,
+		# R7：epilogue 尾声幕数据（纯表现层，零 rng；%d 由渲染层替换下一世代号）
+		"epilogue": def.get("epilogue"),
 		"lifeScore": life_score, "academic": academic, "habitN": habit_n, "negN": neg_n, "uni": _or(uni.get("id"), "none"), "uniName": _or(uni.get("name"), "—"),
 		"nextGap": clamp(100.0 - life_score, 0.0, 100.0),
 		"track": track.duplicate(), "personalities": pers.duplicate(),

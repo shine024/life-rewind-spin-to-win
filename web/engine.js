@@ -2570,6 +2570,8 @@
     return {
       id, name: def.name, icon: def.icon, rank: def.rank, text: def.text, art: def.art,
       sysLine: def.sysLine, past: def.past, cond: def.cond,
+      // R7：epilogue 尾声幕数据（纯表现层，零 rng；%d 由渲染层替换下一世代号）
+      epilogue: def.epilogue,
       lifeScore, academic, habitN, negN, uni: uni.id || 'none', uniName: uni.name || '—',
       nextGap: clamp(100 - lifeScore, 0, 100),
       track: (state.track || []).slice(), personalities: pers,
