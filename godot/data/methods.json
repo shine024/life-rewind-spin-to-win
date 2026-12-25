@@ -1,5 +1,5 @@
 {
-  "order": ["cuotiben", "kewai", "mindmap", "pomodoro", "contest", "morning", "feynman", "cornell", "ebbinghaus", "metacog"],
+  "order": ["cuotiben", "kewai", "mindmap", "pomodoro", "contest", "morning", "feynman", "cornell", "ebbinghaus", "metacog", "polya"],
   "starters": ["cuotiben", "kewai"],
   "methods": {
     "cuotiben": {
@@ -60,6 +60,12 @@
       "unlock": { "desc": "已养成错题复盘习惯，且思考 ≥ 40", "cond": { "habit": "review", "thinking": 40 } },
       "desc": "考试全题 ×1.03→×1.05；每场 1 次把已答最低分题重算 ×1.25",
       "specRef": "§7.1 元认知复盘"
+    }
+    ,"polya": {
+      "id": "polya", "name": "Polya 解题四步法", "icon": "📐", "maxLv": 3,
+      "unlock": { "desc": "数学知识 ≥ C 级，且已养成错题复盘习惯", "cond": { "level": { "math": 3 }, "habit": "review" } },
+      "desc": "考试数学题 ×1.10→×1.16；相邻数学课思考 +0.3→+0.7/格",
+      "specRef": "§7.1 Polya 解题四步法"
     }
   }
 }

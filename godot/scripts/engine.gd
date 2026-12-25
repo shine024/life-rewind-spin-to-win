@@ -39,7 +39,7 @@ const HOBBY_ORDER := ["reading", "sports", "grind", "hobby"]
 const CENTER_IDX := [6, 7, 8, 11, 12, 13, 16, 17, 18]
 const HABIT_IDX := [1, 2, 3, 5, 9, 10, 14, 15, 19, 21, 22, 23]
 const METHOD_IDX := [0, 4, 20, 24]
-const BAG_EQUIP_ORDER := ["book", "bookset", "sports", "gym", "tablet", "aiTablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "printer", "lamp", "timer", "wordcard", "bank", "artset", "codebook", "labkit"]
+const BAG_EQUIP_ORDER := ["book", "bookset", "sports", "gym", "tablet", "aiTablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "printer", "lamp", "timer", "wordcard", "bank", "artset", "codebook", "labkit", "polyaBook", "nce", "huanggang", "flashcard"]
 const SHOP_ORDER := ["bag1", "bag2", "bag3", "book", "sports", "tablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "xueba", "spring", "sticker", "reroll", "energy", "lockticket"]
 const BAG_LEVELS := [
 	{"lv": 0, "w": 2.0, "h": 2.0, "price": 0.0},
@@ -126,7 +126,6 @@ var STAGE_CONFIG := {}
 var STAGE_ORDER: Array = []
 var TIERS := {}
 var GRADE_TIERS: Array = []
-var JUNIOR_TIERS: Array = []
 var SENIOR_TIERS: Array = []
 var GAOKAO_TIERS: Array = []
 var RETAINED_TIER := {}
@@ -166,7 +165,6 @@ func _init(files: Dictionary) -> void:
 	QUESTION_TYPES = D.questions
 	TIERS = D.tiers
 	GRADE_TIERS = TIERS.grades
-	JUNIOR_TIERS = TIERS.junior
 	SENIOR_TIERS = TIERS.senior
 	GAOKAO_TIERS = TIERS.gaokao
 	RETAINED_TIER = {}
@@ -472,13 +470,10 @@ func next_stage_id(stageId: String):
 func school_feature(state: Dictionary) -> Dictionary:
 	var id: String = str(state.get("schoolId")) if state.get("schoolId") != null else ""
 	return {
-		"playBonus": 1.0 if id == "j_putong" else 0.0,
-		"courseBonus": 1.0 if (id == "j_zhongdian" or id == "s_zhongdian") else 0.0,
-		"hardBias": 1.3 if id == "j_shiyan" else 1.0,
+		"courseBonus": 1.0 if id == "s_zhongdian" else 0.0,
 		"weightMod": (
-			{"english": 1.4} if id == "j_waiyu"
-			else ({"chinese": 1.3, "english": 1.3} if id == "s_wenke"
-			else ({"math": 1.3, "physics": 1.3} if id == "s_lique" else null))
+			{"chinese": 1.3, "english": 1.3} if id == "s_wenke"
+			else ({"math": 1.3, "physics": 1.3} if id == "s_lique" else null)
 		),
 	}
 
@@ -1496,10 +1491,12 @@ func compute_daily(state: Dictionary) -> Dictionary:
 	var lv_morning: float = _or(eq_lvs.get("morning"), 0.0)
 	var lv_feyn: float = _or(eq_lvs.get("feynman"), 0.0)
 	var lv_corn: float = _or(eq_lvs.get("cornell"), 0.0)
+	var lv_polya: float = _or(eq_lvs.get("polya"), 0.0)
 	var kewai_mult := (1.0 + (0.5 + 0.1 * (lv_kewai - 1.0)) * power) if lv_kewai else 1.0
 	var cuo_mult := (1.0 + (1.0 + 0.5 * (lv_cuo - 1.0)) * power) if lv_cuo else 1.0
 	var mind_think := ((0.5 + 0.25 * (lv_mind - 1.0)) * power) if lv_mind else 0.0
 	var mind_flat := (0.4 * lv_mind * power) if lv_mind else 0.0
+	var polya_think := ((0.3 + 0.2 * (lv_polya - 1.0)) * power) if lv_polya else 0.0
 	var pomo_mult := (1.0 + (0.15 + 0.03 * (lv_pomo - 1.0)) * power) if lv_pomo else 1.0
 	var contest_mult := (1.0 + (0.2 + 0.05 * (lv_contest - 1.0)) * power) if lv_contest else 1.0
 	var morning_mult := (1.0 + (0.15 + 0.05 * (lv_morning - 1.0)) * power) if lv_morning else 1.0
@@ -1735,6 +1732,8 @@ func compute_daily(state: Dictionary) -> Dictionary:
 				m_parts.append("康奈尔×" + to_fixed(cornell_mult, 2))
 			if has_method_at.call(idx, "feynman"):
 				d_think += 0.4 * lv_feyn
+			if course == "math" and has_method_at.call(idx, "polya") and polya_think > 0.0:
+				d_think += polya_think
 			var method_flat := 0.0
 			if course == "math" and has_method_at.call(idx, "mindmap") and mind_flat > 0.0:
 				method_flat += mind_flat
@@ -2176,9 +2175,8 @@ func spin_exam_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 			weights[s] = 0.0
 		else:
 			weights[s] = BOSS_MATH_WEIGHT if s == "math" else 1.0
-	var feat := school_feature(state)
 	var mock_star: bool = state.get("mockEvent") is Dictionary and state.mockEvent.id == "mockStar"
-	var week_base: float = exam_week_base(state.round) * (1.2 if mock_star else 1.0) * (feat.hardBias if (_or(feat.get("hardBias"), 1.0) != 1.0 and state.examType != "final") else 1.0)
+	var week_base: float = exam_week_base(state.round) * (1.2 if mock_star else 1.0)
 	for idx in CENTER_IDX:
 		var cell: Dictionary = state.board[idx]
 		var subject = weighted_subject_pick(weights, rng)
@@ -2312,6 +2310,7 @@ func exam_method(state: Dictionary, subject: String) -> Dictionary:
 	var lv_pomo := method_lv(state, "pomodoro")
 	var lv_contest := method_lv(state, "contest")
 	var lv_morning := method_lv(state, "morning")
+	var lv_polya := method_lv(state, "polya")
 	var mult := 1.0
 	var notes: Array = []
 	if lv_pomo:
@@ -2328,6 +2327,10 @@ func exam_method(state: Dictionary, subject: String) -> Dictionary:
 		mult *= m
 		notes.append("☀️晨读计划×" + to_fixed(m, 2))
 	if subject == "math":
+		if lv_polya:
+			var mp := 1.0 + (0.10 + 0.03 * (lv_polya - 1.0)) * power
+			mult *= mp
+			notes.append("📐解题四步法×" + to_fixed(mp, 2))
 		if lv_mind:
 			var m := 1.0 + (0.08 + 0.03 * (lv_mind - 1.0)) * power
 			mult *= m
@@ -3324,7 +3327,7 @@ func school_gate_of(state: Dictionary):
 
 func school_table_of(state: Dictionary):
 	var gate = school_gate_of(state)
-	return JUNIOR_TIERS if gate == "junior" else (SENIOR_TIERS if gate == "senior" else null)
+	return SENIOR_TIERS if gate == "senior" else null
 
 
 func school_options(state: Dictionary, discount: float) -> Array:
