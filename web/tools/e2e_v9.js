@@ -94,14 +94,14 @@ async function loadAndProbe(browser, errors, stateObj, wait, actions, mobile) {
     await page.close();
   }
 
-  // 2) 选校页（推到 primary_high 学段末）
+  // 2) 选校页（推到 junior_y23 学段末：中考后升高中 gate=senior）
   {
     const rng = sim.mulberry32(4242);
     const meta = F.defaultMeta();
     const { state } = F.createRun(meta, rng);
     F.beginLife(state, rng);
-    // 快进：跳过小学低/中，推完小学高
-    meta.stageId = 'primary_high';
+    // 快进：直接建初中后段学段，推完初二三到 result
+    meta.stageId = 'junior_y23';
     const s2 = F.createRun(meta, rng).state;
     F.beginLife(s2, rng);
     advanceUntil(s2, rng, st => st.phase === 'result');
@@ -167,7 +167,7 @@ async function loadAndProbe(browser, errors, stateObj, wait, actions, mobile) {
       const metaWithEnding = JSON.parse(JSON.stringify(meta));
       metaWithEnding.lastEnding = ending;
       metaWithEnding.endings = [{ life: 1, id: ending.id, name: ending.name, score: ending.lifeScore }];
-      metaWithEnding.stageId = 'primary_low'; // finalizeRun 后的状态（newLifeReset 已跑）
+      metaWithEnding.stageId = 'junior_y1'; // finalizeRun 后的状态（newLifeReset 已跑）
       pushState(state, metaWithEnding);
       const page = await loadAndProbe(browser, errors, { state, meta: metaWithEnding }, 400, async (p) => {
         const show = await p.locator('[data-act="show-ending"]').count();
@@ -221,7 +221,7 @@ async function loadAndProbe(browser, errors, stateObj, wait, actions, mobile) {
       if (mutate) mutate(state, meta, rng);
       return { state, meta };
     };
-    const school = mkState('primary_high', 4242, (st, mt, rng) => advanceUntil(st, rng, s2 => s2.phase === 'result'));
+    const school = mkState('junior_y23', 4242, (st, mt, rng) => advanceUntil(st, rng, s2 => s2.phase === 'result'));
     const track = mkState('senior_y2', 555, null);
     const sc = await loadAndProbe(browser, errors, school, 400, async (p) => {
       const b = await p.locator('[data-act="enter-school"]').count();
