@@ -66,7 +66,22 @@
     { id: 'activity', name: '课外活动', icon: '🎨', desc: '本周多 1 个玩耍格' },
     { id: 'praise',   name: '老师表扬', icon: '🌟', desc: '本周心情 +5，思考 +1' },
     { id: 'sick',     name: '生病请假', icon: '🤒', desc: '本周课时少 1 格，体力 -5' },
-    { id: 'parent',   name: '家长会',   icon: '🏫', desc: '本周压力 +3，下周积分获取 +20%' }
+    { id: 'parent',   name: '家长会',   icon: '🏫', desc: '本周压力 +3，下周积分获取 +20%' },
+    // V10.2 A 批（无条件池，温和档）
+    { id: 'buddyHelp', name: '同学互助', icon: '🤝', desc: '本周积分 +10，心情 +3' },
+    { id: 'canteen',   name: '食堂新窗口', icon: '🍜', desc: '本周心情 +4' },
+    { id: 'blackout',  name: '停电晚自习', icon: '🕯️', desc: '本周思考 +2，压力 +2' },
+    { id: 'rankSwing', name: '月考排名波动', icon: '📊', desc: '本周心情随机 ±5' },
+    { id: 'sprint',    name: '期末冲刺周', icon: '🔥', desc: '本周经验 ×1.1，压力 +3' },
+    { id: 'sportsMeet', name: '运动会', icon: '🏃', desc: '本周心情 +8，体力 -4' },
+    { id: 'fluSeason', name: '换季感冒潮', icon: '🤧', desc: '本周体力 -4' },
+    { id: 'library',   name: '图书馆新书', icon: '📚', desc: '本周语文课经验 ×1.1' },
+    { id: 'newYear',   name: '元旦联欢', icon: '🎉', desc: '本周心情 +10，压力 -5' },
+    { id: 'contestSign', name: '竞赛报名', icon: '✍️', desc: '本周思考 +2，压力 +3' },
+    { id: 'selfCheck', name: '自习小灶', icon: '💡', desc: '本周自习课经验 ×1.15' },
+    { id: 'morningRun', name: '晨跑打卡', icon: '🌅', desc: '本周体力 +5，压力 -2' },
+    { id: 'boardNews', name: '黑板报征稿', icon: '🖌️', desc: '本周心情 +5，积分 +8' },
+    { id: 'rainDay',   name: '连绵阴雨', icon: '🌧️', desc: '本周心情 -3' },
   ];
   const SENIOR_IDS = ['senior_y1', 'senior_y2', 'senior_y3'];
   const JUNIOR_PLUS = ['junior_y1', 'junior_y23'].concat(SENIOR_IDS);
@@ -935,6 +950,7 @@
       events.push({ type: 'weekEvent', id: ev.id, neg: !!ev.neg });
     }
     const evId = ev ? ev.id : null;
+    if (evId === 'rankSwing') state.weekEventUp = rng() < 0.5;
     const feat = schoolFeature(state);
     const baseCourseN = 6 + (feat.courseBonus || 0);
     const courseN = (evId === 'sick' || evId === 'activity' || evId === 'phone') ? baseCourseN - 1 : baseCourseN;
@@ -1127,6 +1143,10 @@
     // 疲惫（体力<30）：行为等效产出 ×0.7
     const tired = st.stamina < 30 ? 0.7 : 1;
     const spring = state.springTripActive ? 0.9 : 1;
+    const v102ExpMult = evId === 'sprint' ? 1.1 : 1;
+    const v102ChineseMult = evId === 'library' ? 1.1 : 1;
+    const v102SelfMult = evId === 'selfCheck' ? 1.15 : 1;
+    const v102PeMult = 1; // Task 4 会用（yaoNba），本任务占位为 1
     // 0.6 双轨：佩戴（邻接/全局倍率） vs 已解锁（盘外小加成）
     const eqMap = new Map((state.equippedMethods || []).map(id => [id, (state.methods.find(m => m.id === id) || {}).lv || 1]));
     const unEq = new Map((state.methods || []).map(m => [m.id, m.lv]));
@@ -1326,7 +1346,7 @@
         if (course === 'chinese' || course === 'english') baseMod *= kewaiBase;
         if (course === 'chinese') baseMod *= morningBase;
         const subjMult = subjExpMult && subjExpMult[course] ? subjExpMult[course] : 1;
-        const gain = tileBase * expMod * baseMod * methodMult * habitMult * spring * subjMult;
+        const gain = tileBase * expMod * baseMod * methodMult * habitMult * spring * subjMult * v102ExpMult * (course === 'chinese' ? v102ChineseMult : 1) * (course === 'self' ? v102SelfMult : 1) * (course === 'pe' ? v102PeMult : 1);
         dExp[course] += gain;
         a.exp += gain;
         if (course === 'math') { mathBoostTiles += (adjPositiveCount(idx) >= 2 ? 1 : 0); }
@@ -1416,6 +1436,19 @@
     if (evId === 'love') { dStat.mood += 10; dStat.efficiency -= 5; }
     if (evId === 'peExam') { dStat.mood += st.stamina >= 60 ? 5 : (st.stamina < 40 ? -3 : 0); }
     if (evId === 'familyStorm') { dStat.stress += 10; spBonus -= 20; }
+    // V10.2 A 批周事件
+    if (evId === 'buddyHelp') { spBonus += 10; dStat.mood += 3; }
+    if (evId === 'canteen') dStat.mood += 4;
+    if (evId === 'blackout') { dThink += 2; dStat.stress += 2; }
+    if (evId === 'rankSwing') dStat.mood += (state.weekEventUp ? 5 : -5);
+    if (evId === 'sprint') dStat.stress += 3;
+    if (evId === 'sportsMeet') { dStat.mood += 8; dStat.stamina -= 4; }
+    if (evId === 'fluSeason') dStat.stamina -= 4;
+    if (evId === 'newYear') { dStat.mood += 10; dStat.stress -= 5; }
+    if (evId === 'contestSign') { dThink += 2; dStat.stress += 3; state.counters.contestEvents = (state.counters.contestEvents || 0) + 1; }
+    if (evId === 'morningRun') { dStat.stamina += 5; dStat.stress -= 2; }
+    if (evId === 'boardNews') { dStat.mood += 5; spBonus += 8; }
+    if (evId === 'rainDay') dStat.mood -= 3;
 
     // 习惯习惯：全局属性/思考部分
     dStat.stamina += habitFx.stamina;
