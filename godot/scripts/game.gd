@@ -388,7 +388,7 @@ func finalize_stage() -> String:
 	if result.is_empty():
 		return ""
 	var after: String = str(state.get("stageAfter", "stage"))
-	var failed: bool = result.get("tier") is Dictionary and float(result.tier.get("rank", 0)) == 0.0
+	var failed: bool = result.get("tier") is Dictionary and float(result.tier.get("rank", 0)) == 0.0 and not state.get("makeupBail") # V11 R11-3：补考保底不算失败
 	# hobbies 去重并入
 	for h in result.get("hobbies", []):
 		if not meta.hobbies.has(h):
@@ -502,6 +502,22 @@ func choose_option(choice_id: String) -> Dictionary:
 		SV.save_run(state)
 		state_changed.emit()
 	return r
+
+
+## V11 R11-3：进入补考局（UI 调用）
+func start_makeup() -> Array:
+	var evs: Array = F.start_makeup_exam(state, rng)
+	SV.save_run(state)
+	state_changed.emit()
+	return evs
+
+
+## V11 R11-3：高考复读（重开高三后段，从日常 3 周起；知识与习惯全保留）
+func gaokao_retry() -> void:
+	meta.stageResumeUnit = 1.0
+	meta.stageId = "senior_y3"
+	SV.save_meta(meta)
+	start_new_life()
 
 
 # ============ R3：商城 / 背包桥（UI 调用，引擎函数已就绪） ============

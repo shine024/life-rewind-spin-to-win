@@ -34,6 +34,12 @@ function settleStep(state, rng, smart) {
     }
     const r = F.settleRound(state, rng);
     if (!r.ok) throw new Error('settle: ' + r.error);
+    // V11 R11-3：留级 → 补考 1 回合（smart/random 都补考；rng 消费与 parity.gd 同构）
+    if (state.result && state.result.tier && (state.result.tier.rank || 0) === 0 && state.result.examType && state.result.examType !== 'makeup') {
+      F.startMakeupExam(state, rng);
+      settleStep(state, rng, smart);
+      settleStep(state, rng, smart);
+    }
     if (state.phase === 'daily' && state.round % F.SHOP_EVERY === 0) {
       state.shop = { open: true, afterRound: state.round };
       (smart ? sim.shopSmart : sim.shopRandom)(state, rng);

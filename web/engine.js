@@ -2562,7 +2562,8 @@
     const highRuns = (m.highUniRuns || 0) + ((uni.rank || 0) >= 3 ? 1 : 0);
     const retainedN = Math.max(state.retainedThisLife || 0, m.retainedThisLife || 0);
     let id;
-    if (retainedN >= 2 || academic < 17 || negN >= 3) id = 'relapse'; // V11 R11-3：学力线随 34 回合口径重校（90 回合时 25）
+    if (state.makeupBail && (uni.rank || 0) === 0) id = 'zhuanke'; // V11 R11-3：高考补考不过 → 保底专科
+    else if (retainedN >= 2 || academic < 17 || negN >= 3) id = 'relapse'; // V11 R11-3：学力线随 34 回合口径重校（90 回合时 25）
     else if (highRuns >= 2 || lifeScore >= 95) id = 'judge';
     else if ((uni.id === 'u_top' || uni.id === 'u_intl') && academic >= 72 && habitN >= 6 && stable) id = 'perfect';
     else if (uni.id === 'u_intl' && levelOfExp(state.exp.english) >= 6 && (state.hobbies || []).length) id = 'intl';
@@ -3087,7 +3088,14 @@
     for (const k of know) knowMap[k.subject] = k;
     const examType = state.examType || 'final';
     // 分档表：高考 → 大学 6 档；其余评价表 grades（期末/期中/模考/中考预览）
-    const table = examType === 'gaokao' ? GAOKAO_TIERS : TIERS.grades;
+    let table = examType === 'gaokao' ? GAOKAO_TIERS : TIERS.grades;
+    if (examType === 'makeup') {
+      // V11 R11-3：补考只有过/不过两档——pass 线 = grades pass 档 ×0.9，更高档封顶不可达
+      const passLine = r1((((TIERS.grades.find(t => t.rank === 1) || {}).minRatio) || 0.1) * 0.9);
+      table = TIERS.grades.map(t => t.rank === 1
+        ? { ...t, minRatio: passLine, stamp: '压线', desc: '补考压线通过：升学成功，但只差一点点' }
+        : (t.rank > 1 ? { ...t, minRatio: 1.01 } : t));
+    }
     const { tier, nextTier } = rankByRatio(state, table, total, full);
     return {
       examType, examSubjects: subs.slice(), total, full,
@@ -3128,14 +3136,14 @@
     const state = {
       version: VERSION,
       stageId,
-      unitIndex: 0,
+      unitIndex: clamp(Math.round(Number(meta.stageResumeUnit) || 0), 0, STAGE_CONFIG[stageId].units.length - 1), // V11 R11-3：高考复读从指定 unit 起跑
       track: Array.isArray(meta.track) ? meta.track.filter(s => SUBJECT_IDS.includes(s)).slice(0, 3) : null,
       trackChanged: false,
       retainedThisLife: clamp(Number(meta.retainedThisLife) || 0, 0, 9),
       dailyIndex: 0,
-      phase: 'story', // V9：序章（beginLife 推进到第一个 unit）
+      phase: (Math.round(Number(meta.stageResumeUnit) || 0) > 0) ? 'daily' : 'story', // V11 R11-3：复读跳过序章直接日常
       round: 0,
-      maxRound: (STAGE_CONFIG[stageId].units[0].weeks) || 8,
+      maxRound: (STAGE_CONFIG[stageId].units[clamp(Math.round(Number(meta.stageResumeUnit) || 0), 0, STAGE_CONFIG[stageId].units.length - 1)].weeks) || 8,
       equipSlots: clamp(Number(meta.equipSlots) || 2, 2, 4),
       stats: {
         stamina: clamp(r1(INIT_STATS.stamina + (Number(carry.stamina) || 0)), 0, 100),
@@ -3202,6 +3210,46 @@
     const events = [];
     if (state.phase !== 'story') events.push(...startDaily(state, rng));
     return { state, events };
+  }
+
+  // V11 R11-3：留级补考局（spec：当场 1 回合 9 题，及格线 = grades pass 档 ×0.9；过 → 压线升学不计留级）
+  function startMakeupExam(state, rng) {
+    const prev = state.exam || {};
+    const subs = (prev.subjects && prev.subjects.length ? prev.subjects : (state.examSubjects || ['chinese', 'math', 'english'])).slice();
+    const events = [];
+    state.phase = 'exam';
+    state.round = 1;
+    state.maxRound = 1;
+    state.examType = 'makeup';
+    state.examSubjects = subs;
+    state.examFull = subs.length * FULL_SCORE * (1 / 6);
+    // 中考/高考补考即获保底资格（fail 时生效：中考保底普高 / 高考专科+复读）
+    if (prev.examType === 'zhongkao' || prev.examType === 'gaokao') state.makeupBail = true;
+    state.stats.brain = clamp(r1(state.stats.brain + 10), 0, 100);
+    state.stats.stamina = clamp(r1(state.stats.stamina + 5), 0, 100);
+    state.stats.stress = clamp(r1(state.stats.stress - 5), 0, 100);
+    state.sessionLog = [];
+    state.usedClearing = false;
+    state.shop = null;
+    state.settled = false;
+    state.awaitingOffer = false;
+    state.offer = null;
+    state.awaitingHabitOffer = false;
+    state.habitOffer = null;
+    state.lastSummary = null;
+    state.examPrepUsed = false;
+    state.sprintSubject = null;
+    state.mockEvent = null;
+    const scores = {}, full = {}, rawBy = {};
+    for (const s of subs) { scores[s] = 0; full[s] = false; rawBy[s] = 0; }
+    state.exam = {
+      sprintSubject: null, sprintMult: 1.1, examType: 'makeup',
+      subjects: subs.slice(), scores, full, answered: 0, finished: false, total: 0, rawTotal: 0, rawBySubject: rawBy,
+      pool: EXAM_START_POOL.map(id => ({ uid: 'a' + (state.nextUid++), id }))
+    };
+    events.push({ type: 'makeupStart', subjects: subs.slice() });
+    events.push(...setupExamRound(state, rng));
+    return events;
   }
 
   // V11 R11-3：一模选择事件卡（spec：一模/二模改选择事件卡，不再是考试局；零 rng 确定性 fx）
@@ -3304,7 +3352,7 @@
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     EXTRA_WEEK_EVENTS, EXTRA_NEG_EVENTS,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
-    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates, yimoCardEvent, applyChoice,
+    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates, yimoCardEvent, applyChoice, startMakeupExam,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,

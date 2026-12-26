@@ -215,6 +215,13 @@ func settle_step(state: Dictionary, rng: Callable, smart: bool) -> void:
 		var sr: Dictionary = F.settle_round(state, rng)
 		if not sr.ok:
 			push_error("settle: " + str(sr.get("error")))
+		# V11 R11-3：留级 → 补考 1 回合（rng 消费与 sim_v9.js 同构）
+		var res_d: Dictionary = state.get("result") if state.get("result") is Dictionary else {}
+		var tier_d: Dictionary = res_d.get("tier") if res_d.get("tier") is Dictionary else {}
+		if not res_d.is_empty() and float(tier_d.get("rank", 1.0)) == 0.0 and str(res_d.get("examType", "")) != "" and str(res_d.get("examType", "")) != "makeup":
+			F.start_makeup_exam(state, rng)
+			settle_step(state, rng, smart)
+			settle_step(state, rng, smart)
 		if state.phase == "daily" and int(state.round) % F.SHOP_EVERY == 0:
 			state.shop = {"open": true, "afterRound": state.round}
 			if smart:

@@ -99,6 +99,22 @@ window.FMR_DATA = {
         ]
       }
     },
+    "zhuanke": {
+      "id": "zhuanke", "rank": 1, "name": "专科报道", "icon": "🏛️",
+      "cond": "高考补考未过，保底专科",
+      "text": "九月，你拖着行李箱站在专科院校的门口。没有想象中的失落——三年的题海没有白翻，你比前世多了一个「选择」：专科之后还能专升本，还能工作，还能活着。判官在生死簿上画了个圈：「差生？活的差生比死的天才强。」",
+      "art": ["gate", "luggage", "figure"],
+      "sysLine": "questDone",
+      "past": "前世你的终点是 23:47 的急救室。这一世的终点是一张专科录取通知书——不体面，但活着。",
+      "epilogue": {
+        "beats": [
+          "专科宿舍八人间，下铺的兄弟问你为什么不复读。「怕再来一年。」你说。其实你是怕再猝死一次。",
+          "第一学期期末，你的高数考了全系第三。原来不是学不会，是前世那把椅子太死了。",
+          "你妈打来电话：「专科就专科，妈高兴。」你嗯了一声，眼睛有点酸。",
+          "毕业那年，专升本名单里有你的名字。第 %d 世，判官的 KPI 上多了一行小字：「该魂魄：折返跑选手。」"
+        ]
+      }
+    },
     "relapse": {
       "id": "relapse", "rank": 1, "name": "重蹈覆辙", "icon": "🌑",
       "cond": "多次留级 / 低学力 / 负面 ≥3",
@@ -270,8 +286,8 @@ window.FMR_DATA = {
     "kind": "generic",
     "desc": "体力 +0.5，压力 -0.5，效率 +0.5 /回合",
     "fx": {
-      "stamina": 0.42,
-      "stress": -0.42,
+      "stamina": 0.5,
+      "stress": -0.5,
       "efficiency": 0.5
     },
     "examFx": {
@@ -388,7 +404,7 @@ window.FMR_DATA = {
 },
   knowledge: {
   "levels": [
-    { "key": "F", "name": "F", "coeff": 0.42, "tier": 1, "color": "#94a3b8" },
+    { "key": "F", "name": "F", "coeff": 0.5, "tier": 1, "color": "#94a3b8" },
     { "key": "E", "name": "E", "coeff": 0.8, "tier": 2, "color": "#64748b" },
     { "key": "D", "name": "D", "coeff": 1.0, "tier": 3, "color": "#0ea5e9" },
     { "key": "C", "name": "C", "coeff": 1.3, "tier": 4, "color": "#10b981" },

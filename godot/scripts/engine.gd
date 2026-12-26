@@ -3701,6 +3701,29 @@ func compute_result(state: Dictionary) -> Dictionary:
 		know_map[k.subject] = k
 	var exam_type: String = _or(state.get("examType"), "final")
 	var table: Array = GAOKAO_TIERS if exam_type == "gaokao" else TIERS.grades
+	if exam_type == "makeup":
+		# V11 R11-3：补考只有过/不过两档（pass 线 = pass 档 ×0.9；高档封顶）
+		var pass_line := 0.09
+		for t2 in TIERS.grades:
+			if float(t2.get("rank", 0.0)) == 1.0:
+				pass_line = r1(float(t2.get("minRatio", 0.1)) * 0.9)
+				break
+		var mk: Array = []
+		for t2 in TIERS.grades:
+			var rk: float = float(t2.get("rank", 0.0))
+			if rk == 1.0:
+				var t3: Dictionary = t2.duplicate()
+				t3.minRatio = pass_line
+				t3.stamp = "压线"
+				t3.desc = "补考压线通过：升学成功，但只差一点点"
+				mk.append(t3)
+			elif rk > 1.0:
+				var t4: Dictionary = t2.duplicate()
+				t4.minRatio = 1.01
+				mk.append(t4)
+			else:
+				mk.append(t2)
+		table = mk
 	var ranked := rank_by_ratio(state, table, total, full)
 	return {
 		"examType": exam_type, "examSubjects": subs.duplicate(), "total": total, "full": full,
@@ -3855,7 +3878,9 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 	var high_runs: float = _or0(m.get("highUniRuns")) + (1.0 if _or0(uni.get("rank")) >= 3.0 else 0.0)
 	var retained_n: float = max(_or0(state.get("retainedThisLife")), _or0(m.get("retainedThisLife")))
 	var id: String
-	if retained_n >= 2.0 or academic < 17.0 or neg_n >= 3.0: # V11 R11-3：学力线随 34 回合口径重校（90 回合时 25）
+	if state.get("makeupBail") and float(uni.get("rank", 0.0)) == 0.0:
+		id = "zhuanke" # V11 R11-3：高考补考不过 → 保底专科
+	elif retained_n >= 2.0 or academic < 17.0 or neg_n >= 3.0: # V11 R11-3：学力线随 34 回合口径重校（90 回合时 25）
 		id = "relapse"
 	elif high_runs >= 2.0 or life_score >= 95.0:
 		id = "judge"
@@ -3894,6 +3919,60 @@ func sys_line(trigger: String, rng: Callable = Callable()) -> String:
 	if arr.size() > 1:
 		i = int(floor((rng.call() if rng.is_valid() else randf()) * float(arr.size())))
 	return str(arr[i])
+
+
+## V11 R11-3：留级补考局（单回合；及格线 = grades pass 档 ×0.9；与 web engine.startMakeupExam 同构）
+func start_makeup_exam(state: Dictionary, rng: Callable) -> Array:
+	var events: Array = []
+	var prev: Dictionary = state.get("exam") if state.get("exam") is Dictionary else {}
+	var subs_src: Array = prev.get("subjects") if (prev.get("subjects") is Array and not (prev.get("subjects") as Array).is_empty()) else (state.get("examSubjects") if state.get("examSubjects") is Array else ["chinese", "math", "english"])
+	var subs: Array = []
+	for s in subs_src:
+		subs.append(str(s))
+	state.phase = "exam"
+	state.round = 1.0
+	state.maxRound = 1.0
+	state.examType = "makeup"
+	state.examSubjects = subs
+	state.examFull = float(subs.size()) * FULL_SCORE * (1.0 / 6.0)
+	if str(prev.get("examType", "")) == "zhongkao" or str(prev.get("examType", "")) == "gaokao":
+		state.makeupBail = true
+	state.stats.brain = clamp(r1(float(state.stats.brain) + 10.0), 0.0, 100.0)
+	state.stats.stamina = clamp(r1(float(state.stats.stamina) + 5.0), 0.0, 100.0)
+	state.stats.stress = clamp(r1(float(state.stats.stress) - 5.0), 0.0, 100.0)
+	state.sessionLog = []
+	state.usedClearing = false
+	state.shop = null
+	state.settled = false
+	state.awaitingOffer = false
+	state.offer = null
+	state.awaitingHabitOffer = false
+	state.habitOffer = null
+	state.lastSummary = null
+	state.examPrepUsed = false
+	state.sprintSubject = null
+	state.mockEvent = null
+	var scores := {}
+	var full_d := {}
+	var raw_by := {}
+	for s in subs:
+		scores[s] = 0.0
+		full_d[s] = false
+		raw_by[s] = 0.0
+	state.exam = {
+		"sprintSubject": null, "sprintMult": 1.1, "examType": "makeup",
+		"subjects": subs.duplicate(), "scores": scores, "full": full_d, "answered": 0.0, "finished": false, "total": 0.0, "rawTotal": 0.0, "rawBySubject": raw_by,
+		"pool": []
+	}
+	var pool_arr: Array = []
+	for id in EXAM_START_POOL:
+		pool_arr.append({"uid": "a" + str(int(_or0(state.get("nextUid")))), "id": str(id)})
+		state.nextUid = float(_or0(state.get("nextUid"))) + 1.0
+	state.exam.pool = pool_arr
+	events.append({"type": "makeupStart", "subjects": subs.duplicate()})
+	for e in setup_exam_round(state, rng):
+		events.append(e)
+	return events
 
 
 ## V11 R11-3：一模选择事件卡（零 rng 确定性 fx；与 web engine.yimoCardEvent 同构）
@@ -4029,14 +4108,14 @@ func create_run(meta, rng: Callable) -> Dictionary:
 	var state := {
 		"version": VERSION,
 		"stageId": stage_id,
-		"unitIndex": 0.0,
+		"unitIndex": clampf(roundf(_num(m.get("stageResumeUnit"))), 0.0, float(STAGE_CONFIG[stage_id].units.size() - 1)), # V11 R11-3：高考复读从指定 unit 起跑
 		"track": track_out.slice(0, 3) if not track_out.is_empty() else null,
 		"trackChanged": false,
 		"retainedThisLife": clamp(_num(m.get("retainedThisLife")), 0.0, 9.0),
 		"dailyIndex": 0.0,
-		"phase": "story",
+		"phase": "daily" if roundf(_num(m.get("stageResumeUnit"))) > 0.0 else "story", # V11 R11-3：复读跳过序章
 		"round": 0.0,
-		"maxRound": _or(STAGE_CONFIG[stage_id].units[0].get("weeks"), 8.0),
+		"maxRound": _or(STAGE_CONFIG[stage_id].units[int(clampf(roundf(_num(m.get("stageResumeUnit"))), 0.0, float(STAGE_CONFIG[stage_id].units.size() - 1)))].get("weeks"), 8.0),
 		"equipSlots": clamp(_num(m.get("equipSlots")) if m.get("equipSlots") != null else 2.0, 2.0, 4.0),
 		"stats": {
 			"stamina": clamp(r1(float(INIT_STATS.stamina) + _num(carry.get("stamina"))), 0.0, 100.0),

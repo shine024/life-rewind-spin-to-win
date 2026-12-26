@@ -221,7 +221,7 @@
       meta.houseOwned = !!G.houseOwned;
       meta.familyItems = (G.familyItems || []).slice();
       const after = G.stageAfter || 'stage';
-      const failed = (result.tier && (result.tier.rank || 0) === 0);
+      const failed = (result.tier && (result.tier.rank || 0) === 0) && !G.makeupBail; // V11 R11-3：补考保底（中考普高/高考专科）不算失败，正常推进
       if (failed) sysToast('retained');
       else if (result.tier && (result.tier.rank || 0) >= 2) sysToast('highScore');
       if (after === 'ending') {
@@ -1355,11 +1355,31 @@
     let hint;
     if (r.nextTier) hint = `<div class="next-hint">距离「${r.nextTier.tier.name}」：${esc(r.nextTier.gaps.join('；'))}</div>`;
     else hint = `<div class="next-hint done">🎉 已达到本学段最高评价「${tier.name}」！</div>`;
+    if (!isPass && r.examType !== 'makeup' && isExamResult) {
+      const weakest = (r.examSubjects || []).slice().sort((a, b) => (r.scores[a] || 0) - (r.scores[b] || 0))[0];
+      const tips = [];
+      if (weakest) tips.push(`最弱科：${(F.SUBJECTS[weakest] || {}).name || weakest}（${fmt1(r.scores[weakest] || 0)} 分）`);
+      if (r.stats.stamina < 40) tips.push('体力不足——补考周多用运动/早睡行为');
+      if (r.stats.stress > 70) tips.push('压力过高——先放一张解压行为');
+      hint += `<div class="next-hint" style="border-color:#b9831f">📌 补考归因：${tips.join('；') || '正常发挥即可通过（及格线为普通档的 90%）'}</div>`;
+    }
+    const isMakeup = r.examType === 'makeup';
     const afterTxt = G.stageAfter === 'ending' ? '迎来人生结局'
       : G.stageAfter === 'school' ? '进入选校'
         : (isPass ? `升入「${(F.STAGE_CONFIG[F.nextStageId(G.stageId)] || {}).name || '下一学段'}」` : '系统重启 · 重修本学段');
-    const afterAct = G.stageAfter === 'school' ? 'enter-school' : (G.stageAfter === 'ending' ? 'show-ending' : 'play-again');
-    const afterBtn = G.stageAfter === 'ending' ? '查看人生结局 →' : (G.stageAfter === 'school' ? '🏫 进入选校 →' : `系统重启：${afterTxt}（继承学段资产）`);
+    let afterAct = G.stageAfter === 'school' ? 'enter-school' : (G.stageAfter === 'ending' ? 'show-ending' : 'play-again');
+    let afterBtn = G.stageAfter === 'ending' ? '查看人生结局 →' : (G.stageAfter === 'school' ? '🏫 进入选校 →' : `系统重启：${afterTxt}（继承学段资产）`);
+    // V11 R11-3 补考制：rank 0 先补考；补考不过按考试类型分流（中考保底选校 / 高考复读或专科 / 期中留级）
+    if (!isPass && !isMakeup && isExamResult) {
+      afterAct = 'makeup-offer';
+      afterBtn = '📝 申请补考（1 回合，及格线 -10%）→';
+    } else if (!isPass && isMakeup && G.stageAfter === 'school') {
+      afterAct = 'enter-school';
+      afterBtn = '🏫 保底录取 · 进入选校 →（仅普通高中开放）';
+    } else if (!isPass && isMakeup && G.stageAfter === 'ending') {
+      afterAct = 'gaokao-fail';
+      afterBtn = '高考补考未过：复读高三后段 / 接受专科 →';
+    }
     const hobbyChips = r.hobbies.length ? r.hobbies.map(h => `<span class="hobby-chip on" title="${esc(F.HOBBIES[h].desc)}">${F.HOBBIES[h].icon} ${F.HOBBIES[h].name}</span>`).join('') : '<span class="muted" style="font-size:11.5px">本局没有觉醒爱好</span>';
     const persList = (r.personalities || []).map(id => F.PERSONALITIES.find(p => p.id === id)).filter(Boolean);
     const persChips = persList.length ? persList.map(p => `<span class="hobby-chip on persona-chip" title="${esc(p.desc)}">${p.icon} ${p.name}</span>`).join('') : '<span class="muted" style="font-size:11.5px">本局没有觉醒性格（任意两个爱好组合）</span>';
@@ -1622,7 +1642,7 @@
 
   function renderConfirmModal() {
     const c = ui.confirm;
-    return `<div class="modal-backdrop"><div class="modal confirm-modal"><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p><div class="confirm-actions"><button class="btn secondary" data-act="confirm-cancel">取消</button><button class="btn primary" data-act="confirm-ok">${esc(c.okLabel || '确定')}</button></div></div></div>`;
+    return `<div class="modal-backdrop"><div class="modal confirm-modal"><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p><div class="confirm-actions"><button class="btn secondary" data-act="confirm-cancel">取消</button>${c.extra ? `<button class="btn secondary" data-act="confirm-extra">${esc(c.extra.label)}</button>` : ''}<button class="btn primary" data-act="confirm-ok">${esc(c.okLabel || '确定')}</button></div></div></div>`;
   }
 
   function renderModal() {
@@ -1768,6 +1788,35 @@
         toast(`✅ ${r.applied}`, 'success', 2600);
         ui.choiceCard = null;
         renderModal();
+        break;
+      }
+      case 'makeup-offer': {
+        if (!G || G.phase !== 'result') break;
+        ui.confirm = {
+          title: '申请补考？',
+          text: '补考为 1 回合考试局（9 题），及格线为普通档的 90%。通过则以「压线」升学（不计留级）；未通过按考试类型处理（中考保底普高 / 高考可复读或专科 / 期中留级重修）。',
+          okLabel: '进入补考',
+          onOk: () => { const evs = F.startMakeupExam(G, Math.random); handleEvents(evs); saveRun(); render(); }
+        };
+        renderModal();
+        break;
+      }
+      case 'gaokao-fail': {
+        if (!G || G.phase !== 'result') break;
+        ui.confirm = {
+          title: '高考补考未过',
+          text: '「复读」重开高三后段（日常 3 周 + 高考，知识与习惯全保留）；「接受专科」进入保底专科结局。两者都不计入留级。',
+          okLabel: '接受专科结局',
+          onOk: () => { finalizeRun(G.result); render(); },
+          extra: { label: '复读高三后段', act: () => { meta.stageResumeUnit = 1; meta.stageId = 'senior_y3'; saveMeta(); clearRun(); startNewRun(); toast('🔁 复读开始：高三后段（日常 3 周 + 高考）', 'info', 3600); } }
+        };
+        renderModal();
+        break;
+      }
+      case 'confirm-extra': {
+        const ex = ui.confirm && ui.confirm.extra;
+        ui.confirm = null; renderModal();
+        if (ex && ex.act) ex.act();
         break;
       }
       case 'track-toggle': {

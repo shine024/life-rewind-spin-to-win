@@ -1347,7 +1347,16 @@ func _build_result(layer: Control) -> void:
 	layer.set_meta("title", title)
 	layer.set_meta("detail", detail)
 	layer.set_meta("after", after_btn)
+	layer.set_meta("after_kind", "normal")
 	after_btn.pressed.connect(func():
+		# V11 R11-3：补考制路由（rank 0 → 补考 / 高考补考败 → 复读或专科）
+		var kind: String = str(layer.get_meta("after_kind", "normal"))
+		if kind == "makeup-offer":
+			Game.start_makeup()
+			return
+		if kind == "gaokao-fail":
+			_gaokao_fail_dialog(layer)
+			return
 		layer.visible = false
 		var after: String = Game.finalize_stage()
 		if after == "ending":
@@ -1384,12 +1393,51 @@ func _result_refresh(layer: Control) -> void:
 		lines.append("距「%s」：%s" % [str(nt.tier.name), "；".join(nt.gaps)])
 	(layer.get_meta("detail") as Label).text = "\n".join(lines)
 	var after_btn: Button = layer.get_meta("after")
+	# V11 R11-3 补考制：rank 0 按钮分流（补考 → 保底选校 → 高考复读/专科 → 原留级）
+	var r0: Dictionary = s.get("result") if s.get("result") is Dictionary else {}
+	var t0: Dictionary = r0.get("tier") if r0.get("tier") is Dictionary else {}
+	var is_pass: bool = float(t0.get("rank", 1.0)) > 0.0
+	var is_makeup: bool = str(r0.get("examType", "")) == "makeup"
+	var kind := "normal"
 	if str(s.get("stageAfter")) == "school":
 		after_btn.text = "进入选校 →"
 	elif str(s.get("stageAfter")) == "ending":
 		after_btn.text = "查看人生结局 →"
+	elif not is_pass and not is_makeup and r0.has("scores"):
+		after_btn.text = "📝 申请补考（1 回合，及格线 -10%）→"
+		kind = "makeup-offer"
+	elif not is_pass and is_makeup and str(s.get("stageAfter")) == "school":
+		after_btn.text = "🏫 保底录取 · 进入选校 →"
+	elif not is_pass and is_makeup and str(s.get("stageAfter")) == "ending":
+		after_btn.text = "高考补考未过：复读 / 专科 →"
+		kind = "gaokao-fail"
 	else:
 		after_btn.text = "系统重启：开启下一学段 →"
+	layer.set_meta("after_kind", kind)
+
+
+# ---- V11 R11-3：高考补考未过 → 复读/专科 二选 ----
+func _gaokao_fail_dialog(layer: Control) -> void:
+	var dlg := AcceptDialog.new()
+	dlg.title = "高考补考未过"
+	dlg.dialog_text = "「接受专科」进入保底专科结局；「复读」重开高三后段（日常 3 周 + 高考，知识与习惯全保留），两者都不计入留级。"
+	dlg.ok_button_text = "接受专科结局"
+	dlg.add_button("复读高三后段", true, "retry")
+	dlg.confirmed.connect(func():
+		dlg.queue_free()
+		layer.visible = false
+		var after: String = Game.finalize_stage()
+		if after == "ending":
+			_ending_refresh($EndingLayer)
+			$EndingLayer.visible = true
+		Game.state_changed.emit())
+	dlg.custom_action.connect(func(action: String):
+		if action == "retry":
+			dlg.queue_free()
+			layer.visible = false
+			Game.gaokao_retry())
+	layer.add_child(dlg)
+	dlg.popup_centered()
 
 
 # ---- 方法佩戴面板（R5，对齐 web open-methods 弹窗）----
