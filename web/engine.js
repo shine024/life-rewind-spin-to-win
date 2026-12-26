@@ -2547,7 +2547,7 @@
       reclaimHand(state); // V11 R11-2：结算后手牌/盘上行为回池
       state.sessionLog.push({ round: state.round, title: `第 ${state.round} 周 · 课程周结算`, lines: summary.lines, summary: { totalExp: summary.totalExp, spGain: summary.spGain, statDelta: summary.statDelta, thinkingGain: summary.thinkingGain, gains: summary.gains } });
       // V12 R12-1 透支暗线：压力 ≥75 或体力 ≤30 的周 +1（封顶 7）
-      if (state.stats.stress >= 75 || state.stats.stamina <= 30) state.burnout = Math.min(7, (state.burnout || 0) + 1);
+      if (state.stats.stress >= 65 || state.stats.stamina <= 35) state.burnout = Math.min(7, (state.burnout || 0) + 1); // V12 平衡微调：65/35（透支更可达）
       // V11 R11-6：每 4 周阶段周薪 +20（可预期收入；事件/商城补充）
       if (state.round % 4 === 0) {
         state.sp = r1(state.sp + 20);
@@ -2816,7 +2816,7 @@
     const pers = getPersonalities(state).map(p => p.id);
     const stable = state.stats.stress < 55 && state.stats.mood >= 55;
     // V12 R12-2 结局矩阵：身心态三档（透支/健康/勉强）——透支=burnout 曾达 4 或负面 ≥2；健康=压力≤50 且心情≥55 且有爱好或同学羁绊
-    const burnoutEver = (state.burnout || 0) >= 4 || negN >= 2;
+    const burnoutEver = (state.burnout || 0) >= 3 || negN >= 2; // V12 平衡微调：阈值 4→3
     const healthy = state.stats.stress <= 50 && state.stats.mood >= 55 && ((state.hobbies || []).length > 0 || (state.counters.classBond || 0) >= 3);
     const mindset = burnoutEver ? 'burnout' : (healthy ? 'healthy' : 'struggle');
     let lifeScore = computeLifeScore(state, uni.rank);
