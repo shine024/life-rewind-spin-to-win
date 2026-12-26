@@ -83,6 +83,22 @@ func _build_static_ui() -> void:
 	keep_layer.visible = false
 	keep_layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_keep_layer(keep_layer)
+	# V11 R11-3 选择事件卡层（一模卡等；复用 KeepLayer 构建模式）
+	var choice_layer := _panel("ChoiceLayer", Vector2(0, 0), Vector2(1280, 720))
+	choice_layer.visible = false
+	choice_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_build_choice_layer(choice_layer)
+	# V11 R11-3 序章快剪 Timer（2 世起每 0.7s 自动推进一拍）
+	var story_timer := Timer.new()
+	story_timer.name = "StoryAutoTimer"
+	story_timer.wait_time = 0.7
+	story_timer.autostart = false
+	story_timer.timeout.connect(func():
+		if Game.state.get("phase") == "story" and float(Game.meta.get("life", 1.0)) >= 2.0:
+			Game.story_advance()
+		else:
+			story_timer.stop())
+	add_child(story_timer)
 
 
 func _panel(node_name: String, pos: Vector2, size: Vector2) -> Control:
@@ -1124,6 +1140,52 @@ func _build_epilogue(layer: Control) -> void:
 	layer.set_meta("beat", beat)
 
 
+# ---- V11 R11-3 选择事件卡（一模卡；两选项确定性 fx） ----
+func _build_choice_layer(layer: Control) -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(0.04, 0.035, 0.03, 0.94)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var title := _label(layer, "", 18, Color("f7f2e6"))
+	title.position = Vector2(440, 200)
+	var tip := _label(layer, "", 13, Color("8a7d63"))
+	tip.position = Vector2(340, 250)
+	tip.custom_minimum_size = Vector2(600, 0)
+	var menu := Control.new()
+	menu.name = "ChoiceMenu"
+	menu.position = Vector2(440, 310)
+	menu.custom_minimum_size = Vector2(400, 260)
+	layer.add_child(menu)
+	layer.set_meta("title", title)
+	layer.set_meta("tip", tip)
+
+
+func _choice_show() -> void:
+	var ev: Dictionary = Game.ui_flags.get("choice_pending") if Game.ui_flags.get("choice_pending") is Dictionary else {}
+	if ev.is_empty():
+		return
+	var layer := $ChoiceLayer
+	(layer.get_meta("title") as Label).text = str(ev.get("title", ""))
+	(layer.get_meta("tip") as Label).text = str(ev.get("text", ""))
+	var menu: Control = layer.get_node("ChoiceMenu")
+	for c in menu.get_children():
+		c.queue_free()
+	var y := 0.0
+	for o in (ev.get("options") if ev.get("options") is Array else []):
+		var oid := str(o.get("id"))
+		var btn := _button(menu, "%s（%s）" % [str(o.get("label")), str(o.get("fx"))], 14, Color("2a251d"), Color("f7f2e6"))
+		btn.position = Vector2(0, y)
+		y += 56.0
+		btn.pressed.connect(func(): _choice_pick(oid))
+	layer.modulate.a = 1.0
+	layer.visible = true
+
+
+func _choice_pick(oid: String) -> void:
+	Game.choose_option(oid)
+	$ChoiceLayer.visible = false
+
+
 # ---- V11 R10-2 「带什么回下一世」：3 科选 1 免修（×0.6），其余 ×0.3（零 rng 确定性） ----
 func _build_keep_layer(layer: Control) -> void:
 	var bg := ColorRect.new()
@@ -2025,6 +2087,9 @@ func _refresh() -> void:
 		adv.text = "醒来 · 开启新人生 →" if is_last else "继续 ▸"
 	else:
 		prologue.visible = false
+	# V11 R11-3：2 世起序章快剪（每 0.7s 自动一拍；首世不启）
+	if Game.meta.get("life", 1.0) >= 2.0 and Game.state.get("phase") == "story":
+		($StoryAutoTimer as Timer).start()
 	# result 阶段 → 学段报告页
 	if s.get("phase") == "result":
 		if not $ResultLayer.visible and not $SchoolLayer.visible and not $EndingLayer.visible:
@@ -2069,6 +2134,12 @@ func _refresh() -> void:
 		_bag_refresh($BagLayer)
 	if $MethodsLayer.visible:
 		_methods_refresh($MethodsLayer)
+	# V11 R11-3：选择事件卡弹出（choice_pending 非空时显示，确认后 game.choose_option 清空）
+	var pend: Dictionary = Game.ui_flags.get("choice_pending") if Game.ui_flags.get("choice_pending") is Dictionary else {}
+	if not pend.is_empty() and not $ChoiceLayer.visible:
+		_choice_show()
+	elif pend.is_empty() and $ChoiceLayer.visible:
+		$ChoiceLayer.visible = false
 
 
 func bottom_btn(bottom: Control, key: String) -> Button:

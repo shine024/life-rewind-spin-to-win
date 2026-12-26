@@ -12,7 +12,7 @@
   let meta = loadMeta();
   let rollTimer = null;
   let rollTicker = null;
-  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false, epilogue: { shown: false, beatIdx: 0 } };
+  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false };
 
   // ============ 存储 ============
   function defaultMeta() { return F.defaultMeta(); }
@@ -47,6 +47,7 @@
           merged.expPending = !!m.expPending;
           merged.knowledgeKeep = (typeof m.knowledgeKeep === 'string' && F.SUBJECT_IDS.includes(m.knowledgeKeep)) ? m.knowledgeKeep : null;
           if (F.knowledgeNormalize(merged)) saveMeta();
+          merged.cineFast = !!m.cineFast;
           merged.prep = F.clamp(Number(m.prep) || 0, 0, F.PREP_MAX);
           merged.thinking = F.clamp(Number(m.thinking) || 0, 0, 100);
           merged.habitTrack = (m.habitTrack && typeof m.habitTrack === 'object') ? m.habitTrack : {};
@@ -77,7 +78,7 @@
     return null;
   }
   function resetUi() {
-    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, epilogue: { shown: false, beatIdx: 0 } };
+    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false };
     const keepLayer = document.getElementById('keep-layer');
     if (keepLayer) keepLayer.remove();
     clearTimeout(rollTimer); rollTimer = null;
@@ -187,6 +188,9 @@
         toast('🔒 锁定券生效：本周 1 个玩耍格不被替换', 'info', 2400);
       } else if (ev.type === 'examFinished') {
         finalizeRun(ev.result || G.result);
+      } else if (ev.type === 'choice') {
+        ui.choiceCard = ev;
+        renderModal();
       }
     }
   }
@@ -1547,7 +1551,7 @@
     }).join('');
     const shopRows = F.SHOP_SECTIONS.map(sec => `<tr><td><b>${sec.name}</b></td><td colspan="3">${sec.ids.map(id => { const d = shopDefOf(id); return `${d.icon}${d.name}(${d.price})`; }).join('、')}</td></tr>`).join('');
     return `<div class="modal-backdrop"><div class="modal rules-modal" role="dialog" aria-label="规则与系统说明">
-      <div class="rules-head"><div><h2>规则 & 满分系统说明</h2><p>网页验证版 0.6《重开人生：转盘逆袭》· 初一到高三 5 学段（V10）：日常局 + 期中/中考/一模/二模/高考，约 15–20 分钟</p></div><button class="btn ghost" data-act="close-rules">✕ 关闭</button></div>
+      <div class="rules-head"><div><h2>规则 & 满分系统说明</h2><p>网页验证版 0.6《重开人生：转盘逆袭》· 初一到高三 5 学段（V11）：日常局 + 期中/分班考/中考/一模卡/高考，共 34 回合，约 12–15 分钟</p></div><button class="btn ghost" data-act="toggle-cine">演出加速：${meta.cineFast ? '开 ⚡' : '关'}</button><button class="btn ghost" data-act="close-rules">✕ 关闭</button></div>
       <div class="rules-body">
         <div class="rules-callout">0.6 核心变化：回合改为<b>周</b>；砍掉强制三选一弹窗改为<b>每周定向抽取</b>；新增<b>可变背包</b>（装备占格/旋转/出口邻接）、<b>技能面板</b>（习惯自动点亮、方法组合解锁+佩戴、负面习惯固化）、<b>系统任务</b>与<b>系统商城</b>；学段资产（属性偏移/思考/知识/习惯/方法/背包/准备度）跨世继承。</div>
 
@@ -1630,6 +1634,16 @@
     else if (G && G.shop && G.shop.open) html = renderShopModal();
     root.innerHTML = html;
     document.body.classList.toggle('modal-open', !!html);
+    // V11 R11-3：一模选择事件卡弹层（choiceCard 存在时覆盖其余弹层，优先渲染）
+    if (ui.choiceCard) {
+      const c = ui.choiceCard;
+      const btns = (c.options || []).map(o =>
+        `<button class="btn primary" data-act="choice-pick" data-id="${o.id}" style="width:100%;margin-top:10px;">${o.label}<span style="display:block;font-size:12px;color:#8a7d63;font-weight:normal;margin-top:2px;">${o.desc}</span></button>`
+      ).join('');
+      root.innerHTML = `<div class="modal-backdrop"><div class="modal" style="max-width:420px;"><div class="rules-head"><div><h2>${c.title}</h2></div></div><p style="margin:10px 2px;color:#5f5544;">${c.text}</p>${btns}</div></div>`;
+      document.body.classList.add('modal-open');
+      return;
+    }
   }
 
   // ============ 转盘滚动动画 ============
@@ -1653,6 +1667,17 @@
     } else if (G.phase === 'story') {
       ui.rolling = false; stopRollTicker();
       screen.innerHTML = renderPrologue();
+      // V11 R11-3：2 世起序章快剪（每 0.7s 自动推进一拍；storyAdvance 即 case 'story-advance' 的具名推进函数）
+      if (G && G.phase === 'story' && (meta.life || 1) >= 2 && !ui.storyAuto) {
+        ui.storyAuto = true;
+        clearTimeout(rollTimer);
+        rollTimer = setTimeout(function storyAuto() {
+          if (!G || G.phase !== 'story') { ui.storyAuto = false; return; }
+          storyAdvance();
+          if (G && G.phase === 'story') rollTimer = setTimeout(storyAuto, 700);
+          else ui.storyAuto = false;
+        }, 700);
+      }
     } else if (G.phase === 'result' && ui.schoolOpen) {
       ui.rolling = false; stopRollTicker();
       screen.innerHTML = renderSchoolChoice();
@@ -1672,7 +1697,7 @@
         ui.removeMode = null;
         ui.hoverIdx = null;
         clearTimeout(rollTimer);
-        rollTimer = setTimeout(() => { ui.rolling = false; render(); }, 900);
+        rollTimer = setTimeout(() => { ui.rolling = false; render(); }, meta.cineFast ? 250 : 900);
       }
       screen.innerHTML = renderGame();
       if (ui.rolling) startRollTicker(); else stopRollTicker();
@@ -1736,6 +1761,15 @@
         finishNextLife();
         break;
       }
+      case 'choice-pick': {
+        const cid = actEl.dataset.id;
+        const r = F.applyChoice(G, cid);
+        if (!r.ok) { toast(r.error, 'error'); break; }
+        toast(`✅ ${r.applied}`, 'success', 2600);
+        ui.choiceCard = null;
+        renderModal();
+        break;
+      }
       case 'track-toggle': {
         const sid = actEl.dataset.id;
         const cur = ui.trackSel || [];
@@ -1783,6 +1817,7 @@
       case 'continue': continueRun(); break;
       case 'open-rules': ui.rulesOpen = true; renderModal(); break;
       case 'close-rules': ui.rulesOpen = false; renderModal(); break;
+      case 'toggle-cine': meta.cineFast = !meta.cineFast; saveMeta(); renderModal(); break;
       case 'confirm-cancel': ui.confirm = null; renderModal(); break;
       case 'confirm-ok': {
         const fn = ui.confirm && ui.confirm.onOk;

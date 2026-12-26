@@ -42,6 +42,13 @@ function settleStep(state, rng, smart) {
   } else {
     const r = F.nextRound(state, rng);
     if (!r.ok) throw new Error('next: ' + r.error);
+    for (const ev of (r.events || [])) {
+      if (ev && ev.type === 'choice' && ev.id === 'yimo') {
+        const pickId = smart ? 'yimo_review' : (rng() < 0.5 ? 'yimo_fail' : 'yimo_review');
+        const cr = F.applyChoice(state, pickId);
+        if (!cr.ok) throw new Error('choice: ' + cr.error);
+      }
+    }
   }
 }
 

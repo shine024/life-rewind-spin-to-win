@@ -25,6 +25,10 @@ func _initialize() -> void:
 	# V9 布局的继承属性会让初一开局严重垫底，留级循环打乱学段序列断言
 	var fresh_meta: Dictionary = G.F.default_meta()
 	fresh_meta.storySeen = true
+	# V11 R11-3：34 回合压缩后空驱动（无行为落位）得分密度不足，注入语数英 C 档开局知识保证流程通路断言可达
+	fresh_meta.exp["chinese"] = 300.0
+	fresh_meta.exp["math"] = 300.0
+	fresh_meta.exp["english"] = 300.0
 	G.SV.save_meta(fresh_meta)
 	G.start_new_life(4242)
 	await process_frame

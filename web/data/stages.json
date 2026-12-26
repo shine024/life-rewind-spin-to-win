@@ -16,12 +16,12 @@
       "units": [
         {
           "kind": "daily",
-          "weeks": 12,
+          "weeks": 4,
           "label": "日常"
         },
         {
           "kind": "exam",
-          "weeks": 6,
+          "weeks": 2,
           "examType": "midterm",
           "label": "期中考试",
           "subjects": [
@@ -55,12 +55,12 @@
       "units": [
         {
           "kind": "daily",
-          "weeks": 12,
+          "weeks": 5,
           "label": "日常"
         },
         {
           "kind": "exam",
-          "weeks": 6,
+          "weeks": 3,
           "examType": "zhongkao",
           "label": "中考",
           "subjects": [
@@ -95,8 +95,21 @@
       "units": [
         {
           "kind": "daily",
-          "weeks": 12,
+          "weeks": 4,
           "label": "日常"
+        },
+        {
+          "kind": "exam",
+          "weeks": 1,
+          "examType": "placement",
+          "label": "分班考",
+          "subjects": [
+            "chinese",
+            "math",
+            "english",
+            "physics",
+            "chemistry"
+          ]
         }
       ],
       "schedule": {
@@ -125,7 +138,7 @@
       "units": [
         {
           "kind": "daily",
-          "weeks": 12,
+          "weeks": 5,
           "label": "日常"
         }
       ],
@@ -151,26 +164,17 @@
       "units": [
         {
           "kind": "daily",
-          "weeks": 12,
+          "weeks": 4,
+          "label": "日常"
+        },
+        {
+          "kind": "daily",
+          "weeks": 3,
           "label": "日常"
         },
         {
           "kind": "exam",
-          "weeks": 6,
-          "examType": "mock",
-          "label": "一模",
-          "subjects": "gaokao"
-        },
-        {
-          "kind": "exam",
-          "weeks": 6,
-          "examType": "mock",
-          "label": "二模",
-          "subjects": "gaokao"
-        },
-        {
-          "kind": "exam",
-          "weeks": 6,
+          "weeks": 3,
           "examType": "gaokao",
           "label": "高考",
           "subjects": "gaokao"

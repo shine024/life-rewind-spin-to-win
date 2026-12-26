@@ -270,8 +270,8 @@ window.FMR_DATA = {
     "kind": "generic",
     "desc": "体力 +0.5，压力 -0.5，效率 +0.5 /回合",
     "fx": {
-      "stamina": 0.5,
-      "stress": -0.5,
+      "stamina": 0.42,
+      "stress": -0.42,
       "efficiency": 0.5
     },
     "examFx": {
@@ -388,7 +388,7 @@ window.FMR_DATA = {
 },
   knowledge: {
   "levels": [
-    { "key": "F", "name": "F", "coeff": 0.5, "tier": 1, "color": "#94a3b8" },
+    { "key": "F", "name": "F", "coeff": 0.42, "tier": 1, "color": "#94a3b8" },
     { "key": "E", "name": "E", "coeff": 0.8, "tier": 2, "color": "#64748b" },
     { "key": "D", "name": "D", "coeff": 1.0, "tier": 3, "color": "#0ea5e9" },
     { "key": "C", "name": "C", "coeff": 1.3, "tier": 4, "color": "#10b981" },
@@ -836,12 +836,12 @@ window.FMR_DATA = {
       "units": [
         {
           "kind": "daily",
-          "weeks": 12,
+          "weeks": 4,
           "label": "日常"
         },
         {
           "kind": "exam",
-          "weeks": 6,
+          "weeks": 2,
           "examType": "midterm",
           "label": "期中考试",
           "subjects": [
@@ -875,12 +875,12 @@ window.FMR_DATA = {
       "units": [
         {
           "kind": "daily",
-          "weeks": 12,
+          "weeks": 5,
           "label": "日常"
         },
         {
           "kind": "exam",
-          "weeks": 6,
+          "weeks": 3,
           "examType": "zhongkao",
           "label": "中考",
           "subjects": [
@@ -915,8 +915,21 @@ window.FMR_DATA = {
       "units": [
         {
           "kind": "daily",
-          "weeks": 12,
+          "weeks": 4,
           "label": "日常"
+        },
+        {
+          "kind": "exam",
+          "weeks": 1,
+          "examType": "placement",
+          "label": "分班考",
+          "subjects": [
+            "chinese",
+            "math",
+            "english",
+            "physics",
+            "chemistry"
+          ]
         }
       ],
       "schedule": {
@@ -945,7 +958,7 @@ window.FMR_DATA = {
       "units": [
         {
           "kind": "daily",
-          "weeks": 12,
+          "weeks": 5,
           "label": "日常"
         }
       ],
@@ -971,26 +984,17 @@ window.FMR_DATA = {
       "units": [
         {
           "kind": "daily",
-          "weeks": 12,
+          "weeks": 4,
+          "label": "日常"
+        },
+        {
+          "kind": "daily",
+          "weeks": 3,
           "label": "日常"
         },
         {
           "kind": "exam",
-          "weeks": 6,
-          "examType": "mock",
-          "label": "一模",
-          "subjects": "gaokao"
-        },
-        {
-          "kind": "exam",
-          "weeks": 6,
-          "examType": "mock",
-          "label": "二模",
-          "subjects": "gaokao"
-        },
-        {
-          "kind": "exam",
-          "weeks": 6,
+          "weeks": 3,
           "examType": "gaokao",
           "label": "高考",
           "subjects": "gaokao"
@@ -1223,7 +1227,7 @@ window.FMR_DATA = {
       "rank": 3,
       "name": "学段标兵",
       "stamp": "标兵",
-      "minRatio": 0.72,
+      "minRatio": 0.42,
       "desc": "学段收官表现优异"
     },
     {
@@ -1231,7 +1235,7 @@ window.FMR_DATA = {
       "rank": 2,
       "name": "稳步向上",
       "stamp": "良好",
-      "minRatio": 0.55,
+      "minRatio": 0.28,
       "desc": "稳步上升，值得肯定"
     },
     {
@@ -1239,7 +1243,7 @@ window.FMR_DATA = {
       "rank": 1,
       "name": "普通",
       "stamp": "普通",
-      "minRatio": 0.22,
+      "minRatio": 0.1,
       "desc": "顺利过关"
     },
     {
@@ -1257,7 +1261,7 @@ window.FMR_DATA = {
       "rank": 1,
       "name": "普通高中",
       "icon": "🏫",
-      "minRatio": 0.25,
+      "minRatio": 0.15,
       "req": {},
       "bonus": {
         "stress": -5

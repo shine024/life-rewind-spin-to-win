@@ -622,7 +622,7 @@ func default_meta() -> Dictionary:
 		"schoolHistory": [], "currentSchool": null,
 		"bestTierRank": 0.0, "bestTierName": "", "endings": [],
 		"pastLife": {"grade": "D-", "examGrade": "D", "habits": 0.0, "mindset": "心态崩了", "ending": "加班猝死"},
-		"knowledgeNorm": false, "knowledgeKeep": null, "expPending": false,
+		"knowledgeNorm": false, "knowledgeKeep": null, "expPending": false, "cineFast": false,
 		"storySeen": false,
 	}
 
@@ -2573,7 +2573,8 @@ func start_exam(state: Dictionary, rng: Callable) -> Array:
 	state.maxRound = _or(unit.get("weeks"), 6.0)
 	state.examType = _or(unit.get("examType"), "final")
 	state.examSubjects = exam_subjects_of(state, unit)
-	state.examFull = state.examSubjects.size() * FULL_SCORE
+	# V11 R11-3：满分口径随考试周数缩放（6 周基准；与 web engine.startExam 同构）
+	state.examFull = float(state.examSubjects.size()) * FULL_SCORE * (float(_or(unit.get("weeks"), 6.0)) / 6.0)
 	# 考前休整
 	state.stats.brain = clamp(r1(float(state.stats.brain) + 10.0), 0.0, 100.0)
 	state.stats.stamina = clamp(r1(float(state.stats.stamina) + 5.0), 0.0, 100.0)
@@ -3070,6 +3071,9 @@ func end_daily(state: Dictionary, rng: Callable) -> Array:
 	if next_idx < stg.units.size():
 		state.unitIndex = next_idx
 		var unit: Dictionary = stg.units[next_idx]
+		# V11 R11-3：高三日常第 4 周结束 → 一模选择事件卡（零 rng；每经过触发一次）
+		if str(state.stageId) == "senior_y3" and next_idx == 1:
+			events.append(yimo_card_event())
 		if unit.kind == "exam":
 			for e in start_exam(state, rng):
 				events.append(e)
@@ -3690,7 +3694,7 @@ func compute_result(state: Dictionary) -> Dictionary:
 	for s in subs:
 		total += float(scores[s])
 	total = r1(total)
-	var full := float(subs.size()) * FULL_SCORE
+	var full: float = float(_num(state.get("examFull"))) if _num(state.get("examFull")) > 0.0 else float(subs.size()) * FULL_SCORE # V11 R11-3：用 start_exam 缩放后的满分口径
 	var know := get_knowledge(state)
 	var know_map := {}
 	for k in know:
@@ -3851,7 +3855,7 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 	var high_runs: float = _or0(m.get("highUniRuns")) + (1.0 if _or0(uni.get("rank")) >= 3.0 else 0.0)
 	var retained_n: float = max(_or0(state.get("retainedThisLife")), _or0(m.get("retainedThisLife")))
 	var id: String
-	if retained_n >= 2.0 or academic < 25.0 or neg_n >= 3.0:
+	if retained_n >= 2.0 or academic < 17.0 or neg_n >= 3.0: # V11 R11-3：学力线随 34 回合口径重校（90 回合时 25）
 		id = "relapse"
 	elif high_runs >= 2.0 or life_score >= 95.0:
 		id = "judge"
@@ -3890,6 +3894,32 @@ func sys_line(trigger: String, rng: Callable = Callable()) -> String:
 	if arr.size() > 1:
 		i = int(floor((rng.call() if rng.is_valid() else randf()) * float(arr.size())))
 	return str(arr[i])
+
+
+## V11 R11-3：一模选择事件卡（零 rng 确定性 fx；与 web engine.yimoCardEvent 同构）
+func yimo_card_event() -> Dictionary:
+	return {
+		"type": "choice", "id": "yimo",
+		"title": "一模放榜", "text": "高三年级第一次模拟考出分。成绩单上的名次，比想象中更诚实。",
+		"options": [
+			{"id": "yimo_fail", "label": "就这样吧", "desc": "认了。压力 +8", "fx": "压力 +8"},
+			{"id": "yimo_review", "label": "逐题复盘", "desc": "把卷子钉起来重做一遍。思考 +3、积分 -15", "fx": "思考 +3、积分 -15"}
+		]
+	}
+
+
+## V11 R11-3：选择事件 fx 应用（与 web engine.applyChoice 同构）
+func apply_choice(state: Dictionary, choice_id: String) -> Dictionary:
+	if choice_id == "yimo_fail":
+		var st: Dictionary = state.stats
+		st.stress = r1(clampf(float(st.get("stress", 0.0)) + 8.0, 0.0, 100.0))
+		state.stats = st
+		return {"ok": true, "applied": "压力 +8"}
+	if choice_id == "yimo_review":
+		state.thinking = r1(clampf(float(state.get("thinking", 0.0)) + 3.0, 0.0, 100.0))
+		state.sp = maxf(0.0, r1(_num(state.get("sp")) - 15.0))
+		return {"ok": true, "applied": "思考 +3、积分 -15"}
+	return {"ok": false, "error": "未知选项"}
 
 
 func new_life_reset(meta: Dictionary) -> Dictionary:

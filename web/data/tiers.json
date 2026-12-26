@@ -6,7 +6,7 @@
       "rank": 3,
       "name": "学段标兵",
       "stamp": "标兵",
-      "minRatio": 0.72,
+      "minRatio": 0.42,
       "desc": "学段收官表现优异"
     },
     {
@@ -14,7 +14,7 @@
       "rank": 2,
       "name": "稳步向上",
       "stamp": "良好",
-      "minRatio": 0.55,
+      "minRatio": 0.28,
       "desc": "稳步上升，值得肯定"
     },
     {
@@ -22,7 +22,7 @@
       "rank": 1,
       "name": "普通",
       "stamp": "普通",
-      "minRatio": 0.22,
+      "minRatio": 0.1,
       "desc": "顺利过关"
     },
     {
@@ -40,7 +40,7 @@
       "rank": 1,
       "name": "普通高中",
       "icon": "🏫",
-      "minRatio": 0.25,
+      "minRatio": 0.15,
       "req": {},
       "bonus": {
         "stress": -5

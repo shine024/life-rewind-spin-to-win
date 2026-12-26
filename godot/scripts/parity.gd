@@ -226,6 +226,15 @@ func settle_step(state: Dictionary, rng: Callable, smart: bool) -> void:
 		var nr: Dictionary = F.next_round(state, rng)
 		if not nr.ok:
 			push_error("next: " + str(nr.get("error")))
+		# V11 R11-3：一模选择卡（smart 复盘 / random 随机；rng 消费与 sim_v9 同构）
+		for ev in (nr.get("events") if nr.get("events") is Array else []):
+			if str(ev.get("type")) == "choice" and str(ev.get("id")) == "yimo":
+				var pick_id := "yimo_review"
+				if not smart:
+					pick_id = "yimo_fail" if rng.call() < 0.5 else "yimo_review"
+				var cr: Dictionary = F.apply_choice(state, pick_id)
+				if not cr.get("ok"):
+					push_error("choice: " + str(cr.get("error")))
 
 
 # ============ 一整世（对齐 sim_v9.js playLife） ============

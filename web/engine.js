@@ -829,7 +829,7 @@
       schoolHistory: [], currentSchool: null,
       bestTierRank: 0, bestTierName: '', endings: [],
       pastLife: { grade: 'D-', examGrade: 'D', habits: 0, mindset: '心态崩了', ending: '加班猝死' }, // §2.3 前世指标（结局对照用）
-      knowledgeNorm: false, knowledgeKeep: null, expPending: false,
+      knowledgeNorm: false, knowledgeKeep: null, expPending: false, cineFast: false,
       storySeen: false
     };
   }
@@ -1844,7 +1844,8 @@
     state.maxRound = unit.weeks || 6;
     state.examType = unit.examType || 'final';
     state.examSubjects = examSubjectsOf(state, unit);
-    state.examFull = state.examSubjects.length * FULL_SCORE;
+    // V11 R11-3：满分口径随考试周数缩放（6 周基准；34 回合压缩后 1/2/3 周考试的 ratio 判定不机械缩水）
+    state.examFull = state.examSubjects.length * FULL_SCORE * ((unit.weeks || 6) / 6);
     // V9：考前休整——脑力 +10 / 体力 +5 / 压力 -5
     state.stats.brain = clamp(r1(state.stats.brain + 10), 0, 100);
     state.stats.stamina = clamp(r1(state.stats.stamina + 5), 0, 100);
@@ -2429,6 +2430,8 @@
     if (nextIdx < stg.units.length) {
       state.unitIndex = nextIdx;
       const unit = stg.units[nextIdx];
+      // V11 R11-3：高三日常第 4 周结束 → 一模选择事件卡（每经过一次触发一次，留级重开亦然；零 rng）
+      if (state.stageId === 'senior_y3' && nextIdx === 1) events.push(yimoCardEvent());
       if (unit.kind === 'exam') {
         events.push(...startExam(state, rng));
       } else {
@@ -2559,7 +2562,7 @@
     const highRuns = (m.highUniRuns || 0) + ((uni.rank || 0) >= 3 ? 1 : 0);
     const retainedN = Math.max(state.retainedThisLife || 0, m.retainedThisLife || 0);
     let id;
-    if (retainedN >= 2 || academic < 25 || negN >= 3) id = 'relapse';
+    if (retainedN >= 2 || academic < 17 || negN >= 3) id = 'relapse'; // V11 R11-3：学力线随 34 回合口径重校（90 回合时 25）
     else if (highRuns >= 2 || lifeScore >= 95) id = 'judge';
     else if ((uni.id === 'u_top' || uni.id === 'u_intl') && academic >= 72 && habitN >= 6 && stable) id = 'perfect';
     else if (uni.id === 'u_intl' && levelOfExp(state.exp.english) >= 6 && (state.hobbies || []).length) id = 'intl';
@@ -3078,7 +3081,7 @@
     const scores = { ...state.exam.scores };
     const subs = state.examSubjects || ['chinese', 'math', 'english'];
     const total = r1(subs.reduce((t, s) => t + scores[s], 0));
-    const full = subs.length * FULL_SCORE;
+    const full = Number(state.examFull) || subs.length * FULL_SCORE; // V11 R11-3：用 startExam 缩放后的满分口径
     const know = getKnowledge(state);
     const knowMap = {};
     for (const k of know) knowMap[k.subject] = k;
@@ -3201,6 +3204,30 @@
     return { state, events };
   }
 
+  // V11 R11-3：一模选择事件卡（spec：一模/二模改选择事件卡，不再是考试局；零 rng 确定性 fx）
+  function yimoCardEvent() {
+    return {
+      type: 'choice', id: 'yimo',
+      title: '一模放榜', text: '高三年级第一次模拟考出分。成绩单上的名次，比想象中更诚实。',
+      options: [
+        { id: 'yimo_fail', label: '就这样吧', desc: '认了。压力 +8', fx: '压力 +8' },
+        { id: 'yimo_review', label: '逐题复盘', desc: '把卷子钉起来重做一遍。思考 +3、积分 -15', fx: '思考 +3、积分 -15' }
+      ]
+    };
+  }
+  function applyChoice(state, choiceId) {
+    if (choiceId === 'yimo_fail') {
+      state.stats.stress = clamp(r1(state.stats.stress + 8), 0, 100);
+      return { ok: true, applied: '压力 +8' };
+    }
+    if (choiceId === 'yimo_review') {
+      state.thinking = clamp(r1((state.thinking || 0) + 3), 0, 100);
+      state.sp = Math.max(0, r1((Number(state.sp) || 0) - 15));
+      return { ok: true, applied: '思考 +3、积分 -15' };
+    }
+    return { ok: false, error: '未知选项' };
+  }
+
   // V9：结局 → 下一世重置本世字段（保留爱好/习惯/方法/背包/成就）
   function newLifeReset(meta) {
     const m = meta || {};
@@ -3277,7 +3304,7 @@
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     EXTRA_WEEK_EVENTS, EXTRA_NEG_EVENTS,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
-    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates,
+    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates, yimoCardEvent, applyChoice,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,

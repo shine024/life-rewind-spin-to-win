@@ -22,6 +22,7 @@ var ui_flags := {
 	"shop_open": false, "bag_open": false,
 	"mindcard_pick": false, "sticker_pick": false,   # R5：消耗品点选模式
 	"sprint_pick": false, "prep_pick": false,
+	"choice_pending": null,
 }
 
 var _stage_queue: Array = []   # 演出带队列（R3）：[{text, tone}]
@@ -346,6 +347,9 @@ func handle_events(events: Array) -> void:
 			_queue_stage("🔼 " + method_text(e), "item")
 		elif t == "shopHint":
 			sys_line_shown.emit("每 4 周系统兑换刷新——要看看商城吗？")
+		elif t == "choice":
+			ui_flags.choice_pending = e
+			state_changed.emit()
 		elif t == "weekEvent":
 			pass  # 盘面渲染已表达
 		if state.get("stats") is Dictionary:
@@ -488,6 +492,16 @@ func knowledge_keep_candidates() -> Array:
 func choose_knowledge_carry(keep_id) -> void:
 	F.apply_knowledge_carry(meta, keep_id)
 	SV.save_meta(meta)
+
+
+## V11 R11-3：选择事件卡确认（UI 调用）：应用 fx + 存档 + 刷新
+func choose_option(choice_id: String) -> Dictionary:
+	var r: Dictionary = F.apply_choice(state, choice_id)
+	if r.get("ok"):
+		ui_flags.choice_pending = null
+		SV.save_run(state)
+		state_changed.emit()
+	return r
 
 
 # ============ R3：商城 / 背包桥（UI 调用，引擎函数已就绪） ============
