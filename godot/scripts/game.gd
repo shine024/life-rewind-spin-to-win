@@ -540,6 +540,30 @@ func gaokao_retry() -> void:
 	start_new_life()
 
 
+## V11 R11-1/B6：高一换课（系统建议：课时最多科 → 课时最少科，平衡化；每周 1 次免费）
+func swap_course_auto() -> Dictionary:
+	var sch: Dictionary = F.schedule_of(state)
+	var top := ""
+	var top_n := -1.0
+	var low := ""
+	var low_n := INF
+	for k in sch:
+		var n: float = float(sch[k])
+		if n > top_n:
+			top_n = n
+			top = str(k)
+		if n > 0.0 and n < low_n:
+			low_n = n
+			low = str(k)
+	if top == "" or low == "" or top == low:
+		return {"ok": false, "error": "课表无需平衡"}
+	var r: Dictionary = F.swap_course(state, top, low)
+	if r.get("ok"):
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
 # ============ R3：商城 / 背包桥（UI 调用，引擎函数已就绪） ============
 ## 商城开关（UI 弹窗态）：daily/exam 开门置 state.shop（对齐 web open-shop G.shop={open:true,afterRound:G.round}）；
 ## 关闭走引擎 close_shop（对齐 web close-shop action）；result 阶段不给开（UI 入口已拦，双保险）

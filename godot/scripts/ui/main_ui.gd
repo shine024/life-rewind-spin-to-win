@@ -507,6 +507,12 @@ func _build_bottom(bottom: Control) -> void:
 	var draw_btn := _button(hb, "抽取 ×1", 13, Color("fbf0d4"), Color("25211a"))
 	draw_btn.pressed.connect(func():
 		_on_draw_pressed())
+	# V11 R11-1/B6：高一换课按钮（系统建议：最多课时科 → 最少科平衡化）
+	var swap_btn := _button(hb, "🗓 换课", 13, Color("2b9367"), Color("f7fff9"))
+	swap_btn.visible = false
+	swap_btn.pressed.connect(func():
+		var r: Dictionary = Game.swap_course_auto()
+		Game.sys_line_shown.emit("🗓 " + (str(r.get("error", "换课成功")) if not r.get("ok") else "🗓 换课成功：课表已平衡")))
 	var shop_btn := _button(hb, "商城", 13, Color("d2cdc0"), Color("25211a"))
 	var skill_btn := _button(hb, "🧭 方法", 13, Color("d2cdc0"), Color("25211a"))
 	shop_btn.pressed.connect(func():
@@ -529,6 +535,7 @@ func _build_bottom(bottom: Control) -> void:
 	bottom.set_meta("settle_btn", settle_btn)
 	bottom.set_meta("next_btn", next_btn)
 	bottom.set_meta("draw_btn", draw_btn)
+	bottom.set_meta("swap_btn", swap_btn)
 	bottom.set_meta("hand_hb", hand_hb)
 
 
@@ -2231,9 +2238,13 @@ func _refresh() -> void:
 	# R5：抽取按钮（免费次数 → 付费文案；对齐 web draw/draw-paid 按钮态）
 	var draw_btn2: Button = bottom_btn($BottomDock, "draw_btn")
 	# V11 R11-5 渐进解锁：底栏系统入口按学段显隐（老玩家 runs>=1 || uiPro 全量）
-	var unlocked_all: bool = float(Game.meta.get("runs", 0.0)) >= 1.0 or bool(Game.meta.get("uiPro"))
+	var unlocked_all: bool = float(Game.meta.get("runs", 0.0)) >= 1.0 or (Game.meta.get("uiPro") == true)
 	var sid_now: String = str(s.get("stageId", "junior_y1"))
 	draw_btn2.visible = unlocked_all or sid_now in ["junior_y23", "senior_y1", "senior_y2", "senior_y3"]
+	# V11 R11-1/B6：高一章换课按钮显隐（每周 1 次免费；已用则置灰）
+	var swap_b: Button = bottom_btn($BottomDock, "swap_btn")
+	swap_b.visible = sid_now == "senior_y1"
+	swap_b.disabled = (s.get("weekSwapUsed") == true) or (s.get("settled") == true)
 	if s.get("settled"):
 		draw_btn2.disabled = true
 		draw_btn2.text = "🎰 抽取（已结算）"

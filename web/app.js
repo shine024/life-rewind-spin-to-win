@@ -698,7 +698,6 @@
     const canDraw = !G.settled && !ui.rolling && !G.pendingPick;
     const drawRow = `<div class="pool-actions-row">
       <button class="mini-btn" data-act="draw" draggable="false" ${canDraw && (G.weeklyDraws || 0) > 0 ? '' : 'disabled'}>🎰 定向抽取（免费剩 ${G.weeklyDraws || 0}）</button>
-      <button class="mini-btn" data-act="draw-paid" draggable="false" ${canDraw && G.sp >= F.DRAW_PRICE ? '' : 'disabled'}>💧 花 ${F.DRAW_PRICE} 积分再抽</button>
     </div>`;
     let hint = '';
     if (ui.rolling) hint = '🎰 转盘滚动中…';
@@ -923,7 +922,8 @@
     } else {
       if (G.phase === 'daily') {
         label = '下一周 →';
-        hint = G.round % F.SHOP_EVERY === 0 ? '本周已结算。推荐打开系统商城采购，然后继续。' : '本周已结算，小剧场与日志在下方。';
+        // V11 R11-6：结算周提示（积分学段末清零前花掉）+ 周薪预告
+        hint = G.round % F.SHOP_EVERY === 0 ? '本周已结算。推荐打开系统商城采购，然后继续。' : (G.round % 4 === 3 ? '结算周提示：下一周结算后发放阶段周薪 +20 积分；学段末积分将清零，先花掉！' : '本周已结算，小剧场与日志在下方。');
       } else {
         const finished = G.round >= G.maxRound || (G.exam && G.exam.finished);
         label = finished ? '查看录取结果 →' : '下一周 →';
@@ -2069,15 +2069,7 @@
         else toast(r.error, 'error');
         break;
       }
-      case 'draw-paid': {
-        if (!G || ui.rolling || G.settled) break;
-        if (G.sp < F.DRAW_PRICE) { toast(`积分不足（需 ${F.DRAW_PRICE}）`, 'error'); break; }
-        const r2 = F.drawBehaviorPick(G, Math.random);
-        if (r2.ok) { G.sp = Math.round((G.sp - F.DRAW_PRICE) * 10) / 10; handleEvents([r2.event]); afterAction(); }
-        else if (r2.needReplace) { G.pendingPick = { kind: 'draw' }; render(); toast(r2.error, 'error'); }
-        else toast(r2.error, 'error');
-        break;
-      }
+      // V11 R11-6：付费再抽已砍（免费 3 抽/周，输入端不征税）；draw-replace 池满替换保留
       case 'draw-replace': {
         if (!G || !G.pendingPick) break;
         const r3 = F.completeDrawReplace(G, actEl.dataset.uid, Math.random);

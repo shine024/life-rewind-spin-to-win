@@ -177,7 +177,7 @@
   }
   const PREP_MAX = 20;        // 学习准备度上限
   const PREP_SPRINT_COST = 3; // 考试冲刺消耗
-  const DRAW_FREE_PER_WEEK = 1; // 每周免费定向抽取次数
+  const DRAW_FREE_PER_WEEK = 3; // V11 R11-6：每周免费定向抽取 3 次（输入端不征税）
   const DRAW_PRICE = 20;        // 积分再抽价
   const COUNTER_KEYS = ['clears', 'readingHits', 'mathThink', 'calmStreak', 'contestEvents', 'morningPlaced', 'playHeavyStreak', 'weekClears', 'genericTimemanage', 'genericReview', 'genericExercise', 'listenHomework', 'handupPlaced', 'notesPlaced'];
   const BOSS_MATH_WEIGHT = 2; // 期末 Boss：数学题刷新权重 ×2
@@ -375,7 +375,7 @@
     { name: '背包装备', ids: BAG_EQUIP_ORDER },
     { name: '方法', ids: ['xueba'] },
     { name: '一次性', ids: ['spring'] },
-    { name: '消耗品', ids: ['sticker', 'reroll', 'energy', 'lockticket', 'mindcard', 'checkup', 'sprint', 'questRefresh', 'talk', 'intel'] },
+    { name: '消耗品', ids: ['sticker', 'reroll', 'energy', 'mindcard', 'checkup', 'sprint', 'talk'] }, // V11 R11-6：锁定券并入章节规则、任务刷新券/情报卡砍除
     { name: '家庭·社会', ids: ['tutor', 'cram', 'phone'] }
   ];
 
@@ -2438,6 +2438,11 @@
       state.settled = true;
       reclaimHand(state); // V11 R11-2：结算后手牌/盘上行为回池
       state.sessionLog.push({ round: state.round, title: `第 ${state.round} 周 · 课程周结算`, lines: summary.lines, summary: { totalExp: summary.totalExp, spGain: summary.spGain, statDelta: summary.statDelta, thinkingGain: summary.thinkingGain, gains: summary.gains } });
+      // V11 R11-6：每 4 周阶段周薪 +20（可预期收入；事件/商城补充）
+      if (state.round % 4 === 0) {
+        state.sp = r1(state.sp + 20);
+        state.roundNotes.push({ type: 'event', text: '💰 阶段周薪 +20 积分（每 4 周发放）', tone: 'gain' });
+      }
       if (state.round % SHOP_EVERY === 0) events.push({ type: 'shopHint' });
       return { ok: true, summary, events };
     }

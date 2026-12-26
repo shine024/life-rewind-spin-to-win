@@ -14,7 +14,7 @@ const WEEK_EVENT_RATE := 0.35
 const NEG_EVENT_RATE := 0.15
 const PREP_MAX := 20.0
 const PREP_SPRINT_COST := 3.0
-const DRAW_FREE_PER_WEEK := 1
+const DRAW_FREE_PER_WEEK := 3 # V11 R11-6：每周免费定向抽取 3 次
 const DRAW_PRICE := 20
 const BOSS_MATH_WEIGHT := 2.0 # 期末 Boss：数学题刷新权重 ×2
 const OUTER_SLOTS := 12
@@ -257,7 +257,7 @@ func _init(files: Dictionary) -> void:
 		{"name": "背包装备", "ids": BAG_EQUIP_ORDER},
 		{"name": "方法", "ids": ["xueba"]},
 		{"name": "一次性", "ids": ["spring"]},
-		{"name": "消耗品", "ids": ["sticker", "reroll", "energy", "lockticket", "mindcard", "checkup", "sprint", "questRefresh", "talk", "intel"]},
+		{"name": "消耗品", "ids": ["sticker", "reroll", "energy", "mindcard", "checkup", "sprint", "talk"]}, # V11 R11-6：锁定券并入章节规则、任务刷新券/情报卡砍除
 		{"name": "家庭·社会", "ids": ["tutor", "cram", "phone"]},
 	]
 
@@ -3194,6 +3194,10 @@ func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 		state.settled = true
 		reclaim_hand(state) # V11 R11-2：结算后手牌/盘上行为回池
 		state.sessionLog.append({"round": state.round, "title": "第 %s 周 · 课程周结算" % str(int(state.round)), "lines": summary.lines, "summary": {"totalExp": summary.totalExp, "spGain": summary.spGain, "statDelta": summary.statDelta, "thinkingGain": summary.thinkingGain, "gains": summary.gains}})
+		# V11 R11-6：每 4 周阶段周薪 +20（可预期收入）
+		if int(state.round) % 4 == 0:
+			state.sp = r1(float(state.sp) + 20.0)
+			state.roundNotes.append({"type": "event", "text": "💰 阶段周薪 +20 积分（每 4 周发放）", "tone": "gain"})
 		if int(state.round) % SHOP_EVERY == 0:
 			events.append({"type": "shopHint"})
 		return {"ok": true, "summary": summary, "events": events}
