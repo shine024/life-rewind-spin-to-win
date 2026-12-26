@@ -896,6 +896,10 @@
     state.counters = Object.assign({ clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0, listenHomework: 0, handupPlaced: 0, notesPlaced: 0 }, m.counters || {});
     state.eraFlags = Array.isArray(m.eraFlags) ? m.eraFlags.slice() : [];
     state.burnout = Number(m.burnout) || 0; // V12 R12-1 透支值
+    // V12 R12-3 同学关系线：每世从 8 人名池确定性轮转选 3（零 rng：按世号偏移取连续 3 名）
+    const nmShift = ((Number(m.life) || 1) * 3) % CLASSMATE_NAMES.length;
+    state.mateNames = [0, 1, 2].map(k => CLASSMATE_NAMES[(nmShift + k) % CLASSMATE_NAMES.length]);
+    if (state.counters.classBond == null) state.counters.classBond = 0;
     state.sarsWeeks = Number(m.sarsWeeks) || 0;
     state.weekEventUp = !!m.weekEventUp;
     state.lastTierRank = (m.lastTierRank === 0 || m.lastTierRank) ? m.lastTierRank : null;
@@ -1219,6 +1223,29 @@
       state.roundNotes.push({ type: 'event', text: `${ev.icon} 周事件「${ev.name}」：${ev.desc}`, tone: ev.neg ? 'bad' : 'event' });
       events.push({ type: 'weekEvent', id: ev.id, neg: !!ev.neg });
     }
+    // V12 R12-3 同学关系弧：3 拍按学段+周次确定性触发（零 rng；命中即 bond+1）
+    const mate0 = (state.mateNames || ['林小雨'])[0] || '林小雨';
+    const mate2 = (state.mateNames || ['林小雨'])[2] || '林小雨';
+    if (state.stageId === 'junior_y1' && state.round === 2 && !eraOnce(state, 'arc1')) {
+      eraMark(state, 'arc1');
+      state.weekEvent = EXTRA_WEEK_EVENTS.find(e => e.id === 'noteLend');
+      state.roundNotes.push({ type: 'event', text: '📒 关系弧·第 1 拍：' + mate0 + ' 借走了你的笔记（羁绊 +1）', tone: 'hobby' });
+      state.counters.classBond = (state.counters.classBond || 0) + 1;
+    }
+    if (state.stageId === 'junior_y23' && state.round === 2 && !eraOnce(state, 'arc2')) {
+      eraMark(state, 'arc2');
+      state.weekEvent = EXTRA_WEEK_EVENTS.find(e => e.id === 'dutyTogether');
+      state.roundNotes.push({ type: 'event', text: '🧹 关系弧·第 2 拍：和 ' + mate0 + ' 一起值日（羁绊 +1）', tone: 'hobby' });
+      state.counters.classBond = (state.counters.classBond || 0) + 1;
+    }
+    if (state.stageId === 'senior_y3' && state.round >= (state.maxRound || 3) && !eraOnce(state, 'arc3')) {
+      eraMark(state, 'arc3');
+      state.weekEvent = { id: 'gradMem', name: '毕业纪念', icon: '🎓', desc: '关系弧·终拍' };
+      state.roundNotes.push({ type: 'event', text: '🎓 关系弧·终拍：毕业前夜，' + mate2 + ' 在你的同学录上写下「下一世也做同学」（羁绊 +1、心情 +10）', tone: 'hobby' });
+      state.counters.classBond = (state.counters.classBond || 0) + 1;
+      state.bondGradMem = true;
+    }
+
     const evId = ev ? ev.id : null;
     if (evId === 'rankSwing') state.weekEventUp = rng() < 0.5;
     // V10.2 非典停课：本周起连续两周课时产出 ×0.8（在此一次性置 2，computeDaily 结算时于 applyDaily 递减；
@@ -1750,6 +1777,7 @@
     if (evId === 'boardNews') { dStat.mood += 5; spBonus += 8; }
     if (evId === 'rainDay') dStat.mood -= 3;
     // V10.2 B 批年代事件（sars 的 sarsWeeks=2 在 spinDailyBoard 事件落定处赋值，此处只管心情）
+    if (evId === 'gradMem') dStat.mood += 10; // V12 R12-3 关系弧终拍
     if (evId === 'olympicBid') dStat.mood += 10;
     if (evId === 'qqChat') dStat.mood += 6;
     if (evId === 'jayAlbum') dStat.mood += 8;
@@ -2820,6 +2848,12 @@
 
   // 无考试学段（高一/高二）的学段报告：知识等级 + 属性 + 思考概览
   const STAGE_REPORT_TIER = { id: 'report', rank: 1, name: '学段报告', stamp: '进行中', desc: '本学段无考试，直接升学' };
+  // V12 R12-3：关系记忆回收（学段末日志行由 app 结算展示——此处提供文案函数）
+  function bondMemoryLine(state) {
+    const bond = (state.counters && state.counters.classBond) || 0;
+    const m0 = (state.mateNames || ['林小雨'])[0];
+    return '💌 同学记忆：与 ' + m0 + ' 的羁绊 ' + bond + ' 段——这些名字会跟你走进下一世。';
+  }
   function stageReport(state) {
     const know = getKnowledge(state);
     const knowMap = {};
@@ -3615,7 +3649,7 @@
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     EXTRA_WEEK_EVENTS, EXTRA_NEG_EVENTS,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
-    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates, yimoCardEvent, applyChoice, startMakeupExam, undoPlaceHandCard,
+    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates, yimoCardEvent, applyChoice, startMakeupExam, undoPlaceHandCard, bondMemoryLine,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,

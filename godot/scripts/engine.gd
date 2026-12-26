@@ -705,6 +705,14 @@ func apply_meta_to_state(state: Dictionary, meta) -> void:
 	# V10.2 局内字段（跨学段延续：eraFlags 一次性事件标记 / 停课余周 / 排名波动方向 / 成绩单签字依据）
 	state.eraFlags = (m.get("eraFlags") if m.get("eraFlags") is Array else []).duplicate()
 	state.burnout = _num(m.get("burnout")) # V12 R12-1 透支值
+	# V12 R12-3 同学关系线：每世从 8 人名池确定性轮转选 3（零 rng：按世号偏移）
+	var nm_shift: int = int(float(_num(m.get("life"))) * 3.0) % CLASSMATE_NAMES.size()
+	var nm_out: Array = []
+	for k in range(3):
+		nm_out.append(str(CLASSMATE_NAMES[(nm_shift + k) % CLASSMATE_NAMES.size()]))
+	state.mateNames = nm_out
+	if _or0(state.counters.get("classBond")) == 0.0 and not state.counters.has("classBond"):
+		state.counters.classBond = 0.0
 	state.sarsWeeks = max(0.0, _num(m.get("sarsWeeks")))
 	state.weekEventUp = true if m.get("weekEventUp") else false
 	if m.get("lastTierRank") != null:
@@ -1669,6 +1677,32 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 		state.weekEvent = ev
 		state.roundNotes.append({"type": "event", "text": "%s 周事件「%s」：%s" % [str(ev.icon), str(ev.name), str(ev.desc)], "tone": "bad" if ev.get("neg") else "event"})
 		events.append({"type": "weekEvent", "id": ev.id, "neg": (true if ev.get("neg") else false)})
+	# V12 R12-3 同学关系弧：3 拍按学段+周次确定性触发（零 rng；命中即 bond+1；对齐 web arc 块）
+	var arc_mates: Array = state.get("mateNames") if state.get("mateNames") is Array else ["林小雨", "陈皓", "王梦琪"]
+	var mate0: String = str(arc_mates[0]) if arc_mates.size() > 0 else "林小雨"
+	var mate2: String = str(arc_mates[2]) if arc_mates.size() > 2 else "王梦琪"
+	if str(state.stageId) == "junior_y1" and int(state.round) == 2 and not era_once(state, "arc1"):
+		era_mark(state, "arc1")
+		for e2 in EXTRA_WEEK_EVENTS:
+			if str(e2.get("id")) == "noteLend":
+				state.weekEvent = e2
+				break
+		state.roundNotes.append({"type": "event", "text": "📒 关系弧·第 1 拍：" + mate0 + " 借走了你的笔记（羁绊 +1）", "tone": "hobby"})
+		state.counters.classBond = float(_or0(state.counters.get("classBond"))) + 1.0
+	if str(state.stageId) == "junior_y23" and int(state.round) == 2 and not era_once(state, "arc2"):
+		era_mark(state, "arc2")
+		for e2 in EXTRA_WEEK_EVENTS:
+			if str(e2.get("id")) == "dutyTogether":
+				state.weekEvent = e2
+				break
+		state.roundNotes.append({"type": "event", "text": "🧹 关系弧·第 2 拍：和 " + mate0 + " 一起值日（羁绊 +1）", "tone": "hobby"})
+		state.counters.classBond = float(_or0(state.counters.get("classBond"))) + 1.0
+	if str(state.stageId) == "senior_y3" and int(state.round) >= int(_or0(state.get("maxRound"))) and not era_once(state, "arc3"):
+		era_mark(state, "arc3")
+		state.weekEvent = {"id": "gradMem", "name": "毕业纪念", "icon": "🎓", "desc": "关系弧·终拍"}
+		state.roundNotes.append({"type": "event", "text": "🎓 关系弧·终拍：毕业前夜，" + mate2 + " 在你的同学录上写下「下一世也做同学」（羁绊 +1、心情 +10）", "tone": "hobby"})
+		state.counters.classBond = float(_or0(state.counters.get("classBond"))) + 1.0
+		state.bondGradMem = true
 	var ev_id = ev.get("id") if ev is Dictionary else null
 	if ev_id == "rankSwing":
 		state.weekEventUp = rng.call() < 0.5
@@ -2426,6 +2460,8 @@ func compute_daily(state: Dictionary) -> Dictionary:
 	if ev_id == "rainDay":
 		d_stat.mood -= 3.0
 	# V10.2 B 批年代事件（sarsWeeks=2 已在 spin_daily_board 落定处赋值，此处只管心情）
+	if ev_id == "gradMem":
+		d_stat.mood += 10.0 # V12 R12-3 关系弧终拍
 	if ev_id == "olympicBid":
 		d_stat.mood += 10.0
 	if ev_id == "qqChat":
