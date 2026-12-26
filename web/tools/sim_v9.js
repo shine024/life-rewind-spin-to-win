@@ -28,9 +28,8 @@ function settleStep(state, rng, smart, grind, workaholic, mid) { // V12 B13：mi
         const empties = F.emptyHabitSlots(state);
         if (!empties.length) break;
         let pick;
-        if (smart) {
+        if (smart || workaholic || grind) { // V12 B20：workaholic/grind 智能放置（原接线丢失= random 克隆）；workaholic 留 sleep（B13 定案）
           const isNeg2 = neg.includes(c);
-          if (workaholic && !isNeg2 && c.id === 'sleep') { F.discardHandCard(state, c.uid); continue; } // V12：workaholic 不睡觉——体力崩 → 透支判定
           let best = empties[0], bestV = isNeg2 ? Infinity : -Infinity;
           for (const e of empties) {
             const v = slotScore(e);
@@ -46,9 +45,9 @@ function settleStep(state, rng, smart, grind, workaholic, mid) { // V12 B13：mi
       state.hand = [];
     }
     if (state.phase === 'exam' && smart && !state.examPrepUsed && state.prep >= F.PREP_SPRINT_COST) F.usePrepSprint(state, 'math');
-    if (smart && !mid) sim.useRemovalsSmart(state, rng);
-    else if (!mid) sim.useRemovalsRandom(state, rng);
-    const drawTimes = smart ? 1 : (rng() < 0.5 ? 1 : 0);
+    if (smart && !mid) sim.useRemovalsSmart(state, rng); // V12 B20：workaholic 透支型不清负向；grind 刷题型随机清
+    else if (!mid && !workaholic) sim.useRemovalsRandom(state, rng);
+    const drawTimes = (smart || grind || workaholic) ? 1 : (rng() < 0.5 ? 1 : 0); // V12 B20：透支/刷题型全量抽卡（smart/random 消费不变——parity 安全）
     for (let d = 0; d < drawTimes; d++) {
       const free = (state.weeklyDraws || 0) > 0;
       if (!free && state.sp < F.DRAW_PRICE) break;
@@ -74,12 +73,6 @@ function settleStep(state, rng, smart, grind, workaholic, mid) { // V12 B13：mi
     }
     const r = F.settleRound(state, rng);
     if (!r.ok) throw new Error('settle: ' + r.error);
-    // V11 R11-3：留级 → 补考 1 回合（smart/random 都补考；rng 消费与 parity.gd 同构）
-    if (state.result && state.result.tier && (state.result.tier.rank || 0) === 0 && state.result.examType && state.result.examType !== 'makeup') {
-      F.startMakeupExam(state, rng);
-      settleStep(state, rng, smart, policy === 'grind', policy === 'workaholic', policy === 'mid');
-      settleStep(state, rng, smart, policy === 'grind', policy === 'workaholic', policy === 'mid');
-    }
     if (state.phase === 'daily' && state.round % F.SHOP_EVERY === 0) {
       state.shop = { open: true, afterRound: state.round };
       (smart ? sim.shopSmart : sim.shopRandom)(state, rng);
@@ -88,6 +81,12 @@ function settleStep(state, rng, smart, grind, workaholic, mid) { // V12 B13：mi
   } else {
     const r = F.nextRound(state, rng);
     if (!r.ok) throw new Error('next: ' + r.error);
+    // V12 B20 修复：rank0 结果产生于 nextRound→finishStage（原 settleRound 后补考块自 R11 起为死代码）——补考 1 回合在此建模
+    if (state.result && state.result.tier && (state.result.tier.rank || 0) === 0 && state.result.examType && state.result.examType !== 'makeup') {
+      F.startMakeupExam(state, rng);
+      settleStep(state, rng, smart, grind, workaholic, mid);
+      settleStep(state, rng, smart, grind, workaholic, mid);
+    }
     for (const ev of (r.events || [])) {
       if (ev && ev.type === 'choice' && ev.id === 'yimo') {
         const pickId = smart ? 'yimo_review' : (rng() < 0.5 ? 'yimo_fail' : 'yimo_review');

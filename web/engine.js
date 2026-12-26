@@ -551,6 +551,7 @@
       if (n.fx.brainMult) out.brainMult *= n.fx.brainMult;
       if (n.fx.posDrawMod) out.posDrawMod *= n.fx.posDrawMod;
       if (n.fx.spMult) out.spMult *= n.fx.spMult;
+      for (const k of ['think', 'stamina', 'stress', 'mood', 'efficiency', 'brain']) if (n.fx[k]) out[k] += n.fx[k]; // V12 B20：负向直压 fx——熬夜成瘾 +1.5 压力/周等（透支暗线真实压力源）
     }
     return out;
   }
@@ -2833,9 +2834,9 @@
     else if (mindset === 'healthy' && uni.id === 'u_putong' && habitN >= 4) id = 'smallJoy'; // 小确幸（普通+健康——准点下班的普通本科不再是兜底）
     else if (highRuns >= 2 || lifeScore >= 95) id = 'judge';
     else if ((uni.id === 'u_top' || uni.id === 'u_intl') && academic >= 72 && habitN >= 6 && stable) id = 'perfect';
-    else if (uni.id === 'u_intl' && levelOfExp(state.exp.english) >= 6 && (state.hobbies || []).length) id = 'intl';
+    else if (uni.id === 'u_intl' && levelOfExp(state.exp.english) >= 3 && (state.hobbies || []).length) id = 'intl'; // V12 B20：英语降 C 档(3)——对齐 s_guoji/intl 档位 req（B 档 sim 边缘不可达）
     else if (uni.id === 'u_teyi' && ((state.hobbies || []).length || state.stats.stamina >= 70)) id = 'specialty';
-    else if ((uni.id === 'u_985' || uni.id === 'u_zhongdian') && habitN >= 4 && (m.schoolJump || false)) id = 'comeback';
+    else if ((uni.id === 'u_985' || uni.id === 'u_zhongdian') && habitN >= 4 && ((m.schoolJump || false) || retainedN === 1)) id = 'comeback'; // V12 B20：+留级 1 次仍上重点=单世逆袭（schoolJump=多世跳校）
     else if (uni.id === 'u_zhongdian' && pers.includes('balanced')) id = 'balanced';
     else id = 'ordinary';
     const def = D.endings.endings[id];
@@ -3388,10 +3389,15 @@
     // 分档表：高考 → 大学 6 档；其余评价表 grades（期末/期中/模考/中考预览）
     let table = examType === 'gaokao' ? GAOKAO_TIERS : TIERS.grades;
     if (examType === 'makeup') {
-      // V11 R11-3：补考只有过/不过两档——pass 线 = grades pass 档 ×0.9，更高档封顶不可达
-      const passLine = r1((((TIERS.grades.find(t => t.rank === 1) || {}).minRatio) || 0.1) * 0.9);
+      // V12 B20：补考只有过/不过两档。高考补考线 = 本科线 ×0.8（原 grades ×0.9 过松——1 回合增益即过，专科线结构性不可达），其余学段维持 grades pass ×0.9
+      const isGaokaoMakeup = state.makeupFrom === 'gaokao';
+      const gaokaoLine = (((GAOKAO_TIERS.find(t => t.rank === 1) || {}).minRatio) || 0.16) * 0.85; // 本科线 85 折 = 0.136
+      const gradeLine = r1((((TIERS.grades.find(t => t.rank === 1) || {}).minRatio) || 0.1) * 0.9); // 历史口径 0.1（保留 r1——学段补考从宽）
+      const passLine = isGaokaoMakeup ? gaokaoLine : gradeLine; // V12 B20 修复：比率不做 r1 舍入（原 r1(0.12)→0.1 把乘数微调全部抹掉）
       table = TIERS.grades.map(t => t.rank === 1
-        ? { ...t, minRatio: passLine, stamp: '压线', desc: '补考压线通过：升学成功，但只差一点点' }
+        ? (isGaokaoMakeup
+          ? { ...t, id: 'u_putong', name: '普通本科', icon: '🎓', minRatio: passLine, stamp: '压线', desc: '高考补考压线：普通本科报道' }
+          : { ...t, minRatio: passLine, stamp: '压线', desc: '补考压线通过：升学成功，但只差一点点' })
         : (t.rank > 1 ? { ...t, minRatio: 1.01 } : t));
     }
     const { tier, nextTier } = rankByRatio(state, table, total, full);
@@ -3533,6 +3539,7 @@
     state.examType = 'makeup';
     state.examSubjects = subs;
     state.examFull = subs.length * FULL_SCORE * (1 / 6);
+    state.makeupFrom = prev.examType || ''; // V12 B20：补考分级线判定（gaokao 用本科线 ×0.8）
     // 中考/高考补考即获保底资格（fail 时生效：中考保底普高 / 高考专科+复读）
     if (prev.examType === 'zhongkao' || prev.examType === 'gaokao') state.makeupBail = true;
     state.stats.brain = clamp(r1(state.stats.brain + 10), 0, 100);

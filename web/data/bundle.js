@@ -110,7 +110,7 @@ window.FMR_DATA = {
       "rank": 6,
       "name": "国际视野",
       "icon": "✈️",
-      "cond": "国际名校 + 英语 S + 爱好凭证",
+      "cond": "国际名校 + 英语 C 档 + 爱好凭证",
       "text": "登机牌上的目的地是一串陌生的字母。单词卡、晨读、听力机——那些一遍遍重复的清晨，此刻都变成了翅膀。世界很大，你终于走出去了。系统在你过安检时最后絮叨了一句：「别丢系统的脸。」你笑了笑：这一世，丢掉的只有遗憾。",
       "art": [
         "plane",
@@ -468,7 +468,7 @@ window.FMR_DATA = {
                     "source": "reality",
                     "fx": { "replace": { "reading": 0.35 }, "courseWeight": { "chinese": 1.10 }, "perWeek": { "mood": 0.5 } },
                     "desc": "触出口：玩耍→阅读 40%，语文课刷新 ×1.10，心情 +0.5/周；课外书并入（觉醒爱好：阅读）" },
-    "gym":        { "id": "gym", "name": "健身角", "icon": "🏋️", "w": 2, "h": 2, "price": 75, "hobby": "sports", "profNeed": 8,
+    "gym":        { "id": "gym", "name": "健身角", "icon": "🏋️", "w": 2, "h": 1, "price": 75, "hobby": "sports", "profNeed": 8,
                     "source": "reality",
                     "fx": { "replace": { "sports": 0.30 }, "courseWeight": { "pe": 1.18 }, "perWeek": { "stamina": 1 } },
                     "desc": "触出口：玩耍→运动 35%，体育课刷新 ×1.20，体力 +1/周；运动器材并入（觉醒爱好：运动）" },
@@ -644,9 +644,10 @@ window.FMR_DATA = {
       "name": "浮躁",
       "icon": "💥",
       "source": "roughhouse",
-      "desc": "脑力 -5%（订正贴/错题本可根治）",
+      "desc": "脑力 -5%，压力 +2/周（订正贴/错题本可根治）",
       "fx": {
-        "brainMult": 0.95
+        "brainMult": 0.95,
+        "stress": 2
       }
     },
     "distract": {
@@ -654,9 +655,10 @@ window.FMR_DATA = {
       "name": "注意力分散",
       "icon": "🌫️",
       "source": "daydream",
-      "desc": "正向行为抽取 -10%（订正贴/错题本可根治）",
+      "desc": "正向行为抽取 -10%，心情 -0.5/周（订正贴/错题本可根治）",
       "fx": {
-        "posDrawMod": 0.9
+        "posDrawMod": 0.9,
+        "mood": -0.5
       }
     },
     "chatter": {
@@ -664,9 +666,10 @@ window.FMR_DATA = {
       "name": "话痨",
       "icon": "🗣️",
       "source": "chatBeh",
-      "desc": "积分获取 -5%（订正贴/错题本可根治）",
+      "desc": "积分 -5%，压力 +1/周（订正贴/错题本可根治）",
       "fx": {
-        "spMult": 0.95
+        "spMult": 0.95,
+        "stress": 1
       }
     },
     "nightOwl": {
@@ -674,9 +677,11 @@ window.FMR_DATA = {
       "name": "熬夜成瘾",
       "icon": "🦉",
       "source": "grind",
-      "desc": "效率 -5%（连续 3 周早睡可自愈）",
+      "desc": "效率 -5%，压力 +4/周、体力 -1/周（连续 3 周早睡可自愈）",
       "fx": {
-        "efficiencyMult": 0.95
+        "efficiencyMult": 0.95,
+        "stress": 4,
+        "stamina": -1
       }
     }
   },
@@ -1408,7 +1413,7 @@ window.FMR_DATA = {
       "rank": 1,
       "name": "普通高中",
       "icon": "🏫",
-      "minRatio": 0.15,
+      "minRatio": 0.12,
       "req": {},
       "bonus": {
         "stress": -5
@@ -1423,12 +1428,12 @@ window.FMR_DATA = {
       "rank": 2,
       "name": "重点高中",
       "icon": "🎓",
-      "minRatio": 0.52,
+      "minRatio": 0.24,
       "req": {
         "subjects": [
           {
             "subject": "math",
-            "levelIdx": 4
+            "levelIdx": 2
           }
         ]
       },
@@ -1446,16 +1451,16 @@ window.FMR_DATA = {
       "rank": 4,
       "name": "理科实验高中",
       "icon": "🔬",
-      "minRatio": 0.6,
+      "minRatio": 0.3,
       "req": {
         "subjects": [
           {
             "subject": "math",
-            "levelIdx": 5
+            "levelIdx": 3
           },
           {
             "subject": "physics",
-            "levelIdx": 4
+            "levelIdx": 2
           }
         ]
       },
@@ -1477,16 +1482,16 @@ window.FMR_DATA = {
       "rank": 3,
       "name": "文科重点高中",
       "icon": "📜",
-      "minRatio": 0.56,
+      "minRatio": 0.28,
       "req": {
         "subjects": [
           {
             "subject": "chinese",
-            "levelIdx": 5
+            "levelIdx": 3
           },
           {
             "subject": "english",
-            "levelIdx": 4
+            "levelIdx": 3
           }
         ]
       },
@@ -1507,12 +1512,12 @@ window.FMR_DATA = {
       "rank": 3,
       "name": "国际高中",
       "icon": "🌏",
-      "minRatio": 0.52,
+      "minRatio": 0.26,
       "req": {
         "subjects": [
           {
             "subject": "english",
-            "levelIdx": 5
+            "levelIdx": 3
           }
         ],
         "hobby": true
@@ -1534,7 +1539,7 @@ window.FMR_DATA = {
       "rank": 2,
       "name": "体育/艺术特长",
       "icon": "🏅",
-      "minRatio": 0.44,
+      "minRatio": 0.2,
       "req": {
         "statsAny": [
           {
@@ -1564,7 +1569,7 @@ window.FMR_DATA = {
       "rank": 1,
       "name": "普通本科",
       "icon": "🎓",
-      "minRatio": 0.4,
+      "minRatio": 0.16,
       "req": {},
       "bonus": {},
       "desc": "就业基础"
@@ -1574,12 +1579,12 @@ window.FMR_DATA = {
       "rank": 2,
       "name": "重点本科",
       "icon": "🎓",
-      "minRatio": 0.52,
+      "minRatio": 0.33,
       "req": {
         "subjectsOne": [
           {
             "subject": "any",
-            "levelIdx": 4
+            "levelIdx": 3
           }
         ]
       },
@@ -1594,11 +1599,11 @@ window.FMR_DATA = {
       "rank": 3,
       "name": "985/211",
       "icon": "🏆",
-      "minRatio": 0.62,
+      "minRatio": 0.55,
       "req": {
         "subjectsCount": {
           "count": 2,
-          "levelIdx": 5
+          "levelIdx": 4
         }
       },
       "bonus": {
@@ -1612,16 +1617,16 @@ window.FMR_DATA = {
       "rank": 4,
       "name": "顶尖名校",
       "icon": "👑",
-      "minRatio": 0.87,
+      "minRatio": 0.65,
       "req": {
         "subjects": [
           {
             "subject": "math",
-            "levelIdx": 6
+            "levelIdx": 5
           },
           {
             "subject": "english",
-            "levelIdx": 6
+            "levelIdx": 5
           }
         ],
         "thinking": 60
@@ -1636,12 +1641,12 @@ window.FMR_DATA = {
       "rank": 3,
       "name": "国际名校",
       "icon": "✈️",
-      "minRatio": 0.58,
+      "minRatio": 0.46,
       "req": {
         "subjects": [
           {
             "subject": "english",
-            "levelIdx": 6
+            "levelIdx": 3
           }
         ],
         "hobby": true
@@ -1656,7 +1661,7 @@ window.FMR_DATA = {
       "rank": 2,
       "name": "艺术/体育院校",
       "icon": "🎭",
-      "minRatio": 0.44,
+      "minRatio": 0.23,
       "req": {
         "statsAny": [
           {
@@ -1671,6 +1676,16 @@ window.FMR_DATA = {
         "special": 1.15
       },
       "desc": "特长加成"
+    },
+    {
+      "id": "u_fall",
+      "rank": 0,
+      "name": "落榜线",
+      "icon": "🧱",
+      "minRatio": 0,
+      "req": {},
+      "bonus": {},
+      "desc": "未达本科线——补考保底（不过则专科报道）"
     }
   ]
 }

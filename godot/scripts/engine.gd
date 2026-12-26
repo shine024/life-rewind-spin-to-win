@@ -1040,6 +1040,9 @@ func habit_fx_of(state: Dictionary) -> Dictionary:
 			out.posDrawMod *= float(n.fx.posDrawMod)
 		if n.fx.get("spMult"):
 			out.spMult *= float(n.fx.spMult)
+		for k in ["think", "stamina", "stress", "mood", "efficiency", "brain"]: # V12 B20：负向直压 fx（与 engine.js 同构）
+			if n.fx.get(k):
+				out[k] += float(n.fx[k])
 	return out
 
 
@@ -4090,12 +4093,19 @@ func compute_result(state: Dictionary) -> Dictionary:
 	var exam_type: String = _or(state.get("examType"), "final")
 	var table: Array = GAOKAO_TIERS if exam_type == "gaokao" else TIERS.grades
 	if exam_type == "makeup":
-		# V11 R11-3：补考只有过/不过两档（pass 线 = pass 档 ×0.9；高档封顶）
+		# V12 B20：补考只有过/不过两档。高考补考线 = 本科线 ×0.8（原 grades ×0.9 过松），其余学段维持 grades pass ×0.9（与 engine.js 同构）
+		var is_gaokao_makeup: bool = str(state.get("makeupFrom", "")) == "gaokao"
 		var pass_line := 0.09
-		for t2 in TIERS.grades:
-			if float(t2.get("rank", 0.0)) == 1.0:
-				pass_line = r1(float(t2.get("minRatio", 0.1)) * 0.9)
-				break
+		if is_gaokao_makeup:
+			for t2 in GAOKAO_TIERS:
+				if float(t2.get("rank", 1.0)) == 1.0:
+					pass_line = float(t2.get("minRatio", 0.16)) * 0.85 # 本科线 85 折；V12 B20 修复：比率不做 r1 舍入（与 engine.js 同构）
+					break
+		else:
+			for t2 in TIERS.grades:
+				if float(t2.get("rank", 0.0)) == 1.0:
+					pass_line = r1(float(t2.get("minRatio", 0.1)) * 0.9)
+					break
 		var mk: Array = []
 		for t2 in TIERS.grades:
 			var rk: float = float(t2.get("rank", 0.0))
@@ -4103,7 +4113,13 @@ func compute_result(state: Dictionary) -> Dictionary:
 				var t3: Dictionary = t2.duplicate()
 				t3.minRatio = pass_line
 				t3.stamp = "压线"
-				t3.desc = "补考压线通过：升学成功，但只差一点点"
+				if is_gaokao_makeup:
+					t3.id = "u_putong"
+					t3.name = "普通本科"
+					t3.icon = "🎓"
+					t3.desc = "高考补考压线：普通本科报道"
+				else:
+					t3.desc = "补考压线通过：升学成功，但只差一点点"
 				mk.append(t3)
 			elif rk > 1.0:
 				var t4: Dictionary = t2.duplicate()
@@ -4307,12 +4323,12 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 		id = "judge"
 	elif (uni.get("id") == "u_top" or uni.get("id") == "u_intl") and academic >= 72.0 and habit_n >= 6.0 and stable:
 		id = "perfect"
-	elif uni.get("id") == "u_intl" and level_of_exp(state.exp.get("english")) >= 6 and not state.get("hobbies", []).is_empty():
+	elif uni.get("id") == "u_intl" and level_of_exp(state.exp.get("english")) >= 3 and not state.get("hobbies", []).is_empty(): # V12 B20：英语降 C 档(3)——对齐档位 req
 		id = "intl"
 	elif uni.get("id") == "u_teyi" and (not state.get("hobbies", []).is_empty() or float(state.stats.stamina) >= 70.0):
 		id = "specialty"
-	elif (uni.get("id") == "u_985" or uni.get("id") == "u_zhongdian") and habit_n >= 4.0 and (true if m.get("schoolJump") else false):
-		id = "comeback"
+	elif (uni.get("id") == "u_985" or uni.get("id") == "u_zhongdian") and habit_n >= 4.0 and ((true if m.get("schoolJump") else false) or retained_n == 1.0):
+		id = "comeback" # V12 B20：+留级 1 次仍上重点=单世逆袭
 	elif uni.get("id") == "u_zhongdian" and pers.has("balanced"):
 		id = "balanced"
 	else:
@@ -4379,6 +4395,7 @@ func start_makeup_exam(state: Dictionary, rng: Callable) -> Array:
 	state.examType = "makeup"
 	state.examSubjects = subs
 	state.examFull = float(subs.size()) * FULL_SCORE * (1.0 / 6.0)
+	state.makeupFrom = str(prev.get("examType", "")) # V12 B20：补考分级线判定（gaokao 用本科线 ×0.8）
 	if str(prev.get("examType", "")) == "zhongkao" or str(prev.get("examType", "")) == "gaokao":
 		state.makeupBail = true
 	state.stats.brain = clamp(r1(float(state.stats.brain) + 10.0), 0.0, 100.0)

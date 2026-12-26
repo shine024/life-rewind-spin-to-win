@@ -109,8 +109,8 @@ function autoPlaceStash(state) {
   for (const id of (state.bagStash || []).slice()) {
     const { w, h } = F.bagSize(state);
     let done = false;
-    for (let y = 0; y < h && !done; y++) for (let x = 0; x < w && !done; x++) for (const rot of [0, 1]) {
-      // 优先贴底边（出口行）
+    // V12 B20 修复：y 从 h-1 降序贴底——装备触出口行才激活；原升序在扩包后把装备垫在顶部永久沉睡
+    for (let y = h - 1; y >= 0 && !done; y--) for (let x = 0; x < w && !done; x++) for (const rot of [0, 1]) {
       if (F.canPlaceBag(state, id, x, y, rot)) { F.placeBagItem(state, id, x, y, rot); state.bagStash = state.bagStash.filter(z => z !== id); done = true; break; }
     }
   }
@@ -120,7 +120,7 @@ function shopSmart(state, rng) {
     const lv = Number(id.slice(3));
     if (state.bag.level < lv && state.sp >= F.ITEMS[id].price) F.buyItem(state, id);
   }
-  for (const id of ['bookset', 'gym', 'hobbyact', 'aiTablet']) { // V12 R12-6：22→12 后的等价决策线
+  for (const id of ['bookset', 'gym', 'bagpack', 'hobbyact']) { // V12 B20：reading/sports/space/hobby 四线（2×2+2×1+扩列+1×1=3×3 全激活；aiTablet 挤不下——由方法线补数学英语）
     const { w, h } = F.bagSize(state);
     if (state.bag.placed.length + (state.bagStash || []).length >= w * h) break;
     if (!state.bag.placed.some(p => p.id === id) && !(state.bagStash || []).includes(id) && state.sp >= F.BAG_EQUIPS[id].price) F.buyItem(state, id);

@@ -88,8 +88,8 @@ func auto_place_stash(state: Dictionary) -> void:
 	for id in stash:
 		var size: Dictionary = F.bag_size(state)
 		var done := false
-		var y := 0
-		while y < int(size.h) and not done:
+		var y := int(size.h) - 1 # V12 B20：贴底优先（与 sim.js autoPlaceStash 同步——触出口行才激活）
+		while y >= 0 and not done:
 			var x := 0
 			while x < int(size.w) and not done:
 				for rot in [0, 1]:
@@ -103,7 +103,7 @@ func auto_place_stash(state: Dictionary) -> void:
 						done = true
 						break
 				x += 1
-			y += 1
+			y -= 1
 
 
 func shop_smart(state: Dictionary, _rng: Callable) -> void:
@@ -111,7 +111,7 @@ func shop_smart(state: Dictionary, _rng: Callable) -> void:
 		var lv := float(id.substr(3))
 		if float(state.bag.level) < lv and float(state.sp) >= float(F.ITEMS[id].price):
 			F.buy_item(state, id)
-	for id in ["bookset", "gym", "hobbyact", "aiTablet"]: # V12 R12-6：与 sim.js shopSmart 同步
+	for id in ["bookset", "gym", "bagpack", "hobbyact"]: # V12 B20：与 sim.js shopSmart 同步
 		var size: Dictionary = F.bag_size(state)
 		var stash: Array = state.get("bagStash") if state.get("bagStash") is Array else []
 		if float(state.bag.placed.size()) + float(stash.size()) >= size.w * size.h:
@@ -268,13 +268,6 @@ func settle_step(state: Dictionary, rng: Callable, smart: bool) -> void:
 		var sr: Dictionary = F.settle_round(state, rng)
 		if not sr.ok:
 			push_error("settle: " + str(sr.get("error")))
-		# V11 R11-3：留级 → 补考 1 回合（rng 消费与 sim_v9.js 同构）
-		var res_d: Dictionary = state.get("result") if state.get("result") is Dictionary else {}
-		var tier_d: Dictionary = res_d.get("tier") if res_d.get("tier") is Dictionary else {}
-		if not res_d.is_empty() and float(tier_d.get("rank", 1.0)) == 0.0 and str(res_d.get("examType", "")) != "" and str(res_d.get("examType", "")) != "makeup":
-			F.start_makeup_exam(state, rng)
-			settle_step(state, rng, smart)
-			settle_step(state, rng, smart)
 		if state.phase == "daily" and int(state.round) % F.SHOP_EVERY == 0:
 			state.shop = {"open": true, "afterRound": state.round}
 			if smart:
@@ -286,6 +279,13 @@ func settle_step(state: Dictionary, rng: Callable, smart: bool) -> void:
 		var nr: Dictionary = F.next_round(state, rng)
 		if not nr.ok:
 			push_error("next: " + str(nr.get("error")))
+		# V12 B20 修复：rank0 结果产生于 next_round→finish_stage（原 settle_round 后补考块为死代码）——与 sim_v9.js 同构
+		var res_n: Dictionary = state.get("result") if state.get("result") is Dictionary else {}
+		var tier_n: Dictionary = res_n.get("tier") if res_n.get("tier") is Dictionary else {}
+		if not res_n.is_empty() and float(tier_n.get("rank", 1.0)) == 0.0 and str(res_n.get("examType", "")) != "" and str(res_n.get("examType", "")) != "makeup":
+			F.start_makeup_exam(state, rng)
+			settle_step(state, rng, smart)
+			settle_step(state, rng, smart)
 		# V11 R11-3：一模选择卡（smart 复盘 / random 随机；rng 消费与 sim_v9 同构）
 		for ev in (nr.get("events") if nr.get("events") is Array else []):
 			if str(ev.get("type")) == "choice" and str(ev.get("id")) == "yimo":

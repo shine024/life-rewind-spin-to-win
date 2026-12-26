@@ -40,7 +40,7 @@
       "rank": 1,
       "name": "普通高中",
       "icon": "🏫",
-      "minRatio": 0.15,
+      "minRatio": 0.12,
       "req": {},
       "bonus": {
         "stress": -5
@@ -55,12 +55,12 @@
       "rank": 2,
       "name": "重点高中",
       "icon": "🎓",
-      "minRatio": 0.52,
+      "minRatio": 0.24,
       "req": {
         "subjects": [
           {
             "subject": "math",
-            "levelIdx": 4
+            "levelIdx": 2
           }
         ]
       },
@@ -78,16 +78,16 @@
       "rank": 4,
       "name": "理科实验高中",
       "icon": "🔬",
-      "minRatio": 0.6,
+      "minRatio": 0.3,
       "req": {
         "subjects": [
           {
             "subject": "math",
-            "levelIdx": 5
+            "levelIdx": 3
           },
           {
             "subject": "physics",
-            "levelIdx": 4
+            "levelIdx": 2
           }
         ]
       },
@@ -109,16 +109,16 @@
       "rank": 3,
       "name": "文科重点高中",
       "icon": "📜",
-      "minRatio": 0.56,
+      "minRatio": 0.28,
       "req": {
         "subjects": [
           {
             "subject": "chinese",
-            "levelIdx": 5
+            "levelIdx": 3
           },
           {
             "subject": "english",
-            "levelIdx": 4
+            "levelIdx": 3
           }
         ]
       },
@@ -139,12 +139,12 @@
       "rank": 3,
       "name": "国际高中",
       "icon": "🌏",
-      "minRatio": 0.52,
+      "minRatio": 0.26,
       "req": {
         "subjects": [
           {
             "subject": "english",
-            "levelIdx": 5
+            "levelIdx": 3
           }
         ],
         "hobby": true
@@ -166,7 +166,7 @@
       "rank": 2,
       "name": "体育/艺术特长",
       "icon": "🏅",
-      "minRatio": 0.44,
+      "minRatio": 0.2,
       "req": {
         "statsAny": [
           {
@@ -196,7 +196,7 @@
       "rank": 1,
       "name": "普通本科",
       "icon": "🎓",
-      "minRatio": 0.4,
+      "minRatio": 0.16,
       "req": {},
       "bonus": {},
       "desc": "就业基础"
@@ -206,12 +206,12 @@
       "rank": 2,
       "name": "重点本科",
       "icon": "🎓",
-      "minRatio": 0.52,
+      "minRatio": 0.33,
       "req": {
         "subjectsOne": [
           {
             "subject": "any",
-            "levelIdx": 4
+            "levelIdx": 3
           }
         ]
       },
@@ -226,11 +226,11 @@
       "rank": 3,
       "name": "985/211",
       "icon": "🏆",
-      "minRatio": 0.62,
+      "minRatio": 0.55,
       "req": {
         "subjectsCount": {
           "count": 2,
-          "levelIdx": 5
+          "levelIdx": 4
         }
       },
       "bonus": {
@@ -244,16 +244,16 @@
       "rank": 4,
       "name": "顶尖名校",
       "icon": "👑",
-      "minRatio": 0.87,
+      "minRatio": 0.65,
       "req": {
         "subjects": [
           {
             "subject": "math",
-            "levelIdx": 6
+            "levelIdx": 5
           },
           {
             "subject": "english",
-            "levelIdx": 6
+            "levelIdx": 5
           }
         ],
         "thinking": 60
@@ -268,12 +268,12 @@
       "rank": 3,
       "name": "国际名校",
       "icon": "✈️",
-      "minRatio": 0.58,
+      "minRatio": 0.46,
       "req": {
         "subjects": [
           {
             "subject": "english",
-            "levelIdx": 6
+            "levelIdx": 3
           }
         ],
         "hobby": true
@@ -288,7 +288,7 @@
       "rank": 2,
       "name": "艺术/体育院校",
       "icon": "🎭",
-      "minRatio": 0.44,
+      "minRatio": 0.23,
       "req": {
         "statsAny": [
           {
@@ -303,6 +303,16 @@
         "special": 1.15
       },
       "desc": "特长加成"
+    },
+    {
+      "id": "u_fall",
+      "rank": 0,
+      "name": "落榜线",
+      "icon": "🧱",
+      "minRatio": 0,
+      "req": {},
+      "bonus": {},
+      "desc": "未达本科线——补考保底（不过则专科报道）"
     }
   ]
 }

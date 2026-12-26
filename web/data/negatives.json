@@ -11,9 +11,10 @@
       "name": "浮躁",
       "icon": "💥",
       "source": "roughhouse",
-      "desc": "脑力 -5%（订正贴/错题本可根治）",
+      "desc": "脑力 -5%，压力 +2/周（订正贴/错题本可根治）",
       "fx": {
-        "brainMult": 0.95
+        "brainMult": 0.95,
+        "stress": 2
       }
     },
     "distract": {
@@ -21,9 +22,10 @@
       "name": "注意力分散",
       "icon": "🌫️",
       "source": "daydream",
-      "desc": "正向行为抽取 -10%（订正贴/错题本可根治）",
+      "desc": "正向行为抽取 -10%，心情 -0.5/周（订正贴/错题本可根治）",
       "fx": {
-        "posDrawMod": 0.9
+        "posDrawMod": 0.9,
+        "mood": -0.5
       }
     },
     "chatter": {
@@ -31,9 +33,10 @@
       "name": "话痨",
       "icon": "🗣️",
       "source": "chatBeh",
-      "desc": "积分获取 -5%（订正贴/错题本可根治）",
+      "desc": "积分 -5%，压力 +1/周（订正贴/错题本可根治）",
       "fx": {
-        "spMult": 0.95
+        "spMult": 0.95,
+        "stress": 1
       }
     },
     "nightOwl": {
@@ -41,9 +44,11 @@
       "name": "熬夜成瘾",
       "icon": "🦉",
       "source": "grind",
-      "desc": "效率 -5%（连续 3 周早睡可自愈）",
+      "desc": "效率 -5%，压力 +4/周、体力 -1/周（连续 3 周早睡可自愈）",
       "fx": {
-        "efficiencyMult": 0.95
+        "efficiencyMult": 0.95,
+        "stress": 4,
+        "stamina": -1
       }
     }
   },

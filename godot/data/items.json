@@ -4,7 +4,7 @@
                     "source": "reality",
                     "fx": { "replace": { "reading": 0.35 }, "courseWeight": { "chinese": 1.10 }, "perWeek": { "mood": 0.5 } },
                     "desc": "触出口：玩耍→阅读 40%，语文课刷新 ×1.10，心情 +0.5/周；课外书并入（觉醒爱好：阅读）" },
-    "gym":        { "id": "gym", "name": "健身角", "icon": "🏋️", "w": 2, "h": 2, "price": 75, "hobby": "sports", "profNeed": 8,
+    "gym":        { "id": "gym", "name": "健身角", "icon": "🏋️", "w": 2, "h": 1, "price": 75, "hobby": "sports", "profNeed": 8,
                     "source": "reality",
                     "fx": { "replace": { "sports": 0.30 }, "courseWeight": { "pe": 1.18 }, "perWeek": { "stamina": 1 } },
                     "desc": "触出口：玩耍→运动 35%，体育课刷新 ×1.20，体力 +1/周；运动器材并入（觉醒爱好：运动）" },
