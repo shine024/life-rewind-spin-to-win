@@ -37,6 +37,7 @@ expect('burnoutTop', { over: { burnout: 4, negativeHabits: ['chatter', 'doubt'],
 expect('layoff', { over: { burnout: 4, negativeHabits: ['chatter', 'doubt'], stats: { stamina: 30, brain: 80, mood: 40, stress: 80, efficiency: 60 } }, result: { tier: { id: 'u_985', rank: 3, name: '985/211' } } }, '985+透支（裁员信）');
 expect('smallJoy', { over: { stats: { stamina: 80, brain: 70, mood: 70, stress: 30, efficiency: 60 }, habits: ['sleep', 'notes', 'morning', 'listen'] } }, '普通+健康+4 习惯');
 expect('relapse', { over: { retainedThisLife: 2 } }, '留级 ≥2（肄业档）');
+expect('burnoutDead', { over: { burnout: 4, negativeHabits: ['chatter', 'doubt'], stats: { stamina: 30, brain: 70, mood: 45, stress: 70, efficiency: 50 } } }, '透支+普本（普通社畜版）——B15 平衡微调新增');
 expect('zhuanke', { over: { makeupBail: true, result: { tier: { id: 'u_fail', rank: 0, name: '未过' } } } }, '高考补考不过保底专科');
 expect('judge', { over: { meta: { highUniRuns: 2 }, result: { tier: { id: 'u_top', rank: 4, name: '顶尖名校' } } } }, '多世顶尖（判官好评）');
 expect('perfect', { over: { habits: ['sleep', 'notes', 'morning', 'listen', 'homework', 'handup'], result: { tier: { id: 'u_top', rank: 4, name: '顶尖名校' } } } }, '顶尖+高学力+6 习惯+稳定');
@@ -46,5 +47,5 @@ expect('comeback', { over: { result: { tier: { id: 'u_985', rank: 3, name: '985/
 expect('balanced', { over: { result: { tier: { id: 'u_zhongdian', rank: 2, name: '重点本科' } }, hobbies: ['reading', 'sports'], habits: ['sleep', 'notes', 'morning', 'listen'] } }, '重点+平衡性格（reading+sports 组合推导）');
 expect('ordinary', { over: {} }, '普通本科基线');
 
-console.log(`\n==== R12-2 结局可达性矩阵: ${pass} PASS / ${fail} FAIL ====`);
+console.log(`\n==== R12-2 结局可达性矩阵（13 结局）: ${pass} PASS / ${fail} FAIL ====`);
 process.exit(fail ? 1 : 0);

@@ -4297,6 +4297,8 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 		id = "burnoutTop" # 又倒在工位（顶尖+透支——压过肄业）
 	elif mindset == "burnout" and uni.get("id") == "u_985":
 		id = "layoff" # 优等生的裁员信（前置同上）
+	elif mindset == "burnout":
+		id = "burnoutDead" # V12 平衡微调：又倒在工位·普通社畜版（题材本义）
 	elif retained_n >= 2.0 or academic < 17.0 or neg_n >= 3.0: # 肄业档
 		id = "relapse"
 	elif mindset == "healthy" and uni.get("id") == "u_putong" and habit_n >= 4.0:

@@ -12,7 +12,7 @@ const EXPECT := [
 	["logics", "logics", 10],
 	["habits", "", 9],
 	["items", "equips", 22],
-	["endings", "endings", 12], # V12 R12-2：+zhuanke/burnoutTop/layoff/smallJoy
+	["endings", "endings", 13], # V12 R12-2：+zhuanke/burnoutTop/layoff/smallJoy/burnoutDead
 	["questions", "", 27],
 	["stages", "order", 5],
 ]
