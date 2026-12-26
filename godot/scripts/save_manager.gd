@@ -47,7 +47,11 @@ static func _rm(path: String) -> void:
 func load_meta() -> Dictionary:
 	var m: Variant = _read_json(META_PATH)
 	if m is Dictionary and not (m as Dictionary).is_empty():
-		return sanitize_meta(m)
+		var merged: Dictionary = sanitize_meta(m)
+		# V11 R10-2：老档一次性知识归一化（立即落盘防重复打折）
+		if F.knowledge_normalize(merged):
+			save_meta(merged)
+		return merged
 	return F.default_meta()
 
 

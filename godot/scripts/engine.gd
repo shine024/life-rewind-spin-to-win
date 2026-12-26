@@ -622,6 +622,7 @@ func default_meta() -> Dictionary:
 		"schoolHistory": [], "currentSchool": null,
 		"bestTierRank": 0.0, "bestTierName": "", "endings": [],
 		"pastLife": {"grade": "D-", "examGrade": "D", "habits": 0.0, "mindset": "心态崩了", "ending": "加班猝死"},
+		"knowledgeNorm": false, "knowledgeKeep": null, "expPending": false,
 		"storySeen": false,
 	}
 
@@ -3910,7 +3911,59 @@ func new_life_reset(meta: Dictionary) -> Dictionary:
 	# R1 本世家庭物品清零（一世语义）；学区房一并清
 	m.familyItems = []
 	m.houseOwned = false
+	# V11 R10-2 知识跨世（C 方案）：折扣在结局页选择后 apply_knowledge_carry 执行；
+	# expPending=true = 当前 exp 为未打折世末原值（未选科退出 → 加载时 knowledge_normalize 兜底 3 折）
+	m.knowledgeKeep = null
+	m.expPending = true
 	return m
+
+
+## V11 R10-2：跨世知识折扣（结局页「带什么回下一世」确认后调用）：免修科 exp×0.6 / 其余 ×0.3（keep_id 为空全 ×0.3）
+func apply_knowledge_carry(meta: Dictionary, keep_id) -> Dictionary:
+	var m := meta
+	var exp_d: Dictionary = m.get("exp") if m.get("exp") is Dictionary else {}
+	for s in SUBJECT_IDS:
+		var mult := 0.6 if (keep_id != null and str(keep_id) == str(s)) else 0.3
+		exp_d[s] = r1(max(0.0, _num(exp_d.get(s)) * mult))
+	m.exp = exp_d
+	m.knowledgeKeep = str(keep_id) if (keep_id != null and SUBJECT_IDS.has(str(keep_id))) else null
+	m.expPending = false
+	return m
+
+
+## V11 R10-2：老存档一次性 3 折归一化（V10.2 跨世全保留 → life>1 的档全 exp×0.3）+ expPending 兜底。
+## 幂等（knowledgeNorm 标记）；返回是否有修改（调用方据此 save_meta）
+func knowledge_normalize(meta: Dictionary) -> bool:
+	var m := meta
+	var changed := false
+	if _num(m.get("knowledgeNorm")) == 0.0 and float(m.get("life", 1.0)) > 1.0:
+		_exp_cut_all(m, 0.3)
+		changed = true
+	if m.get("expPending"):
+		_exp_cut_all(m, 0.3)
+		m.expPending = false
+		changed = true
+	m.knowledgeNorm = true
+	return changed
+
+
+func _exp_cut_all(meta: Dictionary, mult: float) -> void:
+	var exp_d: Dictionary = meta.get("exp") if meta.get("exp") is Dictionary else {}
+	for s in SUBJECT_IDS:
+		exp_d[s] = r1(max(0.0, _num(exp_d.get(s)) * mult))
+	meta.exp = exp_d
+
+
+## V11 R10-2：「带什么回下一世」候选科 = 本世 exp 最高 3 科（exp 降序，同分按 SUBJECT_IDS 顺序；零 rng 稳定排序）
+func knowledge_keep_candidates(meta: Dictionary) -> Array:
+	var m := meta
+	var exp_d: Dictionary = m.get("exp") if m.get("exp") is Dictionary else {}
+	var arr: Array = []
+	for i in SUBJECT_IDS.size():
+		var s = SUBJECT_IDS[i]
+		arr.append({"s": str(s), "e": _num(exp_d.get(s)), "i": float(i)})
+	arr.sort_custom(func(a, b): return float(a.e) > float(b.e) if float(a.e) != float(b.e) else float(a.i) < float(b.i))
+	return arr.slice(0, 3)
 
 
 func begin_life(state: Dictionary, rng: Callable) -> Dictionary:

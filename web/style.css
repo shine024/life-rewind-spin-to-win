@@ -927,3 +927,7 @@ button, [draggable="true"] { -webkit-user-drag: element; }
 .epilogue-tip { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); font-size: 11.5px; color: #5f5544; }
 .epilogue-skip { position: absolute; top: 14px; right: 18px; font-size: 12px; color: #a99e88; background: transparent; border: 1px solid #3a3226; border-radius: 10px; padding: 5px 12px; cursor: pointer; font-family: inherit; }
 .epilogue-skip:hover { color: #f3e2b8; border-color: #8a6d3b; }
+
+/* V11 R10-2 「带什么回下一世」选择层 */
+.keep-layer .keep-menu { position: absolute; top: 300px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.keep-layer .keep-btn { position: static; width: 380px; }

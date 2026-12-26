@@ -78,6 +78,11 @@ func _build_static_ui() -> void:
 	epilogue_layer.visible = false
 	epilogue_layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_epilogue(epilogue_layer)
+	# V11 R10-2 「带什么回下一世」选择层（epilogue 后；3 科选 1 免修）
+	var keep_layer := _panel("KeepLayer", Vector2(0, 0), Vector2(1280, 720))
+	keep_layer.visible = false
+	keep_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_build_keep_layer(keep_layer)
 
 
 func _panel(node_name: String, pos: Vector2, size: Vector2) -> Control:
@@ -1119,10 +1124,53 @@ func _build_epilogue(layer: Control) -> void:
 	layer.set_meta("beat", beat)
 
 
+# ---- V11 R10-2 「带什么回下一世」：3 科选 1 免修（×0.6），其余 ×0.3（零 rng 确定性） ----
+func _build_keep_layer(layer: Control) -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(0.04, 0.035, 0.03, 0.94)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var title := _label(layer, "带什么回下一世？", 18, Color("f7f2e6"))
+	title.position = Vector2(440, 180)
+	var tip := _label(layer, "选 1 科「免修」：经验保留 60%；其余科目经验 3 折跨世", 13, Color("8a7d63"))
+	tip.position = Vector2(340, 240)
+	tip.custom_minimum_size = Vector2(600, 0)
+	var menu := Control.new()
+	menu.name = "KeepMenu"
+	menu.position = Vector2(440, 300)
+	menu.custom_minimum_size = Vector2(400, 260)
+	layer.add_child(menu)
+
+
+func _keep_show() -> void:
+	var layer := $KeepLayer
+	var menu: Control = layer.get_node("KeepMenu")
+	for c in menu.get_children():
+		c.queue_free()
+	var y := 0.0
+	for c in Game.knowledge_keep_candidates():
+		var sid := str(c.s)
+		var btn := _button(menu, "%s · 当前 %.0f exp（免修保留 60%%）" % [_subj_name(sid), float(c.e)], 14, Color("2a251d"), Color("f7f2e6"))
+		btn.position = Vector2(0, y)
+		y += 56.0
+		btn.pressed.connect(func(): _keep_pick(sid))
+	var skip := _button(menu, "不选（全部 3 折）", 13, Color("1c1914"), Color("8a7d63"))
+	skip.position = Vector2(0, y)
+	skip.pressed.connect(func(): _keep_pick(null))
+	layer.modulate.a = 1.0
+	layer.visible = true
+
+
+func _keep_pick(keep_id) -> void:
+	Game.choose_knowledge_carry(keep_id)
+	$KeepLayer.visible = false
+	_epilogue_next_life()
+
+
 func _epilogue_start() -> void:
 	var beats: Array = Game.epilogue_beats()
 	if beats.is_empty():
-		_epilogue_next_life()   # 老档无 epilogue 数据：直通下一世
+		_keep_show()   # 老档无 epilogue 数据：直通选择
 		return
 	_ep_idx = 0
 	var layer := $EpilogueLayer
@@ -1176,7 +1224,7 @@ func _epilogue_end() -> void:
 	tw.tween_callback(func():
 		layer.visible = false
 		layer.modulate.a = 1.0
-		_epilogue_next_life())
+		_keep_show())
 
 
 func _epilogue_next_life() -> void:

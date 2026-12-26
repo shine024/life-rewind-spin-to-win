@@ -464,13 +464,30 @@ func choose_school(school_id: String) -> bool:
 	var r: Dictionary = F.choose_school(state, school_id, 0.0)
 	if not r.ok:
 		return false
+	# V11 R10-1 逆袭标记：普通校 → 更高档（须在覆盖 currentSchool 前取 prev；对齐 web app.js school-pick）
+	var prev_school: Dictionary = meta.currentSchool if meta.get("currentSchool") is Dictionary else {}
 	meta.currentSchool = {"id": school_id, "name": r.school.name, "bonus": r.school.bonus if r.school.get("bonus") is Dictionary else {}}
+	if not prev_school.is_empty():
+		var ranks := {"s_putong": 1.0, "s_teyi": 2.0, "s_zhongdian": 2.0, "s_guoji": 3.0, "s_wenke": 3.0, "s_lique": 4.0}
+		if float(ranks.get(str(school_id), 0.0)) > float(ranks.get(str(prev_school.get("id")), 0.0)) and str(prev_school.get("id")).contains("putong"):
+			meta.schoolJump = true
 	if not meta.get("schoolHistory") is Array:
 		meta.schoolHistory = []
 	meta.schoolHistory.append({"stage": str(state.stageId), "school": school_id})
 	SV.save_meta(meta)
 	state_changed.emit()
 	return true
+
+
+## V11 R10-2：「带什么回下一世」候选科（本世 exp 最高 3 科，零 rng）
+func knowledge_keep_candidates() -> Array:
+	return F.knowledge_keep_candidates(meta)
+
+
+## V11 R10-2：确认跨世知识（免修科 ×0.6 / 其余 ×0.3）并落盘
+func choose_knowledge_carry(keep_id) -> void:
+	F.apply_knowledge_carry(meta, keep_id)
+	SV.save_meta(meta)
 
 
 # ============ R3：商城 / 背包桥（UI 调用，引擎函数已就绪） ============

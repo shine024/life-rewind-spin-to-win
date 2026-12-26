@@ -276,9 +276,15 @@ func play_life(seed: int, policy: String) -> Dictionary:
 					opts.append(o)
 			if not opts.is_empty():
 				var pick_o: Dictionary = opts[0] if smart else pick(opts, rng)
+				var prev_school: Dictionary = meta.currentSchool if meta.get("currentSchool") is Dictionary else {}
 				var r: Dictionary = F.choose_school(state, pick_o.id, 0.0)
 				if r.ok:
 					meta.currentSchool = {"id": pick_o.id, "name": r.school.name, "bonus": r.school.bonus if r.school.get("bonus") is Dictionary else {}}
+					# V11 R10-1：schoolJump 与 app.js/sim_v9.js 同构（普通校 → 更高档）
+					if not prev_school.is_empty():
+						var ranks := {"s_putong": 1.0, "s_teyi": 2.0, "s_zhongdian": 2.0, "s_guoji": 3.0, "s_wenke": 3.0, "s_lique": 4.0}
+						if float(ranks.get(str(pick_o.id), 0.0)) > float(ranks.get(str(prev_school.get("id")), 0.0)) and str(prev_school.get("id")).contains("putong"):
+							meta.schoolJump = true
 					if not meta.get("schoolHistory") is Array:
 						meta.schoolHistory = []
 					meta.schoolHistory.append({"stage": stage_id, "school": pick_o.id})
@@ -296,6 +302,7 @@ func play_life(seed: int, policy: String) -> Dictionary:
 		meta.negativeHabits = state.negativeHabits.duplicate()
 		meta.negativeTrack = state.negativeTrack.duplicate()
 		meta.counters = state.counters.duplicate()
+		meta.eraFlags = (state.get("eraFlags") if state.get("eraFlags") is Array else []).duplicate()
 		meta.methods = []
 		for m in state.methods:
 			meta.methods.append({"id": m.id, "lv": m.lv, "progress": _or0(m.get("progress"))})

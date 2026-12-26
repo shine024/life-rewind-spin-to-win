@@ -829,6 +829,7 @@
       schoolHistory: [], currentSchool: null,
       bestTierRank: 0, bestTierName: '', endings: [],
       pastLife: { grade: 'D-', examGrade: 'D', habits: 0, mindset: '心态崩了', ending: '加班猝死' }, // §2.3 前世指标（结局对照用）
+      knowledgeNorm: false, knowledgeKeep: null, expPending: false,
       storySeen: false
     };
   }
@@ -3218,7 +3219,46 @@
     m.weekEventUp = false;
     m.familyItems = [];
     m.houseOwned = false;
+    // V11 R10-2 知识跨世（C 方案）：折扣在结局页选择后 applyKnowledgeCarry 执行；
+    // expPending=true = 当前 exp 为未打折世末原值（未选科退出 → 加载时 knowledgeNormalize 兜底 3 折）
+    m.knowledgeKeep = null;
+    m.expPending = true;
     return m;
+  }
+
+  // V11 R10-2：跨世知识折扣（结局页「带什么回下一世」确认后调用）：免修科 exp×0.6 / 其余 ×0.3（keepId=null 全 ×0.3）
+  function applyKnowledgeCarry(meta, keepId) {
+    const m = meta || {};
+    const exp = (m.exp && typeof m.exp === 'object') ? m.exp : {};
+    for (const s of SUBJECT_IDS) exp[s] = Math.max(0, r1((Number(exp[s]) || 0) * (keepId && s === keepId ? 0.6 : 0.3)));
+    m.exp = exp;
+    m.knowledgeKeep = (keepId && SUBJECT_IDS.includes(keepId)) ? keepId : null;
+    m.expPending = false;
+    return m;
+  }
+
+  // V11 R10-2：老存档一次性 3 折归一化（V10.2 跨世全保留 → life>1 的档全 exp×0.3）+ expPending 兜底（finalize 后未选科）。
+  // 幂等（knowledgeNorm 标记）；返回是否有修改（调用方据此 saveMeta）
+  function knowledgeNormalize(meta) {
+    const m = meta || {};
+    let changed = false;
+    if (!m.knowledgeNorm && (Number(m.life) || 1) > 1) { cutAll(m); changed = true; }
+    if (m.expPending) { cutAll(m); m.expPending = false; changed = true; }
+    m.knowledgeNorm = true;
+    return changed;
+  }
+  function cutAll(m) {
+    const exp = (m.exp && typeof m.exp === 'object') ? m.exp : {};
+    for (const s of SUBJECT_IDS) exp[s] = Math.max(0, r1((Number(exp[s]) || 0) * 0.3));
+    m.exp = exp;
+  }
+
+  // V11 R10-2：「带什么回下一世」候选科 = 本世 exp 最高 3 科（exp 降序，同分按 SUBJECT_IDS 顺序；零 rng 稳定排序）
+  function knowledgeKeepCandidates(meta) {
+    const m = meta || {};
+    const exp = m.exp || {};
+    return SUBJECT_IDS.map((s, i) => ({ s, e: Number(exp[s]) || 0, i }))
+      .sort((a, b) => (b.e - a.e) || (a.i - b.i)).slice(0, 3);
   }
 
   // V9：序章结束 → 正式开始本世第一个 unit
@@ -3237,7 +3277,7 @@
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     EXTRA_WEEK_EVENTS, EXTRA_NEG_EVENTS,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
-    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset,
+    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,

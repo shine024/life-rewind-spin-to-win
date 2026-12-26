@@ -85,9 +85,15 @@ function playLife(seed, policy) {
       const opts = F.schoolOptions(state, 0).filter(o => o.eligible);
       if (opts.length) {
         const pickO = smart ? opts[0] : pick(opts, rng);
+        const prevSchool = meta.currentSchool;
         const r = F.chooseSchool(state, pickO.id, 0);
         if (r.ok) {
           meta.currentSchool = { id: pickO.id, name: r.school.name, bonus: r.school.bonus || {} };
+          // V11 R10-1：schoolJump 与 app.js 同构（普通校 → 更高档）
+          if (prevSchool) {
+            const rankOf = (id) => ({ s_putong: 1, s_teyi: 2, s_zhongdian: 2, s_guoji: 3, s_wenke: 3, s_lique: 4 }[id] || 0);
+            if (rankOf(pickO.id) > rankOf(prevSchool.id) && /putong/.test(prevSchool.id)) meta.schoolJump = true;
+          }
           meta.schoolHistory = meta.schoolHistory || [];
           meta.schoolHistory.push({ stage: stageId, school: pickO.id });
         }
@@ -102,6 +108,7 @@ function playLife(seed, policy) {
       genericTrack: Object.assign({}, state.genericTrack || {}),
       negativeHabits: (state.negativeHabits || []).slice(), negativeTrack: Object.assign({}, state.negativeTrack || {}),
       counters: Object.assign({}, state.counters || {}),
+      eraFlags: (state.eraFlags || []).slice(),
       methods: (state.methods || []).map(m => ({ id: m.id, lv: m.lv, progress: m.progress || 0 })),
       equippedMethods: (state.equippedMethods || []).slice(),
       bag: { level: state.bag.level, placed: state.bag.placed.map(p => ({ id: p.id, x: p.x, y: p.y, rot: p.rot, prof: p.prof || 0 })) },

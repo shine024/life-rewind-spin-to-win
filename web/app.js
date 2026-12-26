@@ -42,6 +42,11 @@
           merged.counters = Object.assign({}, d.counters, m.counters || {});
           merged.statsCarry = Object.assign({}, d.statsCarry, m.statsCarry || {});
           merged.exp = Object.assign({}, d.exp, m.exp || {});
+          // V11 R10-2：知识跨世字段清洗 + 老档一次性归一化（V10.2 跨世全保留 → 3 折；expPending 兜底）
+          merged.knowledgeNorm = !!m.knowledgeNorm;
+          merged.expPending = !!m.expPending;
+          merged.knowledgeKeep = (typeof m.knowledgeKeep === 'string' && F.SUBJECT_IDS.includes(m.knowledgeKeep)) ? m.knowledgeKeep : null;
+          if (F.knowledgeNormalize(merged)) saveMeta();
           merged.prep = F.clamp(Number(m.prep) || 0, 0, F.PREP_MAX);
           merged.thinking = F.clamp(Number(m.thinking) || 0, 0, 100);
           merged.habitTrack = (m.habitTrack && typeof m.habitTrack === 'object') ? m.habitTrack : {};
@@ -73,6 +78,8 @@
   }
   function resetUi() {
     ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, epilogue: { shown: false, beatIdx: 0 } };
+    const keepLayer = document.getElementById('keep-layer');
+    if (keepLayer) keepLayer.remove();
     clearTimeout(rollTimer); rollTimer = null;
     stopRollTicker();
     stopStage();
@@ -1197,7 +1204,7 @@
   }
   function startEpilogue() {
     const beats = epilogueBeats();
-    if (!beats.length) { finishNextLife(); return; } // 老档无 epilogue 数据：直通下一世
+    if (!beats.length) { showKeepPicker(); return; } // 老档无 epilogue 数据：直通选择
     ui.epilogue = { shown: true, beatIdx: 0 };
     clearEpTimers();
     const el = epilogueLayerEl();
@@ -1217,7 +1224,30 @@
     clearEpTimers();
     epilogueLayerEl().classList.remove('on');
     ui.epilogue = { shown: false, beatIdx: 0 };
-    epilogueTimers.push(setTimeout(finishNextLife, 420)); // 层 0.4s 淡出后开新世
+    epilogueTimers.push(setTimeout(showKeepPicker, 420)); // 层 0.4s 淡出后弹「带什么回下一世」
+  }
+
+  // ============ V11 R10-2 「带什么回下一世」（epilogue 后；3 科选 1 免修 ×0.6，其余 ×0.3；零 rng） ============
+  function showKeepPicker() {
+    const cands = F.knowledgeKeepCandidates(meta);
+    let el = document.getElementById('keep-layer');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'keep-layer';
+      el.className = 'epilogue-layer on keep-layer';
+      document.body.appendChild(el);
+    }
+    const btns = cands.map(c =>
+      `<button class="epilogue-skip keep-btn" data-act="keep-pick" data-id="${c.s}">${SUBJ_NAMES[c.s]} · 当前 ${F.LEVELS[F.levelOfExp(c.e)].key} 级 · ${Math.round(c.e)} exp（免修保留 60%）</button>`
+    ).join('');
+    el.innerHTML =
+      '<div class="epilogue-beat in" style="position:absolute;top:190px;left:0;right:0;text-align:center;">带什么回下一世？</div>' +
+      '<div style="position:absolute;top:250px;left:0;right:0;text-align:center;color:#8a7d63;font-size:13px;">选 1 科「免修」：经验保留 60%；其余科目经验 3 折跨世</div>' +
+      `<div class="keep-menu">${btns}<button class="epilogue-skip keep-btn" data-act="keep-skip">不选（全部 3 折）</button></div>`;
+  }
+  function closeKeepPicker() {
+    const kl = document.getElementById('keep-layer');
+    if (kl) kl.remove();
   }
   function finishNextLife() {
     ui.endingOpen = false;
@@ -1691,6 +1721,21 @@
       }
       case 'epilogue-tap': epilogueTap(); break;
       case 'epilogue-skip': finishEpilogue(); break;
+      case 'keep-pick': {
+        const kid = actEl.dataset.id;
+        F.applyKnowledgeCarry(meta, kid);
+        saveMeta();
+        closeKeepPicker();
+        finishNextLife();
+        break;
+      }
+      case 'keep-skip': {
+        F.applyKnowledgeCarry(meta, null);
+        saveMeta();
+        closeKeepPicker();
+        finishNextLife();
+        break;
+      }
       case 'track-toggle': {
         const sid = actEl.dataset.id;
         const cur = ui.trackSel || [];
@@ -1720,10 +1765,10 @@
         const discount = meta.houseOwned ? 0.10 : 0;
         const r = F.chooseSchool(G, sid, discount);
         if (!r.ok) { toast(r.error, 'error'); break; }
+        // 逆袭标记：从普通校跃升到更高档（V11 R10-1：必须在覆盖 currentSchool 前取 prev，否则比较恒假）
+        const prev = meta.currentSchool;
         meta.currentSchool = { id: sid, name: r.school.name, bonus: r.school.bonus || {} };
         meta.schoolHistory = meta.schoolHistory || [];
-        // 逆袭标记：从普通校跃升到更高档
-        const prev = meta.currentSchool;
         if (prev) {
           const rankOf = (id) => ({ s_putong: 1, s_teyi: 2, s_zhongdian: 2, s_guoji: 3, s_wenke: 3, s_lique: 4 }[id] || 0);
           if (rankOf(sid) > rankOf(prev.id) && /putong/.test(prev.id)) meta.schoolJump = true;
