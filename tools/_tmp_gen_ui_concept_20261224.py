@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
-# 临时脚本：主界面概念图 t2i（灵耀 gpt-image-2.6，该 key 下最高级生图模型）
-# 渠道：https://api.lingyaoai.com/v1，key 读 key/灵耀codexAPI.txt 第 9 行（灵耀生图组）
+# 临时脚本：主界面概念图 t2i（智谱官方 CogView-4）
+# 渠道：https://open.bigmodel.cn/api/paas/v4，key 读 key/智谱APIkey.txt（单行）
+# 2026-12-26 迁移：灵耀中转 → 智谱官方（见 tools/智谱迁移映射.md）
 import io
 import json
 import sys
@@ -9,10 +10,10 @@ import urllib.request
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 
-API = "https://api.lingyaoai.com/v1/images/generations"
-KEY_FILE = "key/灵耀codexAPI.txt"
+API = "https://open.bigmodel.cn/api/paas/v4/images/generations"
+KEY_FILE = "key/智谱APIkey.txt"
 OUT_DIR = "原型/生图"
-MODEL = "gpt-image-2.6"
+MODEL = "cogview-4"
 SIZE = "1536x1024"
 
 PROMPT = (
@@ -30,14 +31,13 @@ PROMPT = (
 
 def read_key():
     with open(KEY_FILE, encoding="utf-8") as f:
-        lines = f.read().splitlines()
-    key = lines[8].strip()  # 第 9 行 = 灵耀生图组
-    assert key.startswith("sk-"), "第 9 行不是 sk- key：" + key[:10]
+        key = f.read().strip()  # 单行 key
+    assert len(key) > 20, "key 文件异常：" + key[:10]
     return key
 
 
 def gen_one(key, prompt, size):
-    body = json.dumps({"model": MODEL, "prompt": prompt, "size": size, "n": 1}).encode("utf-8")
+    body = json.dumps({"model": MODEL, "prompt": prompt, "size": size}).encode("utf-8")
     req = urllib.request.Request(
         API, data=body,
         headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
