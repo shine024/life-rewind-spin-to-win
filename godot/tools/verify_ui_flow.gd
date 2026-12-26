@@ -120,19 +120,19 @@ func _initialize() -> void:
 	else:
 		print("PASS  商城关门 state.shop=null")
 
-	# ---- 6) R3：背包放置/取回桥（book 形状 1×2，开局 2×2 可放）----
+	# ---- 6) R3：背包放置/取回桥（printer 形状 1×2，开局 2×2 可放；R12-6 后 book 已删）----
 	var bag_before: int = G.state.bag.placed.size()
-	var bp: Dictionary = G.bag_place("book", 0, 0, 0)
+	var bp: Dictionary = G.bag_place("printer", 0, 0, 0)
 	if not bp.get("ok", false):
 		fails.append("bag_place 报错: %s" % str(bp.get("error")))
 	elif G.state.bag.placed.size() != bag_before + 1:
 		fails.append("bag_place 后 placed 未 +1")
 	else:
 		print("PASS  bag_place：placed %d → %d" % [bag_before, G.state.bag.placed.size()])
-	var br: Dictionary = G.bag_remove("book")
+	var br: Dictionary = G.bag_remove("printer")
 	if not br.get("ok", false):
 		fails.append("bag_remove 报错: %s" % str(br.get("error")))
-	elif not (G.state.get("bagStash", []) as Array).has("book"):
+	elif not (G.state.get("bagStash", []) as Array).has("printer"):
 		fails.append("bag_remove 后装备未回 bagStash")
 	else:
 		print("PASS  bag_remove：装备回 bagStash")

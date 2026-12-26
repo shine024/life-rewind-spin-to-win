@@ -39,8 +39,8 @@ const HOBBY_ORDER := ["reading", "sports", "grind", "hobby"]
 const CENTER_IDX := [6, 7, 8, 11, 12, 13, 16, 17, 18]
 const HABIT_IDX := [1, 2, 3, 5, 9, 10, 14, 15, 19, 21, 22, 23]
 const METHOD_IDX := [0, 4, 20, 24]
-const BAG_EQUIP_ORDER := ["book", "bookset", "sports", "gym", "tablet", "aiTablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "printer", "lamp", "timer", "wordcard", "bank", "artset", "codebook", "labkit", "polyaBook", "nce", "huanggang", "flashcard"]
-const SHOP_ORDER := ["bag1", "bag2", "bag3", "book", "sports", "tablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "xueba", "spring", "sticker", "reroll", "energy", "lockticket"]
+const BAG_EQUIP_ORDER := ["bookset", "gym", "aiTablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "printer", "artset", "labkit", "polyaBook", "nce"] # V12 R12-6：装备 22→12（hobby 觉醒：bookset=reading/gym=sports/aiTablet=grind）
+const SHOP_ORDER := ["bag1", "bag2", "bag3", "bookset", "gym", "aiTablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "xueba", "spring", "sticker", "reroll", "energy"] # V12 R12-6：锁定券并入章节规则（孤儿购买链移除）
 const BAG_LEVELS := [
 	{"lv": 0, "w": 2.0, "h": 2.0, "price": 0.0},
 	{"lv": 1, "w": 3.0, "h": 2.0, "price": 80.0},

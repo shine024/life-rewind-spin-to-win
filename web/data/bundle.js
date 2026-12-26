@@ -1,13 +1,30 @@
 /* 自动生成：node tools/sync_data.js —— 勿手改，源文件在 data/*.json */
 window.FMR_DATA = {
   endings: {
-  "order": ["perfect", "comeback", "balanced", "specialty", "intl", "ordinary", "relapse", "judge"],
+  "order": [
+    "perfect",
+    "comeback",
+    "balanced",
+    "specialty",
+    "intl",
+    "ordinary",
+    "relapse",
+    "judge"
+  ],
   "endings": {
     "perfect": {
-      "id": "perfect", "rank": 8, "name": "满分人生", "icon": "🌟",
+      "id": "perfect",
+      "rank": 8,
+      "name": "满分人生",
+      "icon": "🌟",
       "cond": "顶尖/国际名校 + 学力 S + 习惯 ≥6 + 心态稳",
       "text": "录取通知书寄到那天，你在旧书桌前坐了很久。这一世，你把曾经错过的光，一点一点捡了回来——课堂上的专注、错题本上的红笔、清晨的操场、还有那些忍住没有熬夜的晚上。系统在耳边说：「勉强算你及格。」你知道，它嘴硬，但卷宗上写的是满分。",
-      "art": ["school_gate", "sunshine", "figure", "sys_bubble"],
+      "art": [
+        "school_gate",
+        "sunshine",
+        "figure",
+        "sys_bubble"
+      ],
       "sysLine": "endingHigh",
       "past": "前世的你，23:47 倒在工位上，方案还差最后一版。这一世的你，站在名校门口，阳光落在肩上。",
       "epilogue": {
@@ -20,10 +37,17 @@ window.FMR_DATA = {
       }
     },
     "comeback": {
-      "id": "comeback", "rank": 6, "name": "逆风翻盘", "icon": "📈",
+      "id": "comeback",
+      "rank": 6,
+      "name": "逆风翻盘",
+      "icon": "📈",
       "cond": "985/重点本科 + 中后段逆袭 + 习惯 ≥4",
       "text": "你不是天才。初中在普通学校里垫底过、留过级。但这一世你没有再放过任何一次机会：每一道错题、每一节自习、每一次早睡。录取结果出来的那晚，系统罕见地没有毒舌，只说了四个字：「卷宗已存。」上升的曲线不会说谎——你把一手普通的牌，打成了赢局。",
-      "art": ["arrow_up", "school_gate", "figure"],
+      "art": [
+        "arrow_up",
+        "school_gate",
+        "figure"
+      ],
       "sysLine": "questDone",
       "past": "前世从重点中学划水到普通大学，再一路划水到猝死。这一世，你从谷底一路爬了上来。",
       "epilogue": {
@@ -36,10 +60,17 @@ window.FMR_DATA = {
       }
     },
     "balanced": {
-      "id": "balanced", "rank": 5, "name": "均衡一生", "icon": "🌇",
+      "id": "balanced",
+      "rank": 5,
+      "name": "均衡一生",
+      "icon": "🌇",
       "cond": "重点本科 + 均衡发展性格",
       "text": "没有大起大落。重点本科，普通而扎实的四年，然后一份说得过去的工作。你会偶尔想起地府的卷宗，想起判官的叹息——但这一世，你睡得好、吃得香、朋友在身边，成绩单不好也不坏。「平凡，但不再后悔。」夕阳照进教室的时候，你合上书，心里很平静。",
-      "art": ["classroom", "sunset", "figure"],
+      "art": [
+        "classroom",
+        "sunset",
+        "figure"
+      ],
       "sysLine": "questDone",
       "past": "前世的每一次失衡，都在这一世被你悄悄扳了回来。平凡不是失败，是修复。",
       "epilogue": {
@@ -52,10 +83,17 @@ window.FMR_DATA = {
       }
     },
     "specialty": {
-      "id": "specialty", "rank": 5, "name": "特长生路", "icon": "🎨",
+      "id": "specialty",
+      "rank": 5,
+      "name": "特长生路",
+      "icon": "🎨",
       "cond": "艺术/体育院校 + 特长凭证",
       "text": "画笔和球鞋，前世被你塞在床底积灰的东西，这一世成了正事。艺考那天的清晨很冷，你的手心却有汗——是兴奋。录取名单公布时，爱好一栏终于可以堂堂正正写上「热爱的事」。系统说：「玩物丧志？宿主，你把『玩』变成了『志』。」",
-      "art": ["easel", "field", "figure"],
+      "art": [
+        "easel",
+        "field",
+        "figure"
+      ],
       "sysLine": "highScore",
       "past": "前世你把爱好锁进抽屉，把人生锁进工位。这一世，抽屉打开了。",
       "epilogue": {
@@ -68,10 +106,17 @@ window.FMR_DATA = {
       }
     },
     "intl": {
-      "id": "intl", "rank": 6, "name": "国际视野", "icon": "✈️",
+      "id": "intl",
+      "rank": 6,
+      "name": "国际视野",
+      "icon": "✈️",
       "cond": "国际名校 + 英语 S + 爱好凭证",
       "text": "登机牌上的目的地是一串陌生的字母。单词卡、晨读、听力机——那些一遍遍重复的清晨，此刻都变成了翅膀。世界很大，你终于走出去了。系统在你过安检时最后絮叨了一句：「别丢系统的脸。」你笑了笑：这一世，丢掉的只有遗憾。",
-      "art": ["plane", "globe", "school_gate"],
+      "art": [
+        "plane",
+        "globe",
+        "school_gate"
+      ],
       "sysLine": "endingHigh",
       "past": "前世的你连出差都嫌远。这一世，你把地图摊开，选中了最远的那一站。",
       "epilogue": {
@@ -84,10 +129,17 @@ window.FMR_DATA = {
       }
     },
     "ordinary": {
-      "id": "ordinary", "rank": 4, "name": "普通本科", "icon": "🎓",
+      "id": "ordinary",
+      "rank": 4,
+      "name": "普通本科",
+      "icon": "🎓",
       "cond": "普通本科 + 稳定毕业",
       "text": "普通本科，普通专业，普通的工作。但你知道「普通」两个字有多贵：它意味着没有猝死在工位上，意味着周末有空陪父母吃饭，意味着人生还能有很多种可能。绿树、办公楼、准点下班的傍晚——「普通，但比前世多活了几十年。」",
-      "art": ["office", "trees", "figure"],
+      "art": [
+        "office",
+        "trees",
+        "figure"
+      ],
       "sysLine": "questDone",
       "past": "前世你的终点是 23:47 的急救室。这一世的终点，是一份准点下班的合同。普通，就是这一世最大的加分项。",
       "epilogue": {
@@ -100,10 +152,17 @@ window.FMR_DATA = {
       }
     },
     "zhuanke": {
-      "id": "zhuanke", "rank": 1, "name": "专科报道", "icon": "🏛️",
+      "id": "zhuanke",
+      "rank": 1,
+      "name": "专科报道",
+      "icon": "🏛️",
       "cond": "高考补考未过，保底专科",
       "text": "九月，你拖着行李箱站在专科院校的门口。没有想象中的失落——三年的题海没有白翻，你比前世多了一个「选择」：专科之后还能专升本，还能工作，还能活着。判官在生死簿上画了个圈：「差生？活的差生比死的天才强。」",
-      "art": ["gate", "luggage", "figure"],
+      "art": [
+        "gate",
+        "luggage",
+        "figure"
+      ],
       "sysLine": "questDone",
       "past": "前世你的终点是 23:47 的急救室。这一世的终点是一张专科录取通知书——不体面，但活着。",
       "epilogue": {
@@ -115,11 +174,18 @@ window.FMR_DATA = {
         ]
       }
     },
-    "id":"burnoutDead","rank":2,"name":"又倒在工位","icon":"🕯️","cond":"透支 + 普通人生","text":"普通本科，普通公司，普通加班。你在 23:47 的工位上合上电脑，想着明天早点来——然后没有然后了。判官把生死簿拍在桌上：「顶尖的人卷死是新闻，普通人卷死是日常。这就是你要的重蹈覆辙？」","art":["office","night","desk"],"sysLine":"stressHigh","past":"前世你死在 23:47 的急救车上。这一世你换了一家公司，没换结局。","epilogue":{"beats":["你的工牌被收走时，屏幕还亮着没做完的 PPT。","葬礼上来的是同组同事——他们请了半天假，下午继续开会。","你妈把你的工位照片烧给你：「下辈子别这么老实。」","第 %d 世，判官在「重蹈覆辙」一栏画了勾，笔尖顿了顿，又补了行小字：「非自愿。」"]},"id":"burnoutTop","rank":5,"name":"又倒在工位","icon":"🕯️","cond":"顶尖名校 + 透支","text":"你以年级前十毕业，进了前世那家公司。工牌换新的那天，你在工位上闻到一股熟悉的味道——是 23:47 的深夜，是没吃完的外卖，是体检报告上的箭头。判官翻着生死簿冷笑：「换了个世界，你连死法都复制粘贴。」","art":["office","night","figure"],"sysLine":"stressHigh","past":"前世你死在 23:47 的工位上。这一世你赢了所有考试，然后回到了同一张椅子。","epilogue":{"beats":["入职第一年，你的名字出现在晋升名单上，也出现在住院名单上。","你妈打来电话：「别太拼。」你说「这不一样」——哪里不一样呢，你说不上来。","某个加班的深夜，你看着窗外的城市，突然想起重开前的最后一个念头。","第 %d 世，判官批注：「成绩满分，命不及格。建议重修。」"]},"id":"layoff","rank":4,"name":"优等生的裁员信","icon":"📜","cond":"985/211 + 透支","text":"985 毕业进了大厂，工位比你大学的课桌还小。裁员通知下来的那天你反而不慌——身体早就先于职业生涯垮掉了。判官叹气：「你赢了高考，输了体检；赢了绩效，输了命。」","art":["office","paper","figure"],"sysLine":"stressHigh","past":"前世是猝死。这一世是裁员——你活着，但那种「活着」打了折扣。","epilogue":{"beats":["裁员面谈 10 分钟，你收拾工位用了 2 小时——不是因为东西多，是因为腰直不起来。","投了 60 份简历，回复 3 封。你在医院走廊上等报告，顺手回了一封。","你开始跑步。不是为了健康，是为了确认自己还活得到明天。","第 %d 世，判官批注：「优等生。但「生」字要打折。」"]},"id":"smallJoy","rank":3,"name":"小确幸","icon":"🌻","cond":"普通本科 + 健康毕业 + 4 习惯","text":"普通本科，普通工作，但你养了猫，跑了半年步，周末给爸妈打电话。前世体检报告上的箭头，这一世一张都没有。判官在 KPI 表上填了个「B」——「不出彩，但这条命是完整的。」","art":["park","cat","figure"],"sysLine":"questDone","past":"前世你的终点是急救室。这一世的终点是准点下班的傍晚——普通，但完整。","epilogue":{"beats":["第一个发薪日，你给自己买了双跑鞋，给你妈买了按摩仪。","公司团建你没去，你在公园跑了 5 公里，晚风比年会奖金实在。","猫在你键盘上踩过，你笑出声——前世的工位上可没有这种东西。","第 %d 世，判官批注：「无勋章。准点下班 200 天。本官承认有点羡慕。」"]},"relapse": {
-      "id": "relapse", "rank": 1, "name": "肄业人生", "icon": "🌑",
+    "relapse": {
+      "id": "relapse",
+      "rank": 1,
+      "name": "肄业人生",
+      "icon": "🌑",
       "cond": "多次留级 / 低学力 / 负面 ≥3",
       "text": "卷宗翻回第一页。走神、熬夜、心魔——前世的败笔，这一世一样没落下。判官把生死簿合上，摇了摇头。系统沉默了很久，最后只说：「下一世吧，宿主。」地府的门在身后缓缓关上，工位的荧光灯在前方的迷雾里闪烁——一切好像都没有变过。",
-      "art": ["desk", "hell_gate", "dark"],
+      "art": [
+        "desk",
+        "hell_gate",
+        "dark"
+      ],
       "sysLine": "endingLow",
       "past": "这一世你重走了前世的老路。判官在卷宗末尾盖了章：与前世同。",
       "epilogue": {
@@ -132,10 +198,17 @@ window.FMR_DATA = {
       }
     },
     "judge": {
-      "id": "judge", "rank": 9, "name": "隐藏·判官好评", "icon": "📜",
+      "id": "judge",
+      "rank": 9,
+      "name": "隐藏·判官好评",
+      "icon": "📜",
       "cond": "多世累计高分（判官 KPI 达标）",
       "text": "你又不是第一次站在这里了。判官殿的卷宗堆成了小山，每一份都是你的名字——每一份都比上一份亮一些。判官终于抬起头，难得地笑了一下：「地府 KPI 达标，本季度满意度第一。判官我……给你开后门。」金光落在生死簿上，你的名字旁边，多了一枚小小的、闪闪发光的印。",
-      "art": ["judge", "book", "gold_light"],
+      "art": [
+        "judge",
+        "book",
+        "gold_light"
+      ],
       "sysLine": "endingHigh",
       "past": "前世一份卷宗，暗无天日。这一世叠上去的每一份，都是你亲手点亮的光。",
       "epilogue": {
@@ -144,6 +217,98 @@ window.FMR_DATA = {
           "「季度报表就这么写：该宿主，循环利用效率第一。」",
           "卷宗合上时，判官多盖了个章——形状像一颗糖。",
           "第 %d 世，地府见。"
+        ]
+      }
+    },
+    "burnoutTop": {
+      "id": "burnoutTop",
+      "rank": 5,
+      "name": "又倒在工位",
+      "icon": "🕯️",
+      "cond": "顶尖名校 + 透支",
+      "text": "你以年级前十毕业，进了前世那家公司。工牌换新的那天，你在工位上闻到一股熟悉的味道——是 23:47 的深夜，是没吃完的外卖，是体检报告上的箭头。判官翻着生死簿冷笑：「换了个世界，你连死法都复制粘贴。」",
+      "art": [
+        "office",
+        "night",
+        "figure"
+      ],
+      "sysLine": "stressHigh",
+      "past": "前世你死在 23:47 的工位上。这一世你赢了所有考试，然后回到了同一张椅子。",
+      "epilogue": {
+        "beats": [
+          "入职第一年，你的名字出现在晋升名单上，也出现在住院名单上。",
+          "你妈打来电话：「别太拼。」你说「这不一样」——哪里不一样呢，你说不上来。",
+          "某个加班的深夜，你看着窗外的城市，突然想起重开前的最后一个念头。",
+          "第 %d 世，判官批注：「成绩满分，命不及格。建议重修。」"
+        ]
+      }
+    },
+    "layoff": {
+      "id": "layoff",
+      "rank": 4,
+      "name": "优等生的裁员信",
+      "icon": "📜",
+      "cond": "985/211 + 透支",
+      "text": "985 毕业进了大厂，工位比你大学的课桌还小。裁员通知下来的那天你反而不慌——身体早就先于职业生涯垮掉了。判官叹气：「你赢了高考，输了体检；赢了绩效，输了命。」",
+      "art": [
+        "office",
+        "paper",
+        "figure"
+      ],
+      "sysLine": "stressHigh",
+      "past": "前世是猝死。这一世是裁员——你活着，但那种「活着」打了折扣。",
+      "epilogue": {
+        "beats": [
+          "裁员面谈 10 分钟，你收拾工位用了 2 小时——不是因为东西多，是因为腰直不起来。",
+          "投了 60 份简历，回复 3 封。你在医院走廊上等报告，顺手回了一封。",
+          "你开始跑步。不是为了健康，是为了确认自己还活得到明天。",
+          "第 %d 世，判官批注：「优等生。但「生」字要打折。」"
+        ]
+      }
+    },
+    "smallJoy": {
+      "id": "smallJoy",
+      "rank": 3,
+      "name": "小确幸",
+      "icon": "🌻",
+      "cond": "普通本科 + 健康毕业 + 4 习惯",
+      "text": "普通本科，普通工作，但你养了猫，跑了半年步，周末给爸妈打电话。前世体检报告上的箭头，这一世一张都没有。判官在 KPI 表上填了个「B」——「不出彩，但这条命是完整的。」",
+      "art": [
+        "park",
+        "cat",
+        "figure"
+      ],
+      "sysLine": "questDone",
+      "past": "前世你的终点是急救室。这一世的终点是准点下班的傍晚——普通，但完整。",
+      "epilogue": {
+        "beats": [
+          "第一个发薪日，你给自己买了双跑鞋，给你妈买了按摩仪。",
+          "公司团建你没去，你在公园跑了 5 公里，晚风比年会奖金实在。",
+          "猫在你键盘上踩过，你笑出声——前世的工位上可没有这种东西。",
+          "第 %d 世，判官批注：「无勋章。准点下班 200 天。本官承认有点羡慕。」"
+        ]
+      }
+    },
+    "burnoutDead": {
+      "id": "burnoutDead",
+      "rank": 2,
+      "name": "又倒在工位",
+      "icon": "🕯️",
+      "cond": "透支 + 普通人生",
+      "text": "普通本科，普通公司，普通加班。你在 23:47 的工位上合上电脑，想着明天早点来——然后没有然后了。判官把生死簿拍在桌上：「顶尖的人卷死是新闻，普通人卷死是日常。这就是你要的重蹈覆辙？」",
+      "art": [
+        "office",
+        "night",
+        "desk"
+      ],
+      "sysLine": "stressHigh",
+      "past": "前世你死在 23:47 的急救车上。这一世你换了一家公司，没换结局。",
+      "epilogue": {
+        "beats": [
+          "你的工牌被收走时，屏幕还亮着没做完的 PPT。",
+          "葬礼上来的是同组同事——他们请了半天假，下午继续开会。",
+          "你妈把你的工位照片烧给你：「下辈子别这么老实。」",
+          "第 %d 世，判官在「重蹈覆辙」一栏画了勾，笔尖顿了顿，又补了行小字：「非自愿。」"
         ]
       }
     }
@@ -299,28 +464,18 @@ window.FMR_DATA = {
 },
   items: {
   "equips": {
-    "book":       { "id": "book", "name": "课外书", "icon": "📚", "w": 1, "h": 2, "price": 60, "hobby": "reading", "profNeed": 10,
+    "bookset":    { "id": "bookset", "name": "书房套装", "icon": "🗄️", "w": 2, "h": 2, "price": 90, "hobby": "reading", "profNeed": 10,
                     "source": "reality",
-                    "fx": { "replace": { "reading": 0.30 } }, "desc": "触底边出口：玩耍格→阅读课外书 替换率 30%" },
-    "bookset":    { "id": "bookset", "name": "书房套装", "icon": "🗄️", "w": 2, "h": 2, "price": 120,
+                    "fx": { "replace": { "reading": 0.35 }, "courseWeight": { "chinese": 1.10 }, "perWeek": { "mood": 0.5 } },
+                    "desc": "触出口：玩耍→阅读 40%，语文课刷新 ×1.10，心情 +0.5/周；课外书并入（觉醒爱好：阅读）" },
+    "gym":        { "id": "gym", "name": "健身角", "icon": "🏋️", "w": 2, "h": 2, "price": 75, "hobby": "sports", "profNeed": 8,
                     "source": "reality",
-                    "fx": { "replace": { "reading": 0.40 }, "courseWeight": { "chinese": 1.10 }, "perWeek": { "mood": 0.5 } },
-                    "desc": "触出口：玩耍→阅读 40%，语文课刷新 ×1.10，心情 +0.5/周（课外书升级版）" },
-    "sports":     { "id": "sports", "name": "运动器材", "icon": "🏀", "w": 2, "h": 1, "price": 45, "hobby": "sports", "profNeed": 8,
-                    "source": "reality",
-                    "fx": { "replace": { "sports": 0.25 }, "courseWeight": { "pe": 1.15 } }, "desc": "触出口：玩耍→体育运动 25%，体育课刷新权重 ×1.15" },
-    "gym":        { "id": "gym", "name": "健身角", "icon": "🏋️", "w": 2, "h": 2, "price": 100,
-                    "source": "reality",
-                    "fx": { "replace": { "sports": 0.35 }, "courseWeight": { "pe": 1.20 }, "perWeek": { "stamina": 1 } },
-                    "desc": "触出口：玩耍→运动 35%，体育课刷新 ×1.20，体力 +1/周（运动器材升级版）" },
-    "tablet":     { "id": "tablet", "name": "学习机", "icon": "💻", "w": 1, "h": 2, "price": 80, "hobby": "grind", "profNeed": 12,
-                    "source": "reality",
-                    "fx": { "courseWeight": { "math": 1.20, "english": 1.20 }, "perWeek": { "stress": 0.5 } },
-                    "desc": "触出口：数学/英语课时刷新权重 ×1.20，压力 +0.5/周" },
-    "aiTablet":   { "id": "aiTablet", "name": "系统植入记忆卡", "icon": "🧠", "w": 2, "h": 2, "price": 140,
-                    "fx": { "courseWeight": { "math": 1.25, "english": 1.25 }, "perWeek": { "stress": 0.3 } },
+                    "fx": { "replace": { "sports": 0.30 }, "courseWeight": { "pe": 1.18 }, "perWeek": { "stamina": 1 } },
+                    "desc": "触出口：玩耍→运动 35%，体育课刷新 ×1.20，体力 +1/周；运动器材并入（觉醒爱好：运动）" },
+    "aiTablet":   { "id": "aiTablet", "name": "系统植入记忆卡", "icon": "🧠", "w": 2, "h": 2, "price": 100, "hobby": "grind", "profNeed": 12,
+                    "fx": { "courseWeight": { "math": 1.22, "english": 1.22 }, "perWeek": { "stress": 0.4 } },
                     "source": "system",
-                    "desc": "触出口：数学/英语课时刷新 ×1.25，压力 +0.3/周（系统直接向宿主大脑推送课程；无实体，不产生现实交互）" },
+                    "desc": "触出口：数学/英语课时刷新 ×1.22，压力 +0.4/周；学习机并入（觉醒爱好：习惯刷题；系统直接向宿主大脑推送课程，无实体）" },
     "hobbyact":   { "id": "hobbyact", "name": "爱好课", "icon": "🎨", "w": 1, "h": 1, "price": 55, "hobby": "hobby", "profNeed": 5,
                     "source": "reality",
                     "fx": { "replace": { "hobbyact": 0.20 }, "perWeek": { "mood": 1 } }, "desc": "触出口：玩耍→爱好活动 20%，心情 +1/周" },
@@ -337,44 +492,20 @@ window.FMR_DATA = {
                     "fx": { "cuoBonus": 0.2, "clearBonus": 1 },
                     "source": "reality",
                     "desc": "触出口：错题本效果 +20%，每周可清除负向 +1（重点校获取）" },
-    "lamp":       { "id": "lamp", "name": "护眼灯", "icon": "💡", "w": 1, "h": 1, "price": 40,
-                    "source": "reality",
-                    "fx": { "perWeek": { "brain": 0.3, "stress": -0.2 } }, "desc": "触出口：脑力 +0.3/周，压力 -0.2/周" },
-    "timer":      { "id": "timer", "name": "计时器", "icon": "⏰", "w": 1, "h": 1, "price": 35,
-                    "source": "reality",
-                    "fx": { "perWeek": { "efficiency": 0.5 } }, "desc": "触出口：效率 +0.5/周" },
-    "wordcard":   { "id": "wordcard", "name": "单词卡", "icon": "🃏", "w": 1, "h": 1, "price": 40,
-                    "source": "reality",
-                    "fx": { "courseWeight": { "english": 1.15 } }, "desc": "触出口：英语课刷新权重 ×1.15（国际高中获取）" },
-    "bank":       { "id": "bank", "name": "竞赛题库", "icon": "📕", "w": 1, "h": 2, "price": 100,
-                    "source": "reality",
-                    "fx": { "courseWeight": { "math": 1.15 }, "perWeek": { "stress": 0.5 } },
-                    "desc": "触出口：数学课刷新 ×1.15，压力 +0.5/周（实验校获取）" },
     "artset":     { "id": "artset", "name": "乐器/画笔", "icon": "🎹", "w": 1, "h": 1, "price": 50,
                     "source": "reality",
                     "fx": { "perWeek": { "mood": 1, "hobby": 1 } }, "desc": "触出口：心情 +1/周，爱好熟练 +1/周（艺术校获取）" },
-    "codebook":   { "id": "codebook", "name": "编程本", "icon": "💾", "w": 1, "h": 1, "price": 60,
-                    "source": "reality",
-                    "fx": { "perWeek": { "logic": 0.5 } }, "desc": "触出口：逻辑 +0.5/周（理科校获取）" },
     "labkit":     { "id": "labkit", "name": "实验套装", "icon": "🧪", "w": 2, "h": 1, "price": 70,
                     "source": "reality",
-                    "fx": { "courseWeight": { "physics": 1.15, "chemistry": 1.15 } }, "desc": "触出口：物理/化学课刷新 ×1.15（理科校获取）" }
-    ,"polyaBook":  { "id": "polyaBook", "name": "《怎样解题》", "icon": "📘", "w": 1, "h": 2, "price": 85,
-                    "fx": { "courseWeight": { "math": 1.18 }, "perWeek": { "brain": 0.2 } },
+                    "fx": { "courseWeight": { "physics": 1.15, "chemistry": 1.15 } }, "desc": "触出口：物理/化学课刷新 ×1.15（理科校获取）" },
+    "polyaBook":  { "id": "polyaBook", "name": "《怎样解题》", "icon": "📘", "w": 1, "h": 2, "price": 85,
+                    "fx": { "courseWeight": { "math": 1.15 }, "perWeek": { "brain": 0.2 } },
                     "source": "reality",
-                    "desc": "触出口：数学课刷新权重 ×1.18，脑力 +0.2/周（波利亚，1982 中译本）" },
-    "nce":         { "id": "nce", "name": "《新概念英语》", "icon": "📕", "w": 1, "h": 2, "price": 75,
-                    "fx": { "courseWeight": { "english": 1.18 }, "perWeek": { "brain": 0.2 } },
+                    "desc": "触出口：数学课刷新 ×1.15，脑力 +0.2/周（波利亚，1982 中译本；竞赛题库/黄冈密卷并入）" },
+    "nce":         { "id": "nce", "name": "《新概念英语》", "icon": "📕", "w": 1, "h": 2, "price": 70,
+                    "fx": { "courseWeight": { "chinese": 1.10, "english": 1.15 }, "perWeek": { "brain": 0.2 } },
                     "source": "reality",
-                    "desc": "触出口：英语课刷新权重 ×1.18，脑力 +0.2/周（外研社 1997 新版）" },
-    "huanggang":   { "id": "huanggang", "name": "黄冈密卷", "icon": "📗", "w": 1, "h": 1, "price": 65,
-                    "fx": { "courseWeight": { "math": 1.10, "physics": 1.10 }, "perWeek": { "stress": 0.4 } },
-                    "source": "reality",
-                    "desc": "触出口：数学/物理课刷新 ×1.10，压力 +0.4/周（刷卷代价）" },
-    "flashcard":   { "id": "flashcard", "name": "自制记忆卡片", "icon": "🗃️", "w": 1, "h": 2, "price": 70,
-                    "fx": { "courseWeight": { "chinese": 1.12, "english": 1.12 }, "perWeek": { "brain": 0.2 } },
-                    "source": "reality",
-                    "desc": "自习课手工制作、按遗忘周期分盒复习（Leitner 卡片盒）：语/英课刷新 ×1.12，脑力 +0.2/周" }
+                    "desc": "触出口：语文课刷新 ×1.10，英语课刷新 ×1.15，脑力 +0.2/周（外研社 1997 新版；单词卡/记忆卡片盒并入）" }
   },
   "consumables": {
     "sticker":     { "id": "sticker", "name": "错题订正贴", "icon": "🩹", "price": 25, "desc": "把习惯池/答题池里的一张负向行为永久移除；根治负向习惯并转化为思考" },
@@ -1505,7 +1636,7 @@ window.FMR_DATA = {
       "rank": 3,
       "name": "国际名校",
       "icon": "✈️",
-      "minRatio": 0.52,
+      "minRatio": 0.58,
       "req": {
         "subjects": [
           {

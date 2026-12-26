@@ -359,8 +359,8 @@
   }
 
   // ============ 背包装备（0.6）：按形状占格，触底边出口行生效 ============
-  const BAG_EQUIP_ORDER = ['book', 'bookset', 'sports', 'gym', 'tablet', 'aiTablet', 'hobbyact', 'bagpack', 'lockclip', 'rerollcore', 'printer', 'lamp', 'timer', 'wordcard', 'bank', 'artset', 'codebook', 'labkit', 'polyaBook', 'nce', 'huanggang', 'flashcard'];
-  const BAG_EQUIPS = D.items.equips; // web/data/items.json（V9 18 件装备）
+  const BAG_EQUIP_ORDER = ['bookset', 'gym', 'aiTablet', 'hobbyact', 'bagpack', 'lockclip', 'rerollcore', 'printer', 'artset', 'labkit', 'polyaBook', 'nce'];
+  const BAG_EQUIPS = D.items.equips; // web/data/items.json（V12 12 件装备，R12-6 全量瘦身）
 
   const ITEMS = (function () {
     const out = {};
@@ -394,7 +394,7 @@
     if (fam.includes('cram') && (cid === 'chinese' || cid === 'english')) w *= 1.15;
     return w;
   }
-  const SHOP_ORDER = ['bag1', 'bag2', 'bag3', 'book', 'sports', 'tablet', 'hobbyact', 'bagpack', 'lockclip', 'rerollcore', 'xueba', 'spring', 'sticker', 'reroll', 'energy', 'lockticket'];
+  const SHOP_ORDER = ['bag1', 'bag2', 'bag3', 'bookset', 'gym', 'aiTablet', 'hobbyact', 'bagpack', 'lockclip', 'rerollcore', 'xueba', 'spring', 'sticker', 'reroll', 'energy']; // V12 R12-6：装备 22→12；锁定券并入章节规则（孤儿购买链移除）
   const SHOP_SECTIONS = [
     { name: '背包扩容', ids: ['bag1', 'bag2', 'bag3'] },
     { name: '背包装备', ids: BAG_EQUIP_ORDER },

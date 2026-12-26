@@ -3,7 +3,7 @@ extends SceneTree
 ##   Godot_v4.5.1-stable_win64_console.exe --headless --path godot --script res://tools/verify_config.gd
 ## 验收项（V10：去小学改初中开局 + 经典学习道具）：
 ##   加载无错误；subjects 9 / methods 11 / logics 10 / habits 9
-##   / items.equips 22 / endings 8 / questions 27 / stages.order 5；VERSION = 9
+##   / items.equips 12 / endings 13 / questions 27 / stages.order 5；VERSION = 9
 ## 附加：开发环境下与 ../web/data 逐文件字节比对，防止双份数据漂移（网页母版为 oracle）。
 
 const EXPECT := [
@@ -11,7 +11,7 @@ const EXPECT := [
 	["methods", "methods", 11],
 	["logics", "logics", 10],
 	["habits", "", 9],
-	["items", "equips", 22],
+	["items", "equips", 12], # V12 R12-6：22→12 全量瘦身
 	["endings", "endings", 13], # V12 R12-2：+zhuanke/burnoutTop/layoff/smallJoy/burnoutDead
 	["questions", "", 27],
 	["stages", "order", 5],

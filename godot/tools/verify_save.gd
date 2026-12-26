@@ -33,7 +33,7 @@ func _initialize() -> void:
 	dirty.methods = [{"id": "cuotiben", "lv": 99.0, "progress": -3.0}, {"id": "not_exist", "lv": 1.0}]
 	dirty.equippedMethods = ["cuotiben", "not_exist", "kewai"]
 	dirty.equipSlots = 99.0
-	dirty.bag = {"level": 9.0, "placed": [{"id": "book", "x": 1.0, "y": 0.0, "rot": 1, "prof": 2.0}, {"id": "not_exist", "x": 0, "y": 0}]}
+	dirty.bag = {"level": 9.0, "placed": [{"id": "printer", "x": 1.0, "y": 0.0, "rot": 1, "prof": 2.0}, {"id": "not_exist", "x": 0, "y": 0}]}
 	dirty.prep = 999.0
 	dirty.thinking = 999.0
 	dirty.exp = {"chinese": 123.0, "bogus": 5.0}
@@ -51,7 +51,7 @@ func _initialize() -> void:
 		fails.append("equippedMethods 清洗失败: %s" % str(clean.equippedMethods))
 	if float(clean.equipSlots) != 4.0:
 		fails.append("equipSlots 越界钳制失败: %s" % str(clean.equipSlots))
-	if float(clean.bag.level) != 4.0 or clean.bag.placed.size() != 1 or clean.bag.placed[0].id != "book":
+	if float(clean.bag.level) != 4.0 or clean.bag.placed.size() != 1 or clean.bag.placed[0].id != "printer":
 		fails.append("bag 清洗失败: %s" % str(clean.bag))
 	if float(clean.prep) != F.PREP_MAX or float(clean.thinking) != 100.0:
 		fails.append("prep/thinking 钳制失败")

@@ -111,7 +111,7 @@ func shop_smart(state: Dictionary, _rng: Callable) -> void:
 		var lv := float(id.substr(3))
 		if float(state.bag.level) < lv and float(state.sp) >= float(F.ITEMS[id].price):
 			F.buy_item(state, id)
-	for id in ["book", "sports", "hobbyact", "tablet"]:
+	for id in ["bookset", "gym", "hobbyact", "aiTablet"]: # V12 R12-6：与 sim.js shopSmart 同步
 		var size: Dictionary = F.bag_size(state)
 		var stash: Array = state.get("bagStash") if state.get("bagStash") is Array else []
 		if float(state.bag.placed.size()) + float(stash.size()) >= size.w * size.h:

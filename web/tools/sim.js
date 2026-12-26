@@ -120,7 +120,7 @@ function shopSmart(state, rng) {
     const lv = Number(id.slice(3));
     if (state.bag.level < lv && state.sp >= F.ITEMS[id].price) F.buyItem(state, id);
   }
-  for (const id of ['book', 'sports', 'hobbyact', 'tablet']) {
+  for (const id of ['bookset', 'gym', 'hobbyact', 'aiTablet']) { // V12 R12-6：22→12 后的等价决策线
     const { w, h } = F.bagSize(state);
     if (state.bag.placed.length + (state.bagStash || []).length >= w * h) break;
     if (!state.bag.placed.some(p => p.id === id) && !(state.bagStash || []).includes(id) && state.sp >= F.BAG_EQUIPS[id].price) F.buyItem(state, id);
