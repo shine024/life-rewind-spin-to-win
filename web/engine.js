@@ -89,17 +89,36 @@
   const EXTRA_WEEK_EVENTS = [
     { id: 'contestEv', name: '竞赛机会', icon: '🏆', desc: '本周数学课时经验 ×1.15（数学 ≥B 时出现）', cond: s => levelOfExp(s.exp.math) >= 4 },
     { id: 'artFest', name: '艺术节', icon: '🎭', desc: '本周心情 +10，积分 +20（有爱好时出现）', cond: s => (s.hobbies || []).length > 0 },
-    { id: 'love', name: '早恋/暗恋', icon: '💌', desc: '青春期：心情 +10，效率 -5（可自然淡去）', cond: s => JUNIOR_PLUS.includes(s.stageId) },
+    { id: 'love', name: '早恋/暗恋', icon: '💌', desc: '青春期的心事：递纸条还是憋着？', cond: s => JUNIOR_PLUS.includes(s.stageId), choices: [
+      { id: 'love_note', label: '递纸条', desc: '心情 +10、效率 -5', fx: { mood: 10, eff: -5 } },
+      { id: 'love_hold', label: '憋着', desc: '压力 +8、思考 +2', fx: { stress: 8, think: 2 } }
+    ] },
     { id: 'peExam', name: '体育中考', icon: '🏅', desc: '体力 ≥60：心情 +5；体力 <40：心情 -3（初三学年）', cond: s => s.stageId === 'junior_y23' },
     // V10.2 B 批 · 年代事件线（eraYear/eraMonth 判定；一次性事件 once 键）
-    { id: 'olympicBid', name: '北京申奥成功', icon: '🎆', desc: '举国欢腾：心情 +10（开局一次性）', cond: s => !eraOnce(s, 'olympic') && s.round <= 2 && eraYear(s) >= 2001, once: 'olympic' },
-    { id: 'qqChat', name: 'QQ 网聊', icon: '💬', desc: '小企鹅上线：心情 +6', cond: s => JUNIOR_PLUS.includes(s.stageId) },
+    { id: 'olympicBid', name: '北京申奥成功', icon: '🎆', desc: '申奥之夜，本夜如何度过？（一次性）', cond: s => !eraOnce(s, 'olympic') && s.round <= 2 && eraYear(s) >= 2001, once: 'olympic', choices: [
+      { id: 'olympic_sq', label: '去广场欢庆', desc: '心情 +15、全科经验 ×0.9（熬夜）', fx: { mood: 15, expAllMult: 0.9 } },
+      { id: 'olympic_study', label: '在家刷题', desc: '本周数学经验 ×1.3、心情 -5', fx: { mathExpMult: 1.3, mood: -5 } },
+      { id: 'olympic_tv', label: '同学家看 TV', desc: '心情 +8、同学羁绊 +1', fx: { mood: 8, classBond: 1 } }
+    ] },
+    { id: 'qqChat', name: 'QQ 网聊', icon: '💬', desc: '小企鹅头像在闪：聊还是不聊？', cond: s => JUNIOR_PLUS.includes(s.stageId), choices: [
+      { id: 'qq_allnight', label: '聊个通宵', desc: '心情 +8、效率 -5', fx: { mood: 8, eff: -5 } },
+      { id: 'qq_quiet', label: '只看不说', desc: '心情 +4', fx: { mood: 4 } }
+    ] },
     { id: 'jayAlbum', name: '周杰伦新专辑', icon: '🎧', desc: '随身听单曲循环：心情 +8', cond: s => eraYear(s) >= 2002 },
     { id: 'yaoNba', name: '姚明登陆 NBA', icon: '🏀', desc: '本周体育课热血加倍（体育产出隐含）', cond: s => eraYear(s) >= 2002 },
-    { id: 'superGirl', name: '超级女声', icon: '🎤', desc: '全班都在追：心情 +8', cond: s => eraYear(s) === 2005 },
+    { id: 'superGirl', name: '超级女声', icon: '🎤', desc: '全班都在追：追直播还是偷偷练歌？', cond: s => eraYear(s) === 2005, choices: [
+      { id: 'sg_watch', label: '全班追直播', desc: '心情 +8', fx: { mood: 8 } },
+      { id: 'sg_practice', label: '偷偷练歌', desc: '思考 +2、心情 +3', fx: { think: 2, mood: 3 } }
+    ] },
     { id: 'phs', name: '家里买了小灵通', icon: '📞', desc: '联系方便：心情 +3，积分 +10（一次）', cond: s => !eraOnce(s, 'phs') && eraYear(s) >= 2003, once: 'phs' },
-    { id: 'sars', name: '非典停课', icon: '😷', desc: '停课两周：课时产出 ×0.8，心情 +5', cond: s => eraYear(s) === 2003 && eraMonth(s) >= 2 && eraMonth(s) <= 6 },
-    { id: 'netBan', name: '网吧严查', icon: '🚫', desc: '负面：压力 +4，积分 -10', cond: s => eraYear(s) >= 2002, neg: true },
+    { id: 'sars', name: '非典停课', icon: '😷', desc: '停课两周（产出 ×0.8）：在家自习还是通宵游戏？', cond: s => eraYear(s) === 2003 && eraMonth(s) >= 2 && eraMonth(s) <= 6, choices: [
+      { id: 'sars_study', label: '在家自习', desc: '思考 +3、心情 -8', fx: { think: 3, mood: -8 } },
+      { id: 'sars_game', label: '通宵游戏', desc: '心情 +15、压力 +5', fx: { mood: 15, stress: 5 } }
+    ] },
+    { id: 'netBan', name: '网吧严查', icon: '🚫', desc: '查得严：还去吗？', cond: s => eraYear(s) >= 2002, neg: true, choices: [
+      { id: 'netban_go', label: '翻墙去', desc: '心情 +12、压力 +8', fx: { mood: 12, stress: 8 } },
+      { id: 'netban_no', label: '不去了', desc: '积分 +10、心情 -6', fx: { sp: 10, mood: -6 } }
+    ] },
     // V10.2 C 批 · 同学点缀
     { id: 'noteLend', name: '同学借笔记', icon: '📒', desc: 'TA 借走了你的笔记，还回来时夹了张字条', cond: s => JUNIOR_PLUS.includes(s.stageId) },
     { id: 'dutyTogether', name: '一起值日', icon: '🧹', desc: '和同学打扫卫生：心情 +5，体力 -3', cond: s => JUNIOR_PLUS.includes(s.stageId) },
@@ -117,8 +136,14 @@
     { id: 'expectTalk', name: '父母的期望', icon: '🎯', desc: '望子成龙：任务奖励 +10%，压力 +3/周（一世）', cond: s => !eraOnce(s, 'expect') && (s.lastTierRank != null && s.lastTierRank >= 2), once: 'expect' }
   ];
   const EXTRA_NEG_EVENTS = [
-    { id: 'familyStorm', name: '家庭变故', icon: '⛈️', neg: true, desc: '压力 +10，积分 -20（每世首次系统兜底：损失减半）', cond: () => true, rate: 0.04, relief: 'familyRelief' },
-    { id: 'parentsFight', name: '父母吵架', icon: '💢', neg: true, desc: '心情 -6，压力 +4（每世首次系统兜底：损失减半）', cond: () => true, rate: 0.03, relief: 'fightRelief' }
+    { id: 'familyStorm', name: '家庭变故', icon: '⛈️', neg: true, desc: '家里的难处：咬牙扛还是投奔同学？（每世首次损失减半）', cond: () => true, rate: 0.04, relief: 'familyRelief', choices: [
+      { id: 'storm_hold', label: '咬牙扛住', desc: '压力 +10、积分 -20', fx: { stress: 10, sp: -20 } },
+      { id: 'storm_friend', label: '同学家借住', desc: '心情 -5、同学羁绊 +2', fx: { mood: -5, classBond: 2 } }
+    ] },
+    { id: 'parentsFight', name: '父母吵架', icon: '💢', neg: true, desc: '门外的争吵：躲进题海还是找他们谈？（每世首次损失减半）', cond: () => true, rate: 0.03, relief: 'fightRelief', choices: [
+      { id: 'fight_hide', label: '躲进题海', desc: '压力 +5、思考 +3', fx: { stress: 5, think: 3 } },
+      { id: 'fight_talk', label: '找他们谈', desc: '积分 -20、压力 -10', fx: { sp: -20, stress: -10 } }
+    ] }
   ];
   const NEG_WEEK_EVENTS = [
     { id: 'phone',  name: '沉迷手机', icon: '📱', neg: true, cond: s => (s.counters.playHeavyStreak || 0) >= 3, desc: '本周多 1 玩耍格，积分获取 -10%' },
@@ -845,7 +870,7 @@
       thinking: 0, logic: 0, logics: [],
       exp,
       counters: { clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0, listenHomework: 0, handupPlaced: 0, notesPlaced: 0 },
-      eraFlags: [], sarsWeeks: 0, weekEventUp: false, lastTierRank: null,
+      eraFlags: [], sarsWeeks: 0, weekEventUp: false, lastTierRank: null, burnout: 0,
       familyItems: [],
       schoolHistory: [], currentSchool: null,
       bestTierRank: 0, bestTierName: '', endings: [],
@@ -870,6 +895,7 @@
       .filter(id => owned.some(x => x.id === id)).slice(0, 4);
     state.counters = Object.assign({ clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0, listenHomework: 0, handupPlaced: 0, notesPlaced: 0 }, m.counters || {});
     state.eraFlags = Array.isArray(m.eraFlags) ? m.eraFlags.slice() : [];
+    state.burnout = Number(m.burnout) || 0; // V12 R12-1 透支值
     state.sarsWeeks = Number(m.sarsWeeks) || 0;
     state.weekEventUp = !!m.weekEventUp;
     state.lastTierRank = (m.lastTierRank === 0 || m.lastTierRank) ? m.lastTierRank : null;
@@ -1168,6 +1194,22 @@
   function spinDailyBoard(state, rng, events) {
     events = events || [];
     state.board = makeBoard(state.equippedMethods);
+    // V12 R12-1 透支暗线：burnout≥4 一次性前世闪回卡；≥7 一次性住院周
+    if ((state.burnout || 0) >= 4 && !eraOnce(state, 'flashback')) {
+      eraMark(state, 'flashback');
+      const fbOptions = [
+        { id: 'fb_push', label: '继续硬撑', desc: '思考 +2、压力 +5', fx: { think: 2, stress: 5 } },
+        { id: 'fb_rest', label: '请一天假', desc: '心情 +10', fx: { mood: 10 } }
+      ];
+      state.weekChoice = { evId: 'flashback', chosen: null };
+      state.pendingChoiceOptions = { id: 'flashback', options: fbOptions };
+      events.push({ type: 'choice', id: 'flashback', title: '23:47 的工位', text: '你伏在工位上，忽而回到前世的深夜。屏幕的光照着体检报告。', options: fbOptions });
+    }
+    if ((state.burnout || 0) >= 7 && !state.hospitalDone) {
+      state.hospitalDone = true;
+      state.hospitalWeek = true;
+      state.roundNotes.push({ type: 'event', text: '🏥 透支到极限：本周住院（全科经验 ×0.5、心情 -10）', tone: 'bad' });
+    }
     state.roundNotes = [];
     // 周随机事件（负面条件事件优先）
     state.weekEvent = null;
@@ -1182,6 +1224,12 @@
     // V10.2 非典停课：本周起连续两周课时产出 ×0.8（在此一次性置 2，computeDaily 结算时于 applyDaily 递减；
     // 不能放 computeDaily 消费区——该函数被 inspectDailyCell 悬停路径反复调用）
     if (evId === 'sars') state.sarsWeeks = 2;
+    // V12 R12-1：选项化事件 → 置 weekChoice 待玩家选（applyDaily 兜底选项 0）
+    if (ev && ev.choices) {
+      state.weekChoice = { evId: ev.id, chosen: null };
+      state.pendingChoiceOptions = { id: ev.id, options: ev.choices };
+      events.push({ type: 'choice', id: ev.id, title: ev.name, text: (ev.desc || '') + '（本周内选择；未选默认第一项）', options: ev.choices });
+    }
     const feat = schoolFeature(state);
     const baseCourseN = 6 + (feat.courseBonus || 0);
     const courseN = (evId === 'sick' || evId === 'activity' || evId === 'phone') ? baseCourseN - 1 : baseCourseN;
@@ -1809,6 +1857,21 @@
 
     const gains = {};
     for (const s of SUBJECT_IDS) gains[s] = r1(dExp[s]);
+    // V12 R12-1：选项化事件乘区 + 住院周（computeDaily 读取本周选择）
+    const wcEv = state.weekEvent;
+    if (wcEv && wcEv.choices) {
+      const chosenId = (state.weekChoice && state.weekChoice.chosen) ? state.weekChoice.chosen : wcEv.choices[0].id;
+      const wopt = wcEv.choices.find(o => o.id === chosenId) || wcEv.choices[0];
+      const wfx = wopt.fx || {};
+      if (wfx.mathExpMult) dExp.math = r1(dExp.math * wfx.mathExpMult);
+      if (wfx.expAllMult) for (const ss of SUBJECT_IDS) dExp[ss] = r1(dExp[ss] * wfx.expAllMult);
+    }
+    if (state.hospitalWeek) {
+      for (const ss of SUBJECT_IDS) dExp[ss] = r1(dExp[ss] * 0.5);
+      dStat.mood -= 10;
+      state.hospitalWeek = false;
+      state.roundNotes.push({ type: 'event', text: '🏥 住院周：全科经验 ×0.5、心情 -10', tone: 'bad' });
+    }
     const totalExp = r1(SUBJECT_IDS.reduce((t, s) => t + gains[s], 0));
     const negSpMult = (state.negativeHabits || []).includes('chatter') ? 0.95 : 1;
     const spGain = r1(totalExp * SP_PER_EXP * habitFx.spMult * negSpMult * spEventMod * ebingSpBase * (schBonus.spMult || 1) * (famItems.includes('phone') ? 1.05 : 1) + spBonus);
@@ -1830,6 +1893,20 @@
   }
 
   function applyDaily(state, summary) {
+    // V12 R12-1：选项化事件数值类 fx（选项卡玩家选择；sim/parity 恒选 0 双侧同构；乘区类在 computeDaily 消费）
+    const wcEv2 = state.weekEvent;
+    if (wcEv2 && wcEv2.choices) {
+      const chosenId2 = (state.weekChoice && state.weekChoice.chosen) ? state.weekChoice.chosen : wcEv2.choices[0].id;
+      const wopt2 = wcEv2.choices.find(o => o.id === chosenId2) || wcEv2.choices[0];
+      const wfx2 = wopt2.fx || {};
+      if (wfx2.mood) state.stats.mood = clamp(r1(state.stats.mood + wfx2.mood), 0, 100);
+      if (wfx2.stress) state.stats.stress = clamp(r1(state.stats.stress + wfx2.stress), 0, 100);
+      if (wfx2.stamina) state.stats.stamina = clamp(r1(state.stats.stamina + wfx2.stamina), 0, 100);
+      if (wfx2.eff) state.stats.efficiency = clamp(r1(state.stats.efficiency + wfx2.eff), 0, 100);
+      if (wfx2.think) state.thinking = clamp(r1(state.thinking + wfx2.think), 0, 100);
+      if (wfx2.sp) state.sp = r1(state.sp + wfx2.sp);
+      if (wfx2.classBond) state.counters.classBond = (state.counters.classBond || 0) + wfx2.classBond;
+    }
     for (const s of SUBJECT_IDS) state.exp[s] = r1(state.exp[s] + summary.gains[s]);
     state.sp = r1((state.sp + summary.spGain) * (summary.spMultEvent || 1));
     state.thinking = clamp(r1(state.thinking + summary.thinkingGain), 0, 100);
@@ -2438,6 +2515,8 @@
       state.settled = true;
       reclaimHand(state); // V11 R11-2：结算后手牌/盘上行为回池
       state.sessionLog.push({ round: state.round, title: `第 ${state.round} 周 · 课程周结算`, lines: summary.lines, summary: { totalExp: summary.totalExp, spGain: summary.spGain, statDelta: summary.statDelta, thinkingGain: summary.thinkingGain, gains: summary.gains } });
+      // V12 R12-1 透支暗线：压力 ≥75 或体力 ≤30 的周 +1（封顶 7）
+      if (state.stats.stress >= 75 || state.stats.stamina <= 30) state.burnout = Math.min(7, (state.burnout || 0) + 1);
       // V11 R11-6：每 4 周阶段周薪 +20（可预期收入；事件/商城补充）
       if (state.round % 4 === 0) {
         state.sp = r1(state.sp + 20);
@@ -3437,6 +3516,16 @@
     };
   }
   function applyChoice(state, choiceId) {
+    // V12 R12-1：选项化周事件（pendingChoiceOptions 由 spin 落定处写入）
+    const wco = state.pendingChoiceOptions;
+    if (wco && wco.options) {
+      const opt = wco.options.find(o => o.id === choiceId);
+      if (opt) {
+        if (state.weekChoice && (state.weekChoice.evId === wco.id || wco.id === 'flashback')) state.weekChoice.chosen = choiceId;
+        state.pendingChoiceOptions = null;
+        return { ok: true, applied: opt.desc || opt.label };
+      }
+    }
     if (choiceId === 'yimo_fail') {
       state.stats.stress = clamp(r1(state.stats.stress + 8), 0, 100);
       return { ok: true, applied: '压力 +8' };
@@ -3471,6 +3560,7 @@
     // expPending=true = 当前 exp 为未打折世末原值（未选科退出 → 加载时 knowledgeNormalize 兜底 3 折）
     m.knowledgeKeep = null;
     m.expPending = true;
+    m.burnout = 0; // V12 R12-1 透支值一世字段
     return m;
   }
 

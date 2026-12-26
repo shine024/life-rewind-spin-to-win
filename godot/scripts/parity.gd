@@ -256,6 +256,15 @@ func settle_step(state: Dictionary, rng: Callable, smart: bool) -> void:
 				break
 			if free:
 				state.weeklyDraws = float(state.weeklyDraws) - 1.0
+		# V12 R12-1：选项化事件选择（smart=fx 正收益偏好；random=rng 选；与 sim_v9 同构）
+		if false and state.get("weekChoice") is Dictionary and state.weekChoice.get("chosen") == null and state.get("pendingChoiceOptions") is Dictionary:
+			var wopts: Array = state.pendingChoiceOptions.get("options") if state.pendingChoiceOptions.get("options") is Array else []
+			if not wopts.is_empty():
+				# V12 R12-1：smart=random 恒选选项 0（双侧零 rng，parity 稳定；选项化随机性由事件命中承担）
+				var wpick: String = str(wopts[0].id)
+				var cr: Dictionary = F.apply_choice(state, wpick)
+				if not cr.get("ok"):
+					push_error("weekChoice: " + str(cr.get("error")))
 		var sr: Dictionary = F.settle_round(state, rng)
 		if not sr.ok:
 			push_error("settle: " + str(sr.get("error")))

@@ -62,6 +62,14 @@ function settleStep(state, rng, smart) {
       if (!r.ok) break;
       if (free) state.weeklyDraws -= 1;
     }
+    // V12 R12-1：选项化事件——恒选选项 0（双侧零 rng，parity 稳定；applyChoice 记录 chosen）
+    if (state.weekChoice && !state.weekChoice.chosen && state.pendingChoiceOptions) {
+      const opts = state.pendingChoiceOptions.options || [];
+      if (opts.length) {
+        const cr = F.applyChoice(state, opts[0].id);
+        if (!cr.ok) throw new Error('weekChoice: ' + cr.error);
+      }
+    }
     const r = F.settleRound(state, rng);
     if (!r.ok) throw new Error('settle: ' + r.error);
     // V11 R11-3：留级 → 补考 1 回合（smart/random 都补考；rng 消费与 parity.gd 同构）
