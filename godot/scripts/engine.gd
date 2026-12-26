@@ -114,6 +114,12 @@ const QUESTS := {
 	"cuoZero": {"id": "cuoZero", "kind": "main", "name": "周常·错题清零", "icon": "📕", "desc": "本周错题本清除 ≥1 张负向", "rewardText": "积分 +15", "reward": {"sp": 15.0}},
 	"warnMood": {"id": "warnMood", "kind": "warn", "name": "警告·心情", "icon": "💔", "desc": "心情 <35 时发布：本周课表须含爱好/玩耍 ≥2 格", "rewardText": "完成无奖励；拒绝 → 心情 -5", "penalty": {"mood": -5.0}},
 	"warnStress": {"id": "warnStress", "kind": "warn", "name": "警告·压力", "icon": "🌡️", "desc": "压力 >70 时发布：本周玩耍格 ≤1 个", "rewardText": "完成无奖励；拒绝 → 压力 +5", "penalty": {"stress": 5.0}},
+	# V11 R11-1 章节制：5 学段章目标（章开局确定性注入，零 rng）
+	"chAdj3": {"id": "chAdj3", "kind": "chapter", "name": "章目标·邻接布局", "icon": "⛓️", "desc": "【初一章】本周正向行为的邻接课时总数 ≥3——组一条 3 格链", "rewardText": "积分 +15", "reward": {"sp": 15.0}},
+	"chLock": {"id": "chLock", "kind": "chapter", "name": "章目标·锁格取舍", "icon": "🔒", "desc": "【初二三章】本周使用 1 次免费锁格，保住关键邻接", "rewardText": "积分 +15", "reward": {"sp": 15.0}},
+	"chSwap": {"id": "chSwap", "kind": "chapter", "name": "章目标·课表自选", "icon": "🗓️", "desc": "【高一章】累计换课 2 次，为选科试课", "rewardText": "积分 +15", "reward": {"sp": 15.0}},
+	"chTrack": {"id": "chTrack", "kind": "chapter", "name": "章目标·选科分叉", "icon": "🧭", "desc": "【高二章】体验选科专属规则 2 周（物理检查强化/历史心情放宽）", "rewardText": "积分 +15", "reward": {"sp": 15.0}},
+	"chSprint": {"id": "chSprint", "kind": "chapter", "name": "章目标·冲刺窗口", "icon": "🔥", "desc": "【高三章】冲刺周顶住压力：冲刺状态且结算压力 ≥60", "rewardText": "积分 +20", "reward": {"sp": 20.0}},
 }
 
 # ============ V10.2 年代与同学点缀 ============
@@ -1184,6 +1190,14 @@ func _randf() -> float:
 func draw_quest_offer(state: Dictionary, rng: Callable) -> Array:
 	var events: Array = []
 	var r: Callable = rng if rng.is_valid() else Callable(self, "_randf")
+	# V11 R11-1 章节制：每章第 1 周注入章目标（零 rng，不进随机池）
+	var chapter_goals := {"junior_y1": "chAdj3", "junior_y23": "chLock", "senior_y1": "chSwap", "senior_y2": "chTrack", "senior_y3": "chSprint"}
+	var goal_id: String = str(chapter_goals.get(str(state.stageId), ""))
+	var done_goals: Array = state.get("chapterGoalsDone") if state.get("chapterGoalsDone") is Array else []
+	if goal_id != "" and float(_or0(state.get("round"))) <= 1.0 and state.get("quest") == null and state.get("questOffer") == null and not done_goals.has(goal_id):
+		state.questOffer = goal_id
+		events.append({"type": "questOffer", "id": goal_id})
+		return events
 	var warn_stamina_ok: bool = float(state.stats.stamina) < 35.0
 	var warn_mind_ok: bool = state.negativeHabits.size() >= 2
 	var warn_mood_ok: bool = float(state.stats.mood) < 35.0
@@ -1285,9 +1299,24 @@ func evaluate_quest(state: Dictionary, summary: Dictionary, events: Array) -> vo
 		done = _or0(summary.get("playCells")) >= 2.0
 	if q.id == "warnStress":
 		done = _or0(summary.get("playCells")) <= 1.0
+	# V11 R11-1 章目标判定
+	if q.id == "chAdj3":
+		done = _or0(summary.get("posNeighborCount")) >= 3.0
+	if q.id == "chLock":
+		done = bool(state.get("weekLockUsed"))
+	if q.id == "chSwap":
+		done = _or0(state.counters.get("swapCount")) >= 2.0
+	if q.id == "chTrack":
+		done = float(_or0(state.get("round"))) >= 2.0
+	if q.id == "chSprint":
+		done = state.get("sprintSubject") != null and float(state.stats.get("stress", 0.0)) >= 60.0
 	if not done:
 		return
 	state.quest = null
+	if str(q.get("kind")) == "chapter":
+		var gd_list: Array = state.get("chapterGoalsDone") if state.get("chapterGoalsDone") is Array else []
+		gd_list.append(str(q.id))
+		state.chapterGoalsDone = gd_list
 	var reward: Dictionary = q.get("reward") if q.get("reward") is Dictionary else {}
 	if reward.get("expMathMult"):
 		summary.pendingMathMult = float(reward.expMathMult)
@@ -1412,12 +1441,20 @@ func build_week_course_pool(state: Dictionary, rng: Callable) -> Array:
 	var sch := schedule_of(state)
 	var feat := school_feature(state)
 	var pool: Array = []
+	# V11 R11-1 高一章换课覆写：from 的课时换成 to
+	var ovr: Dictionary = state.get("courseOverride") if state.get("courseOverride") is Dictionary else {}
+	if not ovr.is_empty():
+		for f in ovr:
+			var t = ovr[f]
+			if float(_or(sch.get(f), 0.0)) > 0.0:
+				sch[t] = float(_or(sch.get(t), 0.0)) + float(sch[f])
+				sch[f] = 0.0
 	for cid in sch:
 		var fam_w := fam_course_weight(state, cid)
 		var w: float = _or(fx.courseWeight.get(cid), 1.0) * fam_w
 		if feat.get("weightMod") is Dictionary and feat.weightMod.get(cid):
 			w *= float(feat.weightMod[cid])
-		var times := int(max(1.0, js_round(float(sch[cid]) * w)))
+		var times: int = int(max(1.0, js_round(float(sch[cid]) * w))) if float(sch[cid]) > 0.0 else 0 # V11 R11-1：换课覆写归零的科目不再保底 1 课时
 		for i in range(times):
 			pool.append(cid)
 	return shuffle(pool, rng)
@@ -1710,6 +1747,8 @@ func setup_daily_round(state: Dictionary, rng: Callable) -> Array:
 	var fx := bag_effects(state)
 	state.weeklyDraws = DRAW_FREE_PER_WEEK
 	state.rerollsThisWeek = 1.0 + _or0(fx.get("rerollBonus")) # V11 R11-2：免费重摇 1 次/周（两键共享），重摇核心 +1
+	state.weekLockUsed = false # V11 R11-1 章节周标志
+	state.weekSwapUsed = false
 	state.quest = state.get("quest")
 	for e in draw_quest_offer(state, rng):
 		events.append(e)
@@ -2776,7 +2815,7 @@ func start_exam(state: Dictionary, rng: Callable) -> Array:
 func stat_mods(st: Dictionary) -> Dictionary:
 	return {
 		"brain": r2(max(0.5, float(st.brain) / 50.0)),
-		"mood": 1.2 if float(st.mood) >= 70.0 else (0.8 if float(st.mood) < 30.0 else 1.0),
+		"mood": 1.2 if float(st.mood) >= (60.0 if (st.get("track") is Array and (st.track as Array).has("history")) else 70.0) else (0.8 if float(st.mood) < (25.0 if (st.get("track") is Array and (st.track as Array).has("history")) else 30.0) else 1.0), # V11 R11-1 选科分叉：历史生心情阈值放宽（调用方传整个 state，st.track 可用）
 		"stress": 0.8 if float(st.stress) > 70.0 else 1.0,
 		"stamina": 0.8 if float(st.stamina) < 30.0 else 1.0,
 	}
@@ -2910,6 +2949,10 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 						q_map[qc].mult *= 1.25
 						q_map[qc].checkHit = true
 						q_map[qc].notes.append("✅检查×1.25")
+						# V11 R11-1 选科分叉：物理生 check 数学题命中 +15%
+						if str(q.get("subject")) == "math" and (state.get("track") is Array and (state.track as Array).has("physics")):
+							q_map[qc].mult *= 1.15
+							q_map[qc].notes.append("🧭物理生·检查强化×1.15")
 						hits += 1
 				info.note = "邻接 %s 题，重算命中 %s 题，体力 -1" % [str(affected.size()), str(hits)]
 			else:
@@ -3534,6 +3577,10 @@ func use_prep_sprint(state: Dictionary, subject: String) -> Dictionary:
 	state.prep = float(state.prep) - PREP_SPRINT_COST
 	state.examPrepUsed = true
 	state.exam.sprintSubject = subject
+	# V11 R11-1：高三冲刺窗口——资源冲突（额外体力/压力代价）
+	if str(state.stageId) == "senior_y3":
+		state.stats.stamina = clamp(r1(float(state.stats.stamina) - 5.0), 0.0, 100.0)
+		state.stats.stress = clamp(r1(float(state.stats.stress) + 3.0), 0.0, 100.0)
 	return {"ok": true, "events": [{"type": "prepSprint", "subject": subject}]}
 
 
@@ -3542,12 +3589,37 @@ func use_lock_ticket(state: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "本周已经结算"}
 	if state.phase != "daily":
 		return {"ok": false, "error": "只能在日常局使用"}
-	if _or0(state.consumables.get("lockticket")) <= 0.0:
-		return {"ok": false, "error": "没有锁定券了（商城 20 积分/张）"}
-	state.consumables.lockticket = float(state.consumables.lockticket) - 1.0
+	# V11 R11-1：初二三章锁格免费化——每周 1 次免费（不耗券）
+	if str(state.stageId) == "junior_y23":
+		if state.get("weekLockUsed"):
+			return {"ok": false, "error": "本周免费锁格已用（1 次/周）"}
+		state.weekLockUsed = true
+	else:
+		if _or0(state.consumables.get("lockticket")) <= 0.0:
+			return {"ok": false, "error": "没有锁定券了（商城 20 积分/张）"}
+		state.consumables.lockticket = float(state.consumables.lockticket) - 1.0
 	state.lockTicketActive = true
 	state.usedLockOrReroll = true
 	return {"ok": true, "events": [{"type": "lockTicket"}]}
+
+
+## V11 R11-1：高一章课表自选——每周 1 次免费换 1 门课（章外不可用）
+func swap_course(state: Dictionary, from: String, to: String) -> Dictionary:
+	if str(state.stageId) != "senior_y1":
+		return {"ok": false, "error": "换课仅高一章开放"}
+	if state.get("weekSwapUsed"):
+		return {"ok": false, "error": "本周换课已用（1 次/周）"}
+	var sch := schedule_of(state)
+	if float(_or(sch.get(from), 0.0)) <= 0.0:
+		return {"ok": false, "error": "课表里没有这门课"}
+	if not SUBJECT_IDS.has(to):
+		return {"ok": false, "error": "未知科目"}
+	state.weekSwapUsed = true
+	var ovr: Dictionary = state.get("courseOverride") if state.get("courseOverride") is Dictionary else {}
+	ovr[from] = to
+	state.courseOverride = ovr
+	state.counters.swapCount = float(_or0(state.counters.get("swapCount"))) + 1.0
+	return {"ok": true}
 
 
 func reroll_board(state: Dictionary, rng: Callable) -> Dictionary:

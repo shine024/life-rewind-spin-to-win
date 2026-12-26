@@ -651,9 +651,23 @@
     cuoZero: { id: 'cuoZero', kind: 'main', name: '周常·错题清零', icon: '📕', desc: '本周错题本清除 ≥1 张负向', rewardText: '积分 +15', reward: { sp: 15 } },
     warnMood: { id: 'warnMood', kind: 'warn', name: '警告·心情', icon: '💔', desc: '心情 <35 时发布：本周课表须含爱好/玩耍 ≥2 格', rewardText: '完成无奖励；拒绝 → 心情 -5', penalty: { mood: -5 } },
     warnStress: { id: 'warnStress', kind: 'warn', name: '警告·压力', icon: '🌡️', desc: '压力 >70 时发布：本周玩耍格 ≤1 个', rewardText: '完成无奖励；拒绝 → 压力 +5', penalty: { stress: 5 } },
+    // V11 R11-1 章节制：5 学段章目标（章开局确定性注入，零 rng）
+    chAdj3:  { id: 'chAdj3', kind: 'chapter', name: '章目标·邻接布局', icon: '⛓️', desc: '【初一章】本周正向行为的邻接课时总数 ≥3——组一条 3 格链', rewardText: '积分 +15', reward: { sp: 15 } },
+    chLock:  { id: 'chLock', kind: 'chapter', name: '章目标·锁格取舍', icon: '🔒', desc: '【初二三章】本周使用 1 次免费锁格，保住关键邻接', rewardText: '积分 +15', reward: { sp: 15 } },
+    chSwap:  { id: 'chSwap', kind: 'chapter', name: '章目标·课表自选', icon: '🗓️', desc: '【高一章】累计换课 2 次，为选科试课', rewardText: '积分 +15', reward: { sp: 15 } },
+    chTrack: { id: 'chTrack', kind: 'chapter', name: '章目标·选科分叉', icon: '🧭', desc: '【高二章】体验选科专属规则 2 周（物理检查强化/历史心情放宽）', rewardText: '积分 +15', reward: { sp: 15 } },
+    chSprint:{ id: 'chSprint', kind: 'chapter', name: '章目标·冲刺窗口', icon: '🔥', desc: '【高三章】冲刺周顶住压力：冲刺状态且结算压力 ≥60', rewardText: '积分 +20', reward: { sp: 20 } },
   };
   function drawQuestOffer(state, rng) {
     const events = [];
+    // V11 R11-1 章节制：每章第 1 周注入章目标（零 rng，不进随机池）
+    const CHAPTER_GOALS = { junior_y1: 'chAdj3', junior_y23: 'chLock', senior_y1: 'chSwap', senior_y2: 'chTrack', senior_y3: 'chSprint' };
+    const goalId = CHAPTER_GOALS[state.stageId];
+    if (goalId && (state.round || 1) <= 1 && !state.quest && state.questOffer === null && !(state.chapterGoalsDone || []).includes(goalId)) {
+      state.questOffer = goalId;
+      events.push({ type: 'questOffer', id: goalId });
+      return events;
+    }
     const warnStaminaOk = state.stats.stamina < 35;
     const warnMindOk = (state.negativeHabits || []).length >= 2;
     const warnMoodOk = state.stats.mood < 35;
@@ -722,8 +736,15 @@
     if (q.id === 'cuoZero') done = (state.counters.weekClears || 0) >= 1;
     if (q.id === 'warnMood') done = (summary.playCells || 0) >= 2;
     if (q.id === 'warnStress') done = (summary.playCells || 0) <= 1;
+    // V11 R11-1 章目标判定
+    if (q.id === 'chAdj3') done = (summary.posNeighborCount || 0) >= 3;
+    if (q.id === 'chLock') done = !!state.weekLockUsed;
+    if (q.id === 'chSwap') done = ((state.counters.swapCount || 0) >= 2);
+    if (q.id === 'chTrack') done = (state.round || 1) >= 2;
+    if (q.id === 'chSprint') done = !!state.sprintSubject && state.stats.stress >= 60;
     if (!done) return;
     state.quest = null;
+    if (q.kind === 'chapter') { state.chapterGoalsDone = (state.chapterGoalsDone || []).concat([q.id]); }
     if (q.reward && q.reward.expMathMult) summary.pendingMathMult = q.reward.expMathMult;
     if (q.reward && q.reward.expEngMult) summary.pendingEngMult = q.reward.expEngMult;
     if (q.reward && q.reward.stamina) state.stats.stamina = clamp(r1(state.stats.stamina + q.reward.stamina), 0, 100);
@@ -1083,14 +1104,36 @@
     const sch = scheduleOf(state);
     const feat = schoolFeature(state);
     const pool = [];
+    // V11 R11-1 高一章换课覆写：from 的课时换成 to
+    const ovr = state.courseOverride || {};
+    if (Object.keys(ovr).length) {
+      for (const f of Object.keys(ovr)) {
+        const t = ovr[f];
+        if (sch[f]) { sch[t] = (sch[t] || 0) + sch[f]; sch[f] = 0; }
+      }
+    }
     for (const cid of Object.keys(sch)) {
       const famW = famCourseWeight(state, cid);
       let w = ((fx.courseWeight && fx.courseWeight[cid]) || 1) * famW;
       if (feat.weightMod && feat.weightMod[cid]) w *= feat.weightMod[cid];
-      const times = Math.max(1, Math.round(sch[cid] * w));
+      const times = sch[cid] > 0 ? Math.max(1, Math.round(sch[cid] * w)) : 0; // V11 R11-1：换课覆写归零的科目不再保底 1 课时
       for (let i = 0; i < times; i++) pool.push(cid);
     }
     return shuffle(pool, rng);
+  }
+
+  // V11 R11-1：高一章课表自选——每周 1 次免费换 1 门课（章外不可用）
+  function swapCourse(state, from, to) {
+    if (state.stageId !== 'senior_y1') return { ok: false, error: '换课仅高一章开放' };
+    if (state.weekSwapUsed) return { ok: false, error: '本周换课已用（1 次/周）' };
+    const sch = scheduleOf(state);
+    if (!sch[from]) return { ok: false, error: '课表里没有这门课' };
+    if (!SUBJECT_IDS.includes(to)) return { ok: false, error: '未知科目' };
+    state.weekSwapUsed = true;
+    state.courseOverride = state.courseOverride || {};
+    state.courseOverride[from] = to;
+    state.counters.swapCount = (state.counters.swapCount || 0) + 1;
+    return { ok: true };
   }
 
   function pickWeekEvent(state, rng) {
@@ -1215,6 +1258,8 @@
     const fx = bagEffects(state);
     state.weeklyDraws = DRAW_FREE_PER_WEEK;
     state.rerollsThisWeek = 1 + (fx.rerollBonus || 0); // V11 R11-2：免费重摇 1 次/周（重摇课表/重抽手牌两键共享），重摇核心装备 +1
+    state.weekLockUsed = false; // V11 R11-1 章节周标志
+    state.weekSwapUsed = false;
     state.quest = state.quest || null;
     events.push(...drawQuestOffer(state, rng));
     state.spin = (state.spin || 0) + 1;
@@ -1975,7 +2020,7 @@
   function statMods(st) {
     return {
       brain: r2(Math.max(0.5, st.brain / 50)), // V9：脑力惩罚下限 0.5（防低脑力全程考试残废）
-      mood: st.mood >= 70 ? 1.2 : (st.mood < 30 ? 0.8 : 1.0),
+      mood: st.mood >= ((st.track || []).includes('history') ? 60 : 70) ? 1.2 : (st.mood < ((st.track || []).includes('history') ? 25 : 30) ? 0.8 : 1.0), // V11 R11-1 选科分叉：历史生心情阈值放宽（调用方传整个 state，st.track 可用）
       stress: st.stress > 70 ? 0.8 : 1.0, // 0.6：焦虑（压力>70 考试 ×0.8）
       stamina: st.stamina < 30 ? 0.8 : 1.0
     };
@@ -2223,7 +2268,7 @@
       const bid = c.behavior.id;
       adjCount += 1;
       if (bid === 'review') { const m = q.id === 'yingyong' ? 1.2 * 1.1 : 1.2; mult *= m; notes.push(`🔍审题×${m.toFixed(2)}`); }
-      else if (bid === 'check') { const p = q.calc ? 0.5 : 0.3; mult *= 1 + p * 0.25; notes.push(`✅检查期望×${(1 + p * 0.25).toFixed(2)}（${Math.round(p * 100)}%）`); }
+      else if (bid === 'check') { const p = q.calc ? 0.5 : 0.3; mult *= 1 + p * 0.25; notes.push(`✅检查期望×${(1 + p * 0.25).toFixed(2)}（${Math.round(p * 100)}%）`); if (q.subject === 'math' && (state.track || []).includes('physics')) { mult *= 1.15; notes.push('🧭 物理生·检查强化 ×1.15'); } }
       else if (bid === 'focus') { mult *= 1.3; notes.push('🎯专注×1.30'); }
       else if (bid === 'guess') { mult *= 0.6; notes.push('🎲蒙题×0.60'); }
       else if (bid === 'nervous') { mult *= 0.8; notes.push('😰紧张×0.80'); }
@@ -2733,8 +2778,14 @@
   function useLockTicket(state) {
     if (state.settled) return { ok: false, error: '本周已经结算' };
     if (state.phase !== 'daily') return { ok: false, error: '只能在日常局使用' };
-    if ((state.consumables.lockticket || 0) <= 0) return { ok: false, error: '没有锁定券了（商城 20 积分/张）' };
-    state.consumables.lockticket -= 1;
+    // V11 R11-1：初二三章锁格免费化——每周 1 次免费（不耗券）
+    if (state.stageId === 'junior_y23') {
+      if (state.weekLockUsed) return { ok: false, error: '本周免费锁格已用（1 次/周）' };
+      state.weekLockUsed = true;
+    } else {
+      if ((state.consumables.lockticket || 0) <= 0) return { ok: false, error: '没有锁定券了（商城 20 积分/张）' };
+      state.consumables.lockticket -= 1;
+    }
     state.lockTicketActive = true;
     state.usedLockOrReroll = true;
     return { ok: true, events: [{ type: 'lockTicket' }] };
@@ -2749,6 +2800,11 @@
     state.prep -= PREP_SPRINT_COST;
     state.examPrepUsed = true;
     state.exam.sprintSubject = subject;
+    // V11 R11-1：高三冲刺窗口——资源冲突（额外体力/压力代价）
+    if (state.stageId === 'senior_y3') {
+      state.stats.stamina = clamp(r1(state.stats.stamina - 5), 0, 100);
+      state.stats.stress = clamp(r1(state.stats.stress + 3), 0, 100);
+    }
     return { ok: true, events: [{ type: 'prepSprint', subject }] };
   }
 
@@ -3461,7 +3517,7 @@
     defaultMeta, applyMetaToState, endStage, NEG_HABITS, NEG_HABIT_ORDER,
     METHOD_UNLOCK, checkMethodUnlocks, QUEST_ORDER, QUESTS, drawQuestOffer, acceptQuest, rejectQuest,
     CLASSMATE_NAMES, eraRangeOf, eraProgress, eraNow, eraYear, eraMonth, eraOnce, eraMark, classmateName,
-    drawBehaviorPick, completeDrawReplace, usePrepSprint, useLockTicket, computeNegativeInteractions, useMindcard, useCheckup, useSprintCard, useQuestRefresh, useTalk, FAMILY_ITEMS,
+    drawBehaviorPick, completeDrawReplace, usePrepSprint, useLockTicket, swapCourse, computeNegativeInteractions, useMindcard, useCheckup, useSprintCard, useQuestRefresh, useTalk, FAMILY_ITEMS,
     FAMILY_ITEM_IDS, grantFamilyItem, famCourseWeight,
     bagEffects, bagSize: (typeof bagSize === 'function' ? bagSize : null), canPlaceBag: (typeof canPlaceBag === 'function' ? canPlaceBag : null),
     placeBagItem: (typeof placeBagItem === 'function' ? placeBagItem : null), removeBagItem: (typeof removeBagItem === 'function' ? removeBagItem : null), equipCells: (typeof equipCells === 'function' ? equipCells : null),

@@ -12,7 +12,7 @@
   let meta = loadMeta();
   let rollTimer = null;
   let rollTicker = null;
-  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false, handSel: null };
+  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false, handSel: null, swapFrom: null };
 
   // ============ 存储 ============
   function defaultMeta() { return F.defaultMeta(); }
@@ -78,7 +78,7 @@
     return null;
   }
   function resetUi() {
-    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false, handSel: null };
+    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false, handSel: null, swapFrom: null };
     const keepLayer = document.getElementById('keep-layer');
     if (keepLayer) keepLayer.remove();
     clearTimeout(rollTimer); rollTimer = null;
@@ -561,6 +561,18 @@
     return `<div class="hand-row"><span class="hand-label">🖐 手牌（点牌→点外圈空格放置；负向必须放）</span>${cards}${discardBtn}${redrawBtn}</div>`;
   }
 
+  // V11 R11-1 高一章换课行（点课表科目选 from → 点候选科目选 to）
+  function renderSwapRow() {
+    if (!G || G.settled || G.phase !== 'daily' || G.stageId !== 'senior_y1') return '';
+    if (G.weekSwapUsed) return `<div class="hand-row"><span class="hand-label">🗓 本周换课已用（1 次/周）</span></div>`;
+    const sch = F.scheduleOf(G) || {};
+    const subjects = Object.keys(sch).filter(k => sch[k] > 0);
+    const other = F.SUBJECT_IDS.filter(s => !subjects.includes(s));
+    const fromChips = subjects.map(s => `<button class="hand-card ${ui.swapFrom === s ? 'sel' : ''}" data-act="swap-from" data-id="${s}">${F.SUBJ_NAMES[s] || s}×${sch[s]}</button>`).join('');
+    const toChips = ui.swapFrom ? other.map(s => `<button class="hand-card pos" data-act="swap-to" data-id="${s}">→ ${F.SUBJ_NAMES[s] || s}</button>`).join('') : '<span class="muted" style="font-size:11.5px">先点要换掉的课</span>';
+    return `<div class="hand-row"><span class="hand-label">🗓 换课（每周 1 次免费）</span>${fromChips}${toChips}</div>`;
+  }
+
   function renderBoard() {
     if (ui.rolling) return renderRollingBoard();
     const isExam = G.phase === 'exam';
@@ -1026,7 +1038,7 @@
     return `${renderStatsBar()}
       <div class="game-grid">
         <aside class="sidebar left">${isExam ? renderExamLeft() : renderDailyLeft()}${renderKnowledgePanel()}</aside>
-        <section class="board-col">${renderBoard()}${renderHandRow()}${renderStageShell()}${renderActionBar()}${renderLogPanel()}</section>
+        <section class="board-col">${renderBoard()}${renderHandRow()}${renderSwapRow()}${renderStageShell()}${renderActionBar()}${renderLogPanel()}</section>
         <aside class="sidebar right">
           ${isExam ? '' : renderBagPanel()}
           ${renderPoolSection()}
@@ -1942,6 +1954,23 @@
         if (!rr.ok) { toast(rr.error, 'error'); break; }
         ui.handSel = null;
         toast('🔁 手牌已重抽', 'info', 1800);
+        afterAction();
+        break;
+      }
+      case 'swap-from': {
+        // V11 R11-1 高一换课两步：先选要换掉的课
+        if (!G || G.stageId !== 'senior_y1' || G.settled) break;
+        ui.swapFrom = actEl.dataset.id;
+        render();
+        break;
+      }
+      case 'swap-to': {
+        // V11 R11-1 高一换课第二步：选换成的课
+        if (!G || !ui.swapFrom || G.settled) break;
+        const sr = F.swapCourse(G, ui.swapFrom, actEl.dataset.id);
+        if (!sr.ok) { toast(sr.error, 'error'); break; }
+        toast(`🗓 换课成功：${ui.swapFrom} → ${actEl.dataset.id}`, 'success', 2400);
+        ui.swapFrom = null;
         afterAction();
         break;
       }
