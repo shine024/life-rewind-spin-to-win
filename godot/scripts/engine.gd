@@ -4256,7 +4256,8 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 	var stable: bool = float(state.stats.stress) < 55.0 and float(state.stats.mood) >= 55.0
 	# V12 R12-2 结局矩阵：身心态三档（透支/健康/勉强）
 	var burnout_ever: bool = float(_or0(state.get("burnout"))) >= 4.0 or neg_n >= 2.0
-	var healthy: bool = float(state.stats.stress) <= 50.0 and float(state.stats.mood) >= 55.0 and (not state.get("hobbies", []).is_empty() or float(_or0(state.counters.get("classBond"))) >= 3.0)
+	var state_counters: Dictionary = state.get("counters") if state.get("counters") is Dictionary else {}
+	var healthy: bool = float(state.stats.stress) <= 50.0 and float(state.stats.mood) >= 55.0 and (not state.get("hobbies", []).is_empty() or float(_or0(state_counters.get("classBond"))) >= 3.0)
 	var mindset: String = "burnout" if burnout_ever else ("healthy" if healthy else "struggle")
 	var life_score: float = compute_life_score(state, uni.get("rank"))
 	life_score = clampf(life_score + (8.0 if mindset == "healthy" else (-8.0 if mindset == "burnout" else 0.0)), 0.0, 100.0) # 原型匹配度
