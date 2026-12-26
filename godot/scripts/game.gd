@@ -23,6 +23,7 @@ var ui_flags := {
 	"mindcard_pick": false, "sticker_pick": false,   # R5：消耗品点选模式
 	"sprint_pick": false, "prep_pick": false,
 	"choice_pending": null,
+	"hand_sel": null,   # V11 R11-2：手牌放置制——选中的手牌 uid
 }
 
 var _stage_queue: Array = []   # 演出带队列（R3）：[{text, tone}]
@@ -180,6 +181,25 @@ func reroll() -> bool:
 	SV.save_run(state)
 	state_changed.emit()
 	return true
+
+
+## V11 R11-2：弃正向手牌 / 重抽手牌（UI 调用）
+func discard_hand(uid: String) -> Dictionary:
+	var r: Dictionary = F.discard_hand_card(state, uid)
+	if r.get("ok"):
+		ui_flags.hand_sel = null
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+func redraw_hand() -> Dictionary:
+	var r: Dictionary = F.redraw_hand(state, rng)
+	if r.get("ok"):
+		ui_flags.hand_sel = null
+		SV.save_run(state)
+		state_changed.emit()
+	return r
 
 
 func use_sticker(uid) -> bool:

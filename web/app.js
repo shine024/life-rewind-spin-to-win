@@ -12,7 +12,7 @@
   let meta = loadMeta();
   let rollTimer = null;
   let rollTicker = null;
-  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false };
+  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false, handSel: null };
 
   // ============ 存储 ============
   function defaultMeta() { return F.defaultMeta(); }
@@ -78,7 +78,7 @@
     return null;
   }
   function resetUi() {
-    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false };
+    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false, handSel: null };
     const keepLayer = document.getElementById('keep-layer');
     if (keepLayer) keepLayer.remove();
     clearTimeout(rollTimer); rollTimer = null;
@@ -548,6 +548,19 @@
     return `<div class="board-panel"><div class="board-head"><div class="zone-legend"><span><i class="z-course"></i>${G.phase === 'exam' ? '题目区' : '课时区'}</span><span><i class="z-habit"></i>${G.phase === 'exam' ? '答题位' : '习惯区'}</span><span><i class="z-method"></i>方法区</span></div><div class="board-tip">🎰 转盘滚动中…</div></div><div class="board rolling-board" id="board">${cells.join('')}</div></div>`;
   }
 
+  // V11 R11-2 手牌放置制：点手牌 → 点外圈空格放置；负向必须放
+  function renderHandRow() {
+    if (!G || G.settled || (G.phase !== 'daily' && G.phase !== 'exam') || !(G.hand || []).length) return '';
+    const cards = (G.hand || []).map(c => {
+      const def = G.phase === 'exam' ? F.ANSWER_BEHAVIORS[c.id] : F.BEHAVIORS[c.id];
+      const isNeg = G.phase === 'exam' ? (def && def.kind === 'negative') : (def && !def.positive);
+      return `<button class="hand-card ${isNeg ? 'neg' : 'pos'} ${ui.handSel === c.uid ? 'sel' : ''}" data-act="hand-pick" data-uid="${c.uid}" title="${esc(def.desc || '')}">${def.icon || ''} ${esc(def.name || c.id)}${isNeg ? ' ⚠' : ''}</button>`;
+    }).join('');
+    const discardBtn = `<button class="mini-btn" data-act="hand-discard" ${ui.handSel ? '' : 'disabled'}>弃正向牌</button>`;
+    const redrawBtn = `<button class="mini-btn" data-act="hand-redraw">🔁 重抽手牌（${(G.rerollsThisWeek || 0) > 0 ? `免费×${G.rerollsThisWeek}` : `券×${G.consumables.reroll}`}）</button>`;
+    return `<div class="hand-row"><span class="hand-label">🖐 手牌（点牌→点外圈空格放置；负向必须放）</span>${cards}${discardBtn}${redrawBtn}</div>`;
+  }
+
   function renderBoard() {
     if (ui.rolling) return renderRollingBoard();
     const isExam = G.phase === 'exam';
@@ -571,7 +584,8 @@
           }
         } else {
           cls += ' empty-slot';
-          inner = `<div class="cell-empty"><span class="slot-mark">·</span></div>`;
+          const placeable = !!ui.handSel && !G.settled && (G.phase === 'daily' || G.phase === 'exam') && !ui.rolling;
+          inner = `<div class="cell-empty${placeable ? ' placeable' : ''}"${placeable ? ` data-act="cell-place" data-cell="${cell.idx}" title="点击放置选中手牌"` : ''}><span class="slot-mark">${placeable ? '🖐' : '·'}</span></div>`;
           title = isExam ? '答题行为落位空位' : '行为落位空位';
         }
       } else if (cell.zone === 'method') {
@@ -872,13 +886,17 @@
   // ============ 操作栏 / 日志 ============
   function renderActionBar() {
     let label, disabled = false, hint = '';
+    const negLock = !!(G && !G.settled && !ui.rolling && F.hasUnplacedNegative(G));
     if (ui.rolling) {
       label = '转盘滚动中…'; disabled = true; hint = '格子正在滚动落位，稍等一下…';
     } else if (!G.settled) {
       label = '结算本周';
-      hint = G.phase === 'daily'
-        ? '落位已定：可先抽取行为 / 重摇 / 订正贴 / 错题本 / 背包调整，或直接结算。'
-        : '落位已定：邻接题目的答题行为会在结算时生效；可先重摇 / 订正贴调整。';
+      disabled = negLock;
+      hint = negLock
+        ? '⚠ 负向手牌必须放置后才能结算（正向可弃回牌库）。'
+        : G.phase === 'daily'
+          ? '落位已定：可先抽取行为 / 重摇 / 订正贴 / 错题本 / 背包调整，或直接结算。'
+          : '落位已定：邻接题目的答题行为会在结算时生效；可先重摇 / 订正贴调整。';
     } else {
       if (G.phase === 'daily') {
         label = '下一周 →';
@@ -890,7 +908,8 @@
       }
     }
     const shopBtn = G.phase !== 'result' ? `<button class="btn secondary" data-act="open-shop">🏪 系统商城</button>` : '';
-    return `<div class="action-bar"><div class="action-hint">${hint}</div><div class="action-btns">${shopBtn}<button class="btn primary big" data-act="primary" ${disabled ? 'disabled' : ''}>${label}</button></div></div>`;
+    const negNote = negLock ? '<div class="side-note">⚠ 负向手牌必须放置后才能结算</div>' : '';
+    return `<div class="action-bar"><div class="action-hint">${hint}</div><div class="action-btns">${shopBtn}<button class="btn primary big" data-act="primary" ${disabled ? 'disabled' : ''}>${label}</button></div>${negNote}</div>`;
   }
 
 
@@ -1007,7 +1026,7 @@
     return `${renderStatsBar()}
       <div class="game-grid">
         <aside class="sidebar left">${isExam ? renderExamLeft() : renderDailyLeft()}${renderKnowledgePanel()}</aside>
-        <section class="board-col">${renderBoard()}${renderStageShell()}${renderActionBar()}${renderLogPanel()}</section>
+        <section class="board-col">${renderBoard()}${renderHandRow()}${renderStageShell()}${renderActionBar()}${renderLogPanel()}</section>
         <aside class="sidebar right">
           ${isExam ? '' : renderBagPanel()}
           ${renderPoolSection()}
@@ -1898,8 +1917,42 @@
       case 'reroll': {
         if (!G) break;
         const r = F.rerollBoard(G, Math.random);
-        if (r.ok) { handleEvents(r.events); ui.removeMode = null; ui.hoverIdx = null; toast('🎟️ 重摇！盘面重新滚动落位', 'info', 1800); saveRun(); render(); }
+        if (r.ok) { handleEvents(r.events); ui.removeMode = null; ui.hoverIdx = null; ui.handSel = null; toast('🎟️ 重摇！盘面重新滚动落位', 'info', 1800); saveRun(); render(); }
         else toast(r.error, 'error');
+        break;
+      }
+      case 'hand-pick': {
+        if (!G || G.settled) break;
+        ui.handSel = (ui.handSel === actEl.dataset.uid) ? null : actEl.dataset.uid;
+        render();
+        break;
+      }
+      case 'hand-discard': {
+        if (!G || !ui.handSel) break;
+        const dr = F.discardHandCard(G, ui.handSel);
+        if (!dr.ok) { toast(dr.error, 'error'); break; }
+        ui.handSel = null;
+        toast('♻️ 正向牌已弃回牌库', 'info', 1800);
+        afterAction();
+        break;
+      }
+      case 'hand-redraw': {
+        if (!G || G.settled) break;
+        const rr = F.redrawHand(G, Math.random);
+        if (!rr.ok) { toast(rr.error, 'error'); break; }
+        ui.handSel = null;
+        toast('🔁 手牌已重抽', 'info', 1800);
+        afterAction();
+        break;
+      }
+      case 'cell-place': {
+        // V11 R11-2：手牌放置模式——已选手牌 + 点击外圈空格 = 放置
+        if (!ui.handSel || !G || G.settled || (G.phase !== 'daily' && G.phase !== 'exam')) break;
+        const idx = Number(actEl.dataset.cell);
+        const pr = F.placeHandCard(G, ui.handSel, idx);
+        if (!pr.ok) { toast(pr.error, 'error'); break; }
+        ui.handSel = null;
+        afterAction();
         break;
       }
       case 'toggle-remove': {

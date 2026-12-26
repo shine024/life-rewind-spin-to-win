@@ -68,6 +68,13 @@ func _initialize() -> void:
 			# 周推进
 			if s.get("questOffer") != null:
 				G.accept_quest(s.questOffer)
+			# V11 R11-2 手牌制适配：settle 前全放手牌（工具驱动）
+			while (s.get("hand") is Array) and not (s.hand as Array).is_empty():
+				var emps: Array = G.F.empty_habit_slots(s)
+				if emps.is_empty():
+					break
+				if not G.F.place_hand_card(s, str((s.hand as Array)[0].uid), int(emps[0])).get("ok"):
+					break
 			if not s.settled:
 				if not G.settle_current_round():
 					fails.append("结算失败 phase=%s round=%s" % [phase, s.get("round")])

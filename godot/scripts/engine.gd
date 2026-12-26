@@ -1446,6 +1446,142 @@ func behavior_pool_landing(state: Dictionary, copies: Variant, rng: Callable, ma
 	return slots.duplicate()
 
 
+## ============ V11 R11-2 手牌放置制：每周从池抽 3 张，玩家放置；负向必打；用后回池 ============
+func empty_habit_slots(state: Dictionary) -> Array:
+	var out: Array = []
+	for i in HABIT_IDX:
+		var cell: Dictionary = state.board[i]
+		if not (cell is Dictionary and cell.get("behavior") != null):
+			out.append(i)
+	return out
+
+
+func has_unplaced_negative(state: Dictionary) -> bool:
+	var hand: Array = state.get("hand") if state.get("hand") is Array else []
+	for c in hand:
+		var def: Dictionary = pool_def(state, str(c.id))
+		if state.phase == "exam":
+			if def.get("kind") == "negative":
+				return true
+		else:
+			if not def.get("positive"):
+				return true
+	return false
+
+
+func draw_hand(state: Dictionary, rng: Callable) -> Array:
+	var pool := pool_of(state)
+	var n := int(min(3.0, float(pool.size())))
+	var idxs: Array = []
+	var order: Array = []
+	for i in range(pool.size()):
+		order.append(i)
+	order = shuffle(order, rng)
+	for oi in order.slice(0, n):
+		idxs.append(pool[oi])
+	var hand: Array = []
+	for c in idxs:
+		hand.append({"uid": c.uid, "id": c.id, "tier": _or(c.get("tier"), 1.0)})
+	state.hand = hand
+	# 抽走的从池移除（放置/弃牌时回池或上盘）
+	for c in hand:
+		for pi in range(pool.size()):
+			if pool[pi].uid == c.uid:
+				pool.pop_at(pi)
+				break
+	state.behaviorLanding = []
+	return hand.duplicate()
+
+
+func place_hand_card(state: Dictionary, uid, idx) -> Dictionary:
+	if state.settled:
+		return {"ok": false, "error": "本周已结算"}
+	if state.phase != "daily" and state.phase != "exam":
+		return {"ok": false, "error": "当前阶段不能放置"}
+	if not HABIT_IDX.has(idx):
+		return {"ok": false, "error": "只能放在外圈格"}
+	var cell: Dictionary = state.board[idx]
+	if cell.get("behavior") != null:
+		return {"ok": false, "error": "该格已有行为"}
+	var hand: Array = state.get("hand") if state.get("hand") is Array else []
+	var hi := -1
+	for i in range(hand.size()):
+		if hand[i].uid == uid:
+			hi = i
+			break
+	if hi < 0:
+		return {"ok": false, "error": "这张牌不在手牌里"}
+	state.board[idx].behavior = {"uid": hand[hi].uid, "id": hand[hi].id, "tier": _or(hand[hi].get("tier"), 1.0)}
+	hand.pop_at(hi)
+	state.hand = hand
+	var landing: Array = state.get("behaviorLanding") if state.get("behaviorLanding") is Array else []
+	landing.append(idx)
+	state.behaviorLanding = landing
+	return {"ok": true, "placed": idx}
+
+
+func discard_hand_card(state: Dictionary, uid) -> Dictionary:
+	var hand: Array = state.get("hand") if state.get("hand") is Array else []
+	var hi := -1
+	for i in range(hand.size()):
+		if hand[i].uid == uid:
+			hi = i
+			break
+	if hi < 0:
+		return {"ok": false, "error": "这张牌不在手牌里"}
+	var c: Dictionary = hand[hi]
+	var def: Dictionary = pool_def(state, str(c.id))
+	var is_neg: bool = (def.get("kind") == "negative") if state.phase == "exam" else not def.get("positive")
+	if is_neg:
+		return {"ok": false, "error": "负向手牌必须放置（不能弃）"}
+	var pool := pool_of(state)
+	pool.append({"uid": c.uid, "id": c.id, "tier": _or(c.get("tier"), 1.0)})
+	hand.pop_at(hi)
+	state.hand = hand
+	return {"ok": true}
+
+
+func redraw_hand(state: Dictionary, rng: Callable) -> Dictionary:
+	if state.settled:
+		return {"ok": false, "error": "本周已经结算"}
+	if state.phase != "daily" and state.phase != "exam":
+		return {"ok": false, "error": "当前阶段不能重抽"}
+	if _or0(state.get("rerollsThisWeek")) > 0.0:
+		state.rerollsThisWeek = float(state.rerollsThisWeek) - 1.0
+	elif float(state.consumables.reroll) > 0.0:
+		state.consumables.reroll = float(state.consumables.reroll) - 1.0
+	else:
+		return {"ok": false, "error": "没有重摇次数了（商城 15 积分/张，重摇核心每周 +1）"}
+	# 未放的手牌回池，盘上已放置的行为撤回池（重抽=整手重来）
+	var pool := pool_of(state)
+	var hand: Array = state.get("hand") if state.get("hand") is Array else []
+	for c in hand:
+		pool.append({"uid": c.uid, "id": c.id, "tier": _or(c.get("tier"), 1.0)})
+	for hi in HABIT_IDX:
+		var b = state.board[hi].get("behavior")
+		if b != null:
+			pool.append({"uid": b.uid, "id": b.id, "tier": _or(b.get("tier"), 1.0)})
+			state.board[hi].behavior = null
+	state.behaviorLanding = []
+	draw_hand(state, rng)
+	return {"ok": true, "hand": state.hand}
+
+
+## V11 R11-2：回收手牌与盘上行为回池（settle / reroll_board 时调用，保证牌库守恒；错题本永删的副本不在此列）
+func reclaim_hand(state: Dictionary) -> void:
+	var pool := pool_of(state)
+	var hand: Array = state.get("hand") if state.get("hand") is Array else []
+	for c in hand:
+		pool.append({"uid": c.uid, "id": c.id, "tier": _or(c.get("tier"), 1.0)})
+	state.hand = []
+	for hi in HABIT_IDX:
+		var b = state.board[hi].get("behavior")
+		if b != null:
+			pool.append({"uid": b.uid, "id": b.id, "tier": _or(b.get("tier"), 1.0)})
+			state.board[hi].behavior = null
+	state.behaviorLanding = []
+
+
 func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 	state.board = make_board(state.equippedMethods)
 	state.roundNotes = []
@@ -1561,15 +1697,8 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 		state.roundNotes.append({"type": "replace", "text": "%s 爱好·%s：%s → %s" % [str(HOBBIES[hid].icon), str(HOBBIES[hid].name), str(PLAY_SYMBOLS[from].name), str(PLAY_SYMBOLS[to].name)], "tone": "hobby", "cellIdx": idx})
 		events.append({"type": "hobbyConvert", "hobby": hid, "from": from, "to": to})
 
-	# 3) 行为落位（cold 少 1 张；seat 强制重摇一次）
-	var max_slots := OUTER_SLOTS - (1 if ev_id == "cold" else 0)
-	state.behaviorLanding = behavior_pool_landing(state, state.habitPool, rng, max_slots)
-	if ev_id == "seat":
-		for hi in HABIT_IDX:
-			if state.board[hi] is Dictionary:
-				state.board[hi].behavior = null
-		state.behaviorLanding = behavior_pool_landing(state, state.habitPool, rng, max_slots)
-		state.roundNotes.append({"type": "event", "text": "🔄 换座位：行为落位已重新随机", "tone": "event"})
+	# V11 R11-2 手牌制：不再自动落位，抽 3 张手牌由玩家放置
+	draw_hand(state, rng)
 	return events
 
 
@@ -1580,7 +1709,7 @@ func setup_daily_round(state: Dictionary, rng: Callable) -> Array:
 	state.energyUsedThisRound = false
 	var fx := bag_effects(state)
 	state.weeklyDraws = DRAW_FREE_PER_WEEK
-	state.rerollsThisWeek = _or0(fx.get("rerollBonus"))
+	state.rerollsThisWeek = 1.0 + _or0(fx.get("rerollBonus")) # V11 R11-2：免费重摇 1 次/周（两键共享），重摇核心 +1
 	state.quest = state.get("quest")
 	for e in draw_quest_offer(state, rng):
 		events.append(e)
@@ -2553,7 +2682,7 @@ func spin_exam_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 		cell.kind = "question"
 		cell.content = subject
 		cell.question = {"id": qt.id, "subject": qt.subject, "name": qt.name, "base": r1(float(qt.base) * week_base), "simple": (true if qt.get("simple") else false), "hard": (true if qt.get("hard") else false), "calc": (true if qt.get("calc") else false), "icon": str(SUBJECTS[qt.subject].icon)}
-	state.behaviorLanding = behavior_pool_landing(state, state.exam.pool, rng, OUTER_SLOTS)
+	draw_hand(state, rng) # V11 R11-2：考试局同构——3 张答题牌由玩家放置
 	return events
 
 
@@ -2588,6 +2717,7 @@ func start_exam(state: Dictionary, rng: Callable) -> Array:
 	state.awaitingHabitOffer = false
 	state.habitOffer = null
 	state.lastSummary = null
+	state.hand = []
 	state.examPrepUsed = false
 	state.sprintSubject = null
 	# 考场紧张：压力>70 首回合答题池正向全变「紧张」
@@ -3005,6 +3135,8 @@ func advance(state: Dictionary, rng: Callable) -> Dictionary:
 func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 	if state.settled:
 		return {"ok": false, "error": "本周已经结算过了"}
+	if has_unplaced_negative(state):
+		return {"ok": false, "error": "负向手牌必须放置后才能结算（正向可弃）"}
 	if state.phase == "daily":
 		var events: Array = []
 		accumulate_habits(state, events)
@@ -3017,6 +3149,7 @@ func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 		state.counters.weekClears = 0.0
 		state.lastSummary = summary
 		state.settled = true
+		reclaim_hand(state) # V11 R11-2：结算后手牌/盘上行为回池
 		state.sessionLog.append({"round": state.round, "title": "第 %s 周 · 课程周结算" % str(int(state.round)), "lines": summary.lines, "summary": {"totalExp": summary.totalExp, "spGain": summary.spGain, "statDelta": summary.statDelta, "thinkingGain": summary.thinkingGain, "gains": summary.gains}})
 		if int(state.round) % SHOP_EVERY == 0:
 			events.append({"type": "shopHint"})
@@ -3026,6 +3159,7 @@ func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 		apply_exam(state, summary)
 		state.lastSummary = summary
 		state.settled = true
+		reclaim_hand(state) # V11 R11-2：结算后手牌/盘上行为回池
 		state.sessionLog.append({"round": state.round, "title": "第 %s 周 · 期末作答" % str(int(state.round)), "lines": summary.lines, "summary": {"totalGain": summary.totalGain, "totalAfter": summary.totalAfter, "gainBySubject": summary.gainBySubject, "statDelta": summary.statDelta}})
 		return {"ok": true, "summary": summary, "events": []}
 	return {"ok": false, "error": "当前阶段无法结算"}
@@ -3054,6 +3188,7 @@ func start_daily(state: Dictionary, rng: Callable) -> Array:
 	state.awaitingHabitOffer = false
 	state.habitOffer = null
 	state.lastSummary = null
+	state.hand = []
 	for e in setup_daily_round(state, rng):
 		events.append(e)
 	return events
@@ -3213,6 +3348,7 @@ func is_negative_copy(state: Dictionary, copy: Dictionary) -> bool:
 	return def.get("kind") == "negative" if state.phase == "exam" else not def.get("positive")
 
 
+## V11 R11-2 手牌制：抽走的副本可能还在手牌或已放上盘面（不在池里）——三处查找，删除即永删（不再回池）
 func remove_negative_copy(state: Dictionary, uid) -> Dictionary:
 	var pool := pool_of(state)
 	var idx := -1
@@ -3220,12 +3356,33 @@ func remove_negative_copy(state: Dictionary, uid) -> Dictionary:
 		if pool[i].uid == uid:
 			idx = i
 			break
+	var hand_ref: Dictionary = {}
+	var hand: Array = state.get("hand") if state.get("hand") is Array else []
 	if idx < 0:
+		for c in hand:
+			if c.uid == uid:
+				hand_ref = c
+				break
+	var board_ref: Dictionary = {}
+	for ci in HABIT_IDX:
+		var b = state.board[ci].get("behavior")
+		if b != null and b.uid == uid:
+			board_ref = b
+			break
+	if idx < 0 and hand_ref.is_empty() and board_ref.is_empty():
 		return {"ok": false, "error": "池子里找不到这张行为"}
-	var copy: Dictionary = pool[idx]
+	var copy: Dictionary = pool[idx] if idx >= 0 else (hand_ref if not hand_ref.is_empty() else board_ref)
 	if not is_negative_copy(state, copy):
 		return {"ok": false, "error": "只能移除负向行为"}
-	pool.pop_at(idx)
+	# V11 R11-2：错题本永删——池中同 uid 副本一并移除（不再回池）
+	if idx >= 0:
+		pool.pop_at(idx)
+	if not hand_ref.is_empty():
+		var nh2: Array = []
+		for c in hand:
+			if c.uid != uid:
+				nh2.append(c)
+		state.hand = nh2
 	for ci in HABIT_IDX:
 		var b = state.board[ci].get("behavior")
 		if b != null and b.uid == uid:
@@ -3234,12 +3391,24 @@ func remove_negative_copy(state: Dictionary, uid) -> Dictionary:
 	state.counters.clears = _or0(state.counters.get("clears")) + 1.0
 	var cured = null
 	var src2 = _neg_by_source(copy.id)
-	var still_in_pool := false
+	var still_has := false
 	for c in pool:
 		if c.id == copy.id:
-			still_in_pool = true
+			still_has = true
 			break
-	if src2 != null and state.negativeHabits.has(src2.id) and not still_in_pool:
+	if not still_has:
+		var post_hand: Array = state.get("hand") if state.get("hand") is Array else []
+		for c in post_hand:
+			if c.id == copy.id:
+				still_has = true
+				break
+	if not still_has:
+		for ci in HABIT_IDX:
+			var b2 = state.board[ci].get("behavior")
+			if b2 != null and b2.id == copy.id:
+				still_has = true
+				break
+	if src2 != null and state.negativeHabits.has(src2.id) and not still_has:
 		var nh: Array = []
 		for x in state.negativeHabits:
 			if x != src2.id:
@@ -3394,6 +3563,7 @@ func reroll_board(state: Dictionary, rng: Callable) -> Dictionary:
 		return {"ok": false, "error": "没有重摇次数了（商城 15 积分/张，重摇核心每周 +1）"}
 	state.usedLockOrReroll = true
 	var events: Array = []
+	reclaim_hand(state) # V11 R11-2：重摇课表 = 整手重来——当前手牌/盘上行为先回池，spin 内自然重抽
 	if state.phase == "daily":
 		spin_daily_board(state, rng, events)
 	else:
@@ -3949,6 +4119,7 @@ func start_makeup_exam(state: Dictionary, rng: Callable) -> Array:
 	state.awaitingHabitOffer = false
 	state.habitOffer = null
 	state.lastSummary = null
+	state.hand = []
 	state.examPrepUsed = false
 	state.sprintSubject = null
 	state.mockEvent = null
@@ -4183,6 +4354,7 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"schoolName": null,
 		"mockEvent": null,
 		"behaviorLanding": [],
+		"hand": [],
 	}
 	apply_meta_to_state(state, m)
 	var habit_pool: Array = []

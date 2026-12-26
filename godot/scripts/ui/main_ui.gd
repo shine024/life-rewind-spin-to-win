@@ -201,6 +201,18 @@ func _on_cell_clicked(idx: int) -> void:
 	if board_lock:
 		return
 	var s: Dictionary = Game.state
+	# V11 R11-2：手牌放置模式——选中手牌后点外圈空格 = 放置（优先于既有点击语义）
+	var hs = Game.ui_flags.get("hand_sel")
+	if hs != null and not s.get("settled") and (s.get("phase") == "daily" or s.get("phase") == "exam"):
+		var pr: Dictionary = Game.F.place_hand_card(s, str(hs), idx)
+		if pr.get("ok"):
+			Game.ui_flags.hand_sel = null
+			Game.SV.save_run(s)
+			Game.state_changed.emit()
+			Game.stage_event.emit("🖐 手牌已放置", "item")
+		else:
+			Game.stage_event.emit(str(pr.get("error")), "bad")
+		return
 	if s.get("settled"):
 		Game.stage_event.emit("本周已结算，请进入下一周", "info")
 		return
@@ -478,10 +490,18 @@ func _consume_refresh(right: Control) -> void:
 
 # ---- 底部抽屉 ----
 func _build_bottom(bottom: Control) -> void:
+	# V11 R11-2：两行结构——上排手牌行（手牌制），下排原操作行
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.add_theme_constant_override("separation", 4)
+	bottom.add_child(vb)
+	var hand_hb := HBoxContainer.new()
+	hand_hb.add_theme_constant_override("separation", 6)
+	vb.add_child(hand_hb)
 	var hb := HBoxContainer.new()
-	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_theme_constant_override("separation", 16)
-	bottom.add_child(hb)
+	vb.add_child(hb)
 	_label(hb, "背包 2×2", 12)
 	_label(hb, "行为池（抽取）", 12)
 	var draw_btn := _button(hb, "抽取 ×1", 13, Color("fbf0d4"), Color("25211a"))
@@ -509,6 +529,53 @@ func _build_bottom(bottom: Control) -> void:
 	bottom.set_meta("settle_btn", settle_btn)
 	bottom.set_meta("next_btn", next_btn)
 	bottom.set_meta("draw_btn", draw_btn)
+	bottom.set_meta("hand_hb", hand_hb)
+
+
+## V11 R11-2：底部手牌行刷新（点牌选中→点外圈空格放置；负向必放；弃正向 / 重抽）
+func _hand_refresh(bottom: Control) -> void:
+	if not bottom.has_meta("hand_hb"):
+		return
+	var hb: HBoxContainer = bottom.get_meta("hand_hb")
+	for c in hb.get_children():
+		hb.remove_child(c)
+		c.queue_free()
+	var s: Dictionary = Game.state
+	if s.get("settled") or (s.get("phase") != "daily" and s.get("phase") != "exam"):
+		return
+	var hand: Array = s.get("hand") if s.get("hand") is Array else []
+	if hand.is_empty():
+		return
+	_label(hb, "🖐 手牌", 12)
+	var is_exam: bool = s.get("phase") == "exam"
+	for c in hand:
+		var uid: String = str(c.get("uid"))
+		var def: Dictionary = Game.F.ANSWER_BEHAVIORS.get(str(c.get("id")), {}) if is_exam else Game.F.BEHAVIORS.get(str(c.get("id")), {})
+		var is_neg: bool = (def.get("kind") == "negative") if is_exam else not def.get("positive")
+		var sel: bool = str(Game.ui_flags.get("hand_sel")) == uid
+		var btn := _button(hb, "%s %s%s" % [str(def.get("icon", "")), str(def.get("name", "")), " ⚠" if is_neg else ""], 12,
+			Color("fbeeea") if is_neg else Color("f7f2e6"), Color("25211a"))
+		if sel:
+			btn.modulate = Color(1.0, 0.72, 0.5, 1.0)
+		btn.pressed.connect(func():
+			Game.ui_flags.hand_sel = (null if str(Game.ui_flags.get("hand_sel")) == uid else uid)
+			_refresh())
+	var discard_btn := _button(hb, "弃牌", 12, Color("d2cdc0"), Color("25211a"))
+	discard_btn.pressed.connect(func():
+		var uid2 = Game.ui_flags.get("hand_sel")
+		if uid2 == null:
+			Game.stage_event.emit("先点一张手牌（正向可弃，负向必须放置）", "info")
+			return
+		var r: Dictionary = Game.discard_hand(str(uid2))
+		if not r.get("ok"):
+			Game.stage_event.emit(str(r.get("error")), "bad"))
+	var free_n := int(float(s.get("rerollsThisWeek", 0)))
+	var ticket_n := int(float(s.get("consumables", {}).get("reroll", 0)))
+	var redraw_btn := _button(hb, "🔁 重抽（%s）" % ("免费×%d" % free_n if free_n > 0 else "券×%d" % ticket_n), 12, Color("223b5e"), Color("f7f2e6"))
+	redraw_btn.pressed.connect(func():
+		var r2: Dictionary = Game.redraw_hand()
+		if not r2.get("ok"):
+			Game.stage_event.emit(str(r2.get("error")), "bad"))
 
 
 ## R5：抽取按钮（免费次数在 UI 层扣——对齐 web case 'draw'；用尽走付费再抽）
@@ -2155,8 +2222,11 @@ func _refresh() -> void:
 			track_layer.visible = true
 	elif trk_now.size() == 3 or not Game.F.stage_of(s).get("trackChoose"):
 		track_layer.visible = false
-	# 按钮
-	(bottom_btn($BottomDock, "settle_btn") as Button).disabled = (true if s.get("settled") else false)
+	# 按钮（V11 R11-2：负向手牌未放完 → 结算钮锁死）
+	var neg_lock := false
+	if not s.get("settled") and (s.get("phase") == "daily" or s.get("phase") == "exam"):
+		neg_lock = Game.F.has_unplaced_negative(s)
+	(bottom_btn($BottomDock, "settle_btn") as Button).disabled = (true if s.get("settled") else neg_lock)
 	(bottom_btn($BottomDock, "next_btn") as Button).disabled = (false if s.get("settled") else true)
 	# R5：抽取按钮（免费次数 → 付费文案；对齐 web draw/draw-paid 按钮态）
 	var draw_btn2: Button = bottom_btn($BottomDock, "draw_btn")
@@ -2175,6 +2245,8 @@ func _refresh() -> void:
 	# R5：行为池 chips + 消耗品使用条（右督导台动态区）
 	_pool_refresh($Supervision)
 	_consume_refresh($Supervision)
+	# V11 R11-2：底部手牌行
+	_hand_refresh($BottomDock)
 	# R3 面板开着时同步刷新（state_changed 全量刷新链）
 	if $ShopLayer.visible:
 		_shop_refresh($ShopLayer)

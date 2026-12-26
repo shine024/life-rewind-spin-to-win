@@ -994,6 +994,89 @@
     return slots.slice(0, list.length);
   }
 
+  // ============ V11 R11-2 手牌放置制：每周从池抽 3 张，玩家放置；负向必打；用后回池 ============
+  function emptyHabitSlots(state) {
+    return HABIT_IDX.filter(i => !(state.board[i] && state.board[i].behavior));
+  }
+  function hasUnplacedNegative(state) {
+    return (state.hand || []).some(c => {
+      const def = state.phase === 'exam' ? ANSWER_BEHAVIORS[c.id] : BEHAVIORS[c.id];
+      return def && state.phase === 'exam' ? def.kind === 'negative' : !def.positive;
+    });
+  }
+  function drawHand(state, rng) {
+    const pool = state.phase === 'exam' ? state.exam.pool : state.habitPool;
+    const n = Math.min(3, pool.length);
+    const idxs = [];
+    const order = shuffle(pool.map((_, i) => i), rng);
+    for (const oi of order.slice(0, n)) idxs.push(pool[oi]);
+    state.hand = idxs.map(c => ({ uid: c.uid, id: c.id, tier: c.tier || 1 }));
+    // 抽走的从池移除（放置/弃牌时回池或上盘）
+    for (const c of state.hand) {
+      const pi = pool.findIndex(p => p.uid === c.uid);
+      if (pi >= 0) pool.splice(pi, 1);
+    }
+    state.behaviorLanding = [];
+    return state.hand.slice();
+  }
+  function placeHandCard(state, uid, idx) {
+    if (state.settled) return { ok: false, error: '本周已结算' };
+    if (state.phase !== 'daily' && state.phase !== 'exam') return { ok: false, error: '当前阶段不能放置' };
+    if (!HABIT_IDX.includes(idx)) return { ok: false, error: '只能放在外圈格' };
+    if (state.board[idx] && state.board[idx].behavior) return { ok: false, error: '该格已有行为' };
+    const hi = (state.hand || []).findIndex(c => c.uid === uid);
+    if (hi < 0) return { ok: false, error: '这张牌不在手牌里' };
+    state.board[idx].behavior = { uid: state.hand[hi].uid, id: state.hand[hi].id, tier: state.hand[hi].tier };
+    state.hand.splice(hi, 1);
+    state.behaviorLanding = (state.behaviorLanding || []).concat([idx]);
+    return { ok: true, placed: idx };
+  }
+  function discardHandCard(state, uid) {
+    const hi = (state.hand || []).findIndex(c => c.uid === uid);
+    if (hi < 0) return { ok: false, error: '这张牌不在手牌里' };
+    const c = state.hand[hi];
+    const def = state.phase === 'exam' ? ANSWER_BEHAVIORS[c.id] : BEHAVIORS[c.id];
+    const isNeg = state.phase === 'exam' ? (def && def.kind === 'negative') : (def && !def.positive);
+    if (isNeg) return { ok: false, error: '负向手牌必须放置（不能弃）' };
+    const pool = state.phase === 'exam' ? state.exam.pool : state.habitPool;
+    pool.push({ uid: c.uid, id: c.id, tier: c.tier || 1 });
+    state.hand.splice(hi, 1);
+    return { ok: true };
+  }
+  function redrawHand(state, rng) {
+    if (state.settled) return { ok: false, error: '本周已经结算' };
+    if (state.phase !== 'daily' && state.phase !== 'exam') return { ok: false, error: '当前阶段不能重抽' };
+    if ((state.rerollsThisWeek || 0) > 0) {
+      state.rerollsThisWeek -= 1;
+    } else if (state.consumables.reroll > 0) {
+      state.consumables.reroll -= 1;
+    } else {
+      return { ok: false, error: '没有重摇次数了（商城 15 积分/张，重摇核心每周 +1）' };
+    }
+    // 未放的手牌回池，再抽 3 张
+    const pool = state.phase === 'exam' ? state.exam.pool : state.habitPool;
+    for (const c of (state.hand || [])) pool.push({ uid: c.uid, id: c.id, tier: c.tier || 1 });
+    // 盘上已放置的行为撤回池（重抽=整手重来）
+    for (const hi of HABIT_IDX) {
+      const b = state.board[hi] && state.board[hi].behavior;
+      if (b) { pool.push({ uid: b.uid, id: b.id, tier: b.tier || 1 }); state.board[hi].behavior = null; }
+    }
+    state.behaviorLanding = [];
+    drawHand(state, rng);
+    return { ok: true, hand: state.hand.slice() };
+  }
+  // V11 R11-2：回收手牌与盘上行为回池（settle / rerollBoard 时调用，保证牌库守恒；错题本永删的副本不在此列）
+  function reclaimHand(state) {
+    const pool = state.phase === 'exam' ? state.exam.pool : state.habitPool;
+    for (const c of (state.hand || [])) pool.push({ uid: c.uid, id: c.id, tier: c.tier || 1 });
+    state.hand = [];
+    for (const hi of HABIT_IDX) {
+      const b = state.board[hi] && state.board[hi].behavior;
+      if (b) { pool.push({ uid: b.uid, id: b.id, tier: b.tier || 1 }); state.board[hi].behavior = null; }
+    }
+    state.behaviorLanding = [];
+  }
+
   // ============ 日常局：摇一次盘面（周课时池 + 玩耍格 + 装备替换 + 爱好 + 行为落位） ============
   function buildWeekCoursePool(state, rng) {
     const fx = bagEffects(state);
@@ -1119,14 +1202,8 @@
       events.push({ type: 'hobbyConvert', hobby: hid, from, to });
     }
 
-    // 3) 行为落位（cold 事件少落 1 张；seat 强制重摇一次）
-    const maxSlots = OUTER_SLOTS - (evId === 'cold' ? 1 : 0);
-    state.behaviorLanding = behaviorPoolLanding(state, state.habitPool, rng, maxSlots);
-    if (evId === 'seat') {
-      for (const hi of HABIT_IDX) if (state.board[hi]) state.board[hi].behavior = null;
-      state.behaviorLanding = behaviorPoolLanding(state, state.habitPool, rng, maxSlots);
-      state.roundNotes.push({ type: 'event', text: '🔄 换座位：行为落位已重新随机', tone: 'event' });
-    }
+    // V11 R11-2 手牌制：不再自动落位，抽 3 张手牌由玩家放置
+    drawHand(state, rng);
     return events;
   }
 
@@ -1137,7 +1214,7 @@
     state.energyUsedThisRound = false;
     const fx = bagEffects(state);
     state.weeklyDraws = DRAW_FREE_PER_WEEK;
-    state.rerollsThisWeek = fx.rerollBonus || 0;
+    state.rerollsThisWeek = 1 + (fx.rerollBonus || 0); // V11 R11-2：免费重摇 1 次/周（重摇课表/重抽手牌两键共享），重摇核心装备 +1
     state.quest = state.quest || null;
     events.push(...drawQuestOffer(state, rng));
     state.spin = (state.spin || 0) + 1;
@@ -1824,7 +1901,7 @@
       cell.content = subject;
       cell.question = { id: qt.id, subject: qt.subject, name: qt.name, base: r1(qt.base * weekBase), simple: !!qt.simple, hard: !!qt.hard, calc: !!qt.calc, icon: SUBJECTS[qt.subject].icon };
     }
-    state.behaviorLanding = behaviorPoolLanding(state, state.exam.pool, rng, OUTER_SLOTS);
+    drawHand(state, rng); // V11 R11-2：考试局同构——3 张答题牌由玩家放置
     return events;
   }
 
@@ -1859,6 +1936,7 @@
     state.awaitingHabitOffer = false;
     state.habitOffer = null;
     state.lastSummary = null;
+    state.hand = [];
     state.examPrepUsed = false;
     state.sprintSubject = null;
     // 0.6 负面事件：考场紧张——压力>70 时首回合答题池全部变「紧张」
@@ -2285,6 +2363,7 @@
   function settleRound(state, rng) {
     rng = rng || Math.random;
     if (state.settled) return { ok: false, error: '本周已经结算过了' };
+    if (hasUnplacedNegative(state)) return { ok: false, error: '负向手牌必须放置后才能结算（正向可弃）' };
     if (state.phase === 'daily') {
       const events = [];
       accumulateHabits(state, events);
@@ -2297,6 +2376,7 @@
       state.counters.weekClears = 0;
       state.lastSummary = summary;
       state.settled = true;
+      reclaimHand(state); // V11 R11-2：结算后手牌/盘上行为回池
       state.sessionLog.push({ round: state.round, title: `第 ${state.round} 周 · 课程周结算`, lines: summary.lines, summary: { totalExp: summary.totalExp, spGain: summary.spGain, statDelta: summary.statDelta, thinkingGain: summary.thinkingGain, gains: summary.gains } });
       if (state.round % SHOP_EVERY === 0) events.push({ type: 'shopHint' });
       return { ok: true, summary, events };
@@ -2306,6 +2386,7 @@
       applyExam(state, summary);
       state.lastSummary = summary;
       state.settled = true;
+      reclaimHand(state); // V11 R11-2：结算后手牌/盘上行为回池
       state.sessionLog.push({ round: state.round, title: `第 ${state.round} 周 · 期末作答`, lines: summary.lines, summary: { totalGain: summary.totalGain, totalAfter: summary.totalAfter, gainBySubject: summary.gainBySubject, statDelta: summary.statDelta } });
       return { ok: true, summary, events: [] };
     }
@@ -2413,6 +2494,7 @@
     state.awaitingHabitOffer = false;
     state.habitOffer = null;
     state.lastSummary = null;
+    state.hand = [];
     events.push(...setupDailyRound(state, rng));
     return events;
   }
@@ -2639,6 +2721,7 @@
     }
     state.usedLockOrReroll = true;
     const events = [];
+    reclaimHand(state); // V11 R11-2：重摇课表 = 整手重来——当前手牌/盘上行为先回池，spin 内自然重抽
     if (state.phase === 'daily') spinDailyBoard(state, rng, events);
     else spinExamBoard(state, rng, events);
     state.spin = (state.spin || 0) + 1;
@@ -2740,13 +2823,23 @@
   }
 
   // 从池里永久移除一张负向行为副本（若本周落在盘面上也一并清掉）；根治对应负面习惯并转化为思考
+  // V11 R11-2 手牌制：抽走的副本可能还在手牌或已放上盘面（不在池里）——三处查找，删除即永删（不再回池）
   function removeNegativeCopy(state, uid) {
     const pool = poolOf(state);
     const idx = pool.findIndex(c => c.uid === uid);
-    if (idx < 0) return { ok: false, error: '池子里找不到这张行为' };
-    const copy = pool[idx];
+    let handRef = null;
+    if (idx < 0) handRef = (state.hand || []).find(c => c.uid === uid);
+    let boardRef = null;
+    for (const ci of HABIT_IDX) {
+      const b = state.board[ci] && state.board[ci].behavior;
+      if (b && b.uid === uid) { boardRef = b; break; }
+    }
+    if (idx < 0 && !handRef && !boardRef) return { ok: false, error: '池子里找不到这张行为' };
+    const copy = idx >= 0 ? pool[idx] : (handRef || boardRef);
     if (!isNegativeCopy(state, copy)) return { ok: false, error: '只能移除负向行为' };
-    pool.splice(idx, 1);
+    // V11 R11-2：错题本永删——池中同 uid 副本一并移除（不再回池）
+    if (idx >= 0) pool.splice(idx, 1);
+    if (handRef) state.hand = (state.hand || []).filter(c => c.uid !== uid);
     for (const ci of HABIT_IDX) {
       const b = state.board[ci] && state.board[ci].behavior;
       if (b && b.uid === uid) state.board[ci].behavior = null;
@@ -2755,7 +2848,10 @@
     state.counters.clears = (state.counters.clears || 0) + 1;
     let cured = null;
     const src2 = Object.values(NEG_HABITS).find(h => h.source === copy.id);
-    if (src2 && state.negativeHabits.includes(src2.id) && !pool.some(c => c.id === copy.id)) {
+    const stillHas = pool.some(c => c.id === copy.id)
+      || (state.hand || []).some(c => c.id === copy.id)
+      || HABIT_IDX.some(ci => { const b = state.board[ci] && state.board[ci].behavior; return b && b.id === copy.id; });
+    if (src2 && state.negativeHabits.includes(src2.id) && !stillHas) {
       state.negativeHabits = state.negativeHabits.filter(x => x !== src2.id);
       state.negativeTrack[copy.id] = 0;
       cured = src2.id;
@@ -3237,6 +3333,7 @@
     state.awaitingHabitOffer = false;
     state.habitOffer = null;
     state.lastSummary = null;
+    state.hand = [];
     state.examPrepUsed = false;
     state.sprintSubject = null;
     state.mockEvent = null;
@@ -3369,6 +3466,7 @@
     bagEffects, bagSize: (typeof bagSize === 'function' ? bagSize : null), canPlaceBag: (typeof canPlaceBag === 'function' ? canPlaceBag : null),
     placeBagItem: (typeof placeBagItem === 'function' ? placeBagItem : null), removeBagItem: (typeof removeBagItem === 'function' ? removeBagItem : null), equipCells: (typeof equipCells === 'function' ? equipCells : null),
     createRun, startDaily, startExam, endDaily, setupDailyRound, setupExamRound, spinDailyBoard, spinExamBoard,
+    drawHand, placeHandCard, discardHandCard, redrawHand, emptyHabitSlots, hasUnplacedNegative,
     computeDaily, applyDaily, inspectDailyCell, computeExamRound, applyExam, previewExamQuestion, inspectExamCell,
     settleRound, nextRound, pickOffer, pickHabitOffer, drawOffer, closeShop, rerollBoard, useSticker, useMethodClear,
     buyItem, sellItem, moveItem, computeResult

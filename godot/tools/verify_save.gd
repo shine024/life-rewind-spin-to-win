@@ -72,6 +72,13 @@ func _initialize() -> void:
 	for i in range(3):
 		if state.get("questOffer") != null:
 			F.accept_quest(state, state.questOffer)
+		# V11 R11-2 手牌制适配：settle 前把全部手牌放到空外圈格（工具驱动，不求最优）
+		while (state.get("hand") is Array) and not (state.hand as Array).is_empty():
+			var emps: Array = F.empty_habit_slots(state)
+			if emps.is_empty():
+				break
+			if not F.place_hand_card(state, str((state.hand as Array)[0].uid), int(emps[0])).get("ok"):
+				break
 		var sr: Dictionary = F.settle_round(state, rng)
 		if not sr.ok:
 			fails.append("settle_round 失败: %s" % str(sr.get("error")))

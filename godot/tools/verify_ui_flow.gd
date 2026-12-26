@@ -70,6 +70,13 @@ func _initialize() -> void:
 	if G.state.get("questOffer") != null:
 		if not G.accept_quest(G.state.questOffer):
 			fails.append("接取任务失败")
+	# V11 R11-2 手牌制适配：settle 前全放手牌（工具驱动）
+	while (G.state.get("hand") is Array) and not (G.state.hand as Array).is_empty():
+		var emps: Array = G.F.empty_habit_slots(G.state)
+		if emps.is_empty():
+			break
+		if not G.F.place_hand_card(G.state, str((G.state.hand as Array)[0].uid), int(emps[0])).get("ok"):
+			break
 	if not G.settle_current_round():
 		fails.append("结算失败")
 	await process_frame
