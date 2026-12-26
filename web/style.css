@@ -939,3 +939,10 @@ button, [draggable="true"] { -webkit-user-drag: element; }
 .hand-card.neg { border-color: #b83730; background: #fbeeea; }
 .hand-card.sel { outline: 2.5px solid #d24a43; outline-offset: 1px; }
 .cell-empty.placeable { outline: 2px dashed #d24a43; outline-offset: -2px; cursor: pointer; }
+
+
+/* V11 R11-4 选中常驻 + 热图 + 手牌撤销 */
+.cell.sel-persist { outline: 2.5px solid #d24a43; outline-offset: 1px; }
+.cell.heatmap-pos { box-shadow: inset 0 0 0 3px rgba(43, 147, 103, 0.55); }
+.cell.heatmap-neg { box-shadow: inset 0 0 0 3px rgba(210, 74, 67, 0.55); }
+.cell.heatmap-none { box-shadow: inset 0 0 0 2px rgba(95, 85, 68, 0.25); }

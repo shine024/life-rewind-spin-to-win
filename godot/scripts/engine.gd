@@ -628,7 +628,7 @@ func default_meta() -> Dictionary:
 		"schoolHistory": [], "currentSchool": null,
 		"bestTierRank": 0.0, "bestTierName": "", "endings": [],
 		"pastLife": {"grade": "D-", "examGrade": "D", "habits": 0.0, "mindset": "心态崩了", "ending": "加班猝死"},
-		"knowledgeNorm": false, "knowledgeKeep": null, "expPending": false, "cineFast": false,
+		"knowledgeNorm": false, "knowledgeKeep": null, "expPending": false, "cineFast": false, "uiPro": false,
 		"storySeen": false,
 	}
 

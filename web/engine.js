@@ -850,7 +850,7 @@
       schoolHistory: [], currentSchool: null,
       bestTierRank: 0, bestTierName: '', endings: [],
       pastLife: { grade: 'D-', examGrade: 'D', habits: 0, mindset: '心态崩了', ending: '加班猝死' }, // §2.3 前世指标（结局对照用）
-      knowledgeNorm: false, knowledgeKeep: null, expPending: false, cineFast: false,
+      knowledgeNorm: false, knowledgeKeep: null, expPending: false, cineFast: false, uiPro: false,
       storySeen: false
     };
   }
@@ -1085,6 +1085,21 @@
     state.behaviorLanding = [];
     drawHand(state, rng);
     return { ok: true, hand: state.hand.slice() };
+  }
+  // V11 R11-4：撤销最近一次手牌放置（结算前零成本）
+  function undoPlaceHandCard(state) {
+    if (state.settled) return { ok: false, error: '本周已结算' };
+    const li = (state.behaviorLanding || []).length - 1;
+    if (li < 0) return { ok: false, error: '没有可撤销的放置' };
+    const idx = state.behaviorLanding[li];
+    const b = state.board[idx] && state.board[idx].behavior;
+    if (!b) return { ok: false, error: '该放置已不存在' };
+    const hi = (state.hand || []).findIndex(c => c.uid === b.uid);
+    if (hi >= 0) { state.hand[hi] = { uid: b.uid, id: b.id, tier: b.tier || 1 }; }
+    else state.hand.push({ uid: b.uid, id: b.id, tier: b.tier || 1 });
+    state.board[idx].behavior = null;
+    state.behaviorLanding.splice(li, 1);
+    return { ok: true, undone: idx };
   }
   // V11 R11-2：回收手牌与盘上行为回池（settle / rerollBoard 时调用，保证牌库守恒；错题本永删的副本不在此列）
   function reclaimHand(state) {
@@ -3505,7 +3520,7 @@
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     EXTRA_WEEK_EVENTS, EXTRA_NEG_EVENTS,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
-    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates, yimoCardEvent, applyChoice, startMakeupExam,
+    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates, yimoCardEvent, applyChoice, startMakeupExam, undoPlaceHandCard,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,

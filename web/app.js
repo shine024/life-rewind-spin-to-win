@@ -12,7 +12,7 @@
   let meta = loadMeta();
   let rollTimer = null;
   let rollTicker = null;
-  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false, handSel: null, swapFrom: null };
+  let ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false, handSel: null, swapFrom: null, selIdx: null, heatmap: false };
 
   // ============ 存储 ============
   function defaultMeta() { return F.defaultMeta(); }
@@ -48,6 +48,7 @@
           merged.knowledgeKeep = (typeof m.knowledgeKeep === 'string' && F.SUBJECT_IDS.includes(m.knowledgeKeep)) ? m.knowledgeKeep : null;
           if (F.knowledgeNormalize(merged)) saveMeta();
           merged.cineFast = !!m.cineFast;
+          merged.uiPro = !!m.uiPro;
           merged.prep = F.clamp(Number(m.prep) || 0, 0, F.PREP_MAX);
           merged.thinking = F.clamp(Number(m.thinking) || 0, 0, 100);
           merged.habitTrack = (m.habitTrack && typeof m.habitTrack === 'object') ? m.habitTrack : {};
@@ -392,7 +393,7 @@
     }
     el.innerHTML = `<div class="hdr-inner">${brand}
       <div class="hdr-mid"><span class="phase-pill ${pillCls}">${pillTxt}</span><span class="phase-sub">${subTxt}</span></div>
-      <div class="hdr-right"><button class="btn ghost" data-act="open-rules">📖 规则</button><button class="btn ghost" data-act="open-methods">🧭 方法</button>${G.phase !== 'result' ? '<button class="btn ghost" data-act="save-exit">💾 存档并退出</button>' : ''}</div>
+      <div class="hdr-right"><button class="btn ghost" data-act="open-rules">📖 规则</button>${hasKey('methods') ? '<button class="btn ghost" data-act="open-methods">🧭 方法</button>' : ''}${G.phase !== 'result' ? '<button class="btn ghost" data-act="save-exit">💾 存档并退出</button>' : ''}</div>
     </div>`;
   }
 
@@ -557,8 +558,9 @@
       return `<button class="hand-card ${isNeg ? 'neg' : 'pos'} ${ui.handSel === c.uid ? 'sel' : ''}" data-act="hand-pick" data-uid="${c.uid}" title="${esc(def.desc || '')}">${def.icon || ''} ${esc(def.name || c.id)}${isNeg ? ' ⚠' : ''}</button>`;
     }).join('');
     const discardBtn = `<button class="mini-btn" data-act="hand-discard" ${ui.handSel ? '' : 'disabled'}>弃正向牌</button>`;
+    const undoBtn = `<button class="mini-btn" data-act="hand-undo" ${(G.behaviorLanding || []).length ? '' : 'disabled'}>↩ 撤销放置</button>`;
     const redrawBtn = `<button class="mini-btn" data-act="hand-redraw">🔁 重抽手牌（${(G.rerollsThisWeek || 0) > 0 ? `免费×${G.rerollsThisWeek}` : `券×${G.consumables.reroll}`}）</button>`;
-    return `<div class="hand-row"><span class="hand-label">🖐 手牌（点牌→点外圈空格放置；负向必须放）</span>${cards}${discardBtn}${redrawBtn}</div>`;
+    return `<div class="hand-row"><span class="hand-label">🖐 手牌（点牌→点外圈空格放置；负向必须放）</span>${cards}${discardBtn}${undoBtn}${redrawBtn}</div>`;
   }
 
   // V11 R11-1 高一章换课行（点课表科目选 from → 点候选科目选 to）
@@ -580,14 +582,14 @@
 
     const cells = G.board.map(cell => {
       let inner = '', cls = 'cell zone-' + cell.zone, title = '';
-      const attrs = `data-cell="${cell.idx}" data-zone="${cell.zone}"`;
+      const attrs = `data-cell="${cell.idx}" data-zone="${cell.zone}"${cell.zone === 'habit' ? ' data-act="cell-sel"' : ''}`;
       if (cell.zone === 'habit') {
         const b = cell.behavior;
         if (b) {
           const def = poolDefOf(G, b.id);
           const neg = isExam ? def.kind === 'negative' : !def.positive;
           const removable = removeMode && neg;
-          cls += ' has-tile' + (removable ? ' removable' : '');
+          cls += ' has-tile' + (removable ? ' removable' : '') + (ui.selIdx === cell.idx ? ' sel-persist' : '') + (ui.heatmap ? (neg ? ' heatmap-neg' : ' heatmap-pos') : ''); // V11 R11-4
           const tip = isExam ? `${def.name}：${def.desc}` : `${def.name}·F：${def.desc}`;
           if (isExam) {
             inner = `<div class="tile-answer-ring${neg ? ' negative' : ''}${removable ? ' removable' : ''}" ${removable ? `data-act="remove-pick" data-uid="${b.uid}"` : ''} title="${esc(tip)}"><span class="tile-icon">${def.icon}</span><span class="ar-name">${def.name}</span><span class="ar-sub">${removable ? '点击移除' : '邻接生效'}</span></div>`;
@@ -595,7 +597,7 @@
             inner = `<div class="tile tile-behavior ${neg ? 'neg' : 'pos'}${removable ? ' removable' : ''}" ${removable ? `data-act="remove-pick" data-uid="${b.uid}"` : ''} title="${esc(tip)}"><span class="tile-icon">${def.icon}</span><span class="tile-name">${def.name}<span class="tier-badge">F</span></span>${removable ? '<span class="tile-sub">点击移除</span>' : ''}</div>`;
           }
         } else {
-          cls += ' empty-slot';
+          cls += ' empty-slot' + (ui.selIdx === cell.idx ? ' sel-persist' : '') + (ui.heatmap ? ' heatmap-none' : ''); // V11 R11-4
           const placeable = !!ui.handSel && !G.settled && (G.phase === 'daily' || G.phase === 'exam') && !ui.rolling;
           inner = `<div class="cell-empty${placeable ? ' placeable' : ''}"${placeable ? ` data-act="cell-place" data-cell="${cell.idx}" title="点击放置选中手牌"` : ''}><span class="slot-mark">${placeable ? '🖐' : '·'}</span></div>`;
           title = isExam ? '答题行为落位空位' : '行为落位空位';
@@ -709,13 +711,13 @@
     return `<div class="panel">
       <div class="panel-title">${isExam ? '答题池' : '习惯池'} <span class="sub">共 ${pool.length}/${F.OUTER_SLOTS} 张 · 本周落位 ${landed} 张</span></div>
       <div class="pool-copies">${chips}</div>
-      <div class="pool-actions">
-        ${drawRow}
-        <button class="mini-btn wide" data-act="reroll" draggable="false" ${canReroll ? '' : 'disabled'} title="${esc(rerollTitle)}">🎟️ 重摇本周落位（${freeTxt}）</button>
-        ${lockBtn}
-        <div class="pool-actions-row">${stickerBtn}${clearBtn}</div>
-      </div>
-      <div class="side-note">${esc(hint)}</div>
+      ${hasKey('draw') || hasKey('clearing') || hasKey('reroll') ? `<div class="pool-actions">
+        ${hasKey('draw') ? drawRow : ''}
+        ${hasKey('reroll') ? `<button class="mini-btn wide" data-act="reroll" draggable="false" ${canReroll ? '' : 'disabled'} title="${esc(rerollTitle)}">🎟️ 重摇本周落位（${freeTxt}）</button>` : ''}
+        ${hasKey('clearing') ? lockBtn : ''}
+        ${hasKey('clearing') ? `<div class="pool-actions-row">${stickerBtn}${clearBtn}</div>` : ''}
+      </div>` : ''}
+      <div class="side-note">${esc(hasKey('draw') ? hint : '🃏 手牌制：每周从池抽 3 张手牌放置；牌库工程（抽取/清除）随章节解锁。')}</div>
     </div>`;
   }
 
@@ -896,6 +898,15 @@
   }
 
   // ============ 操作栏 / 日志 ============
+  // V11 R11-5 渐进解锁：底栏系统入口按学段显隐（老玩家 runs>=1 || uiPro 全量）
+  function hasKey(k) {
+    if ((meta.runs || 0) >= 1 || meta.uiPro) return true;
+    const sid = G ? G.stageId : 'junior_y1';
+    if (sid === 'junior_y1') return false;
+    if (sid === 'junior_y23') return ['draw', 'clearing', 'reroll'].includes(k);
+    if (sid === 'senior_y1' || sid === 'senior_y2') return ['draw', 'clearing', 'reroll', 'shop', 'bag', 'methods'].includes(k);
+    return true; // senior_y3 全量
+  }
   function renderActionBar() {
     let label, disabled = false, hint = '';
     const negLock = !!(G && !G.settled && !ui.rolling && F.hasUnplacedNegative(G));
@@ -919,9 +930,10 @@
         hint = finished ? '考试结束，点击查看总分与录取档。' : '本周得分已结算，可查看下方得分明细。';
       }
     }
-    const shopBtn = G.phase !== 'result' ? `<button class="btn secondary" data-act="open-shop">🏪 系统商城</button>` : '';
+    const shopBtn = (G.phase !== 'result' && hasKey('shop')) ? `<button class="btn secondary" data-act="open-shop">🏪 系统商城</button>` : ''; // V11 R11-5
+    const heatBtn = `<button class="btn ghost" data-act="toggle-heatmap">🗺 热图：${ui.heatmap ? '开' : '关'}</button>`;
     const negNote = negLock ? '<div class="side-note">⚠ 负向手牌必须放置后才能结算</div>' : '';
-    return `<div class="action-bar"><div class="action-hint">${hint}</div><div class="action-btns">${shopBtn}<button class="btn primary big" data-act="primary" ${disabled ? 'disabled' : ''}>${label}</button></div>${negNote}</div>`;
+    return `<div class="action-bar"><div class="action-hint">${hint}</div><div class="action-btns">${shopBtn}${heatBtn}<button class="btn primary big" data-act="primary" ${disabled ? 'disabled' : ''}>${label}</button></div>${negNote}</div>`;
   }
 
 
@@ -958,6 +970,7 @@
     }
     const stash = (G.bagStash || []).length ? `<div class="bag-stash">${(G.bagStash || []).map(id => `<span class="bag-stash-item${ui.bagPlacing === id ? ' active' : ''}" data-act="bag-stash-pick" data-id="${id}">${F.BAG_EQUIPS[id].icon} ${F.BAG_EQUIPS[id].name}（${ui.bagPlacing === id ? '点击空格放置' : '待放置·点我'}）</span>`).join('')}</div>` : '';
     const outletHint = `<div class="side-note" style="margin-top:6px">底边（绿色）= 出口行：装备任意格触底才生效。⟳ 旋转，✕ 取回。</div>`;
+    if (!hasKey('bag')) return `<div class="panel bag-panel"><div class="panel-title">🎒 背包</div><div class="side-note">🔒 背包系统高一章解锁（完成初一/初二三后开放）。</div></div>`; // V11 R11-5
     return `<div class="panel bag-panel"><div class="panel-title">🎒 背包 <span class="sub">Lv${G.bag.level} · ${w}×${h}${(G.bagStash || []).length ? ` · 待放置 ${G.bagStash.length}` : ''}</span></div>
       <div class="bag-grid" style="grid-template-columns:repeat(${w},1fr);grid-template-rows:repeat(${h},1fr)">${cellEls.join('')}</div>
       ${stash}${outletHint}</div>`;
@@ -1602,7 +1615,7 @@
     }).join('');
     const shopRows = F.SHOP_SECTIONS.map(sec => `<tr><td><b>${sec.name}</b></td><td colspan="3">${sec.ids.map(id => { const d = shopDefOf(id); return `${d.icon}${d.name}(${d.price})`; }).join('、')}</td></tr>`).join('');
     return `<div class="modal-backdrop"><div class="modal rules-modal" role="dialog" aria-label="规则与系统说明">
-      <div class="rules-head"><div><h2>规则 & 满分系统说明</h2><p>网页验证版 0.6《重开人生：转盘逆袭》· 初一到高三 5 学段（V11）：日常局 + 期中/分班考/中考/一模卡/高考，共 34 回合，约 12–15 分钟</p></div><button class="btn ghost" data-act="toggle-cine">演出加速：${meta.cineFast ? '开 ⚡' : '关'}</button><button class="btn ghost" data-act="close-rules">✕ 关闭</button></div>
+      <div class="rules-head"><div><h2>规则 & 满分系统说明</h2><p>网页验证版 0.6《重开人生：转盘逆袭》· 初一到高三 5 学段（V11）：日常局 + 期中/分班考/中考/一模卡/高考，共 34 回合，约 12–15 分钟</p></div><button class="btn ghost" data-act="toggle-uipro">新手引导：${meta.uiPro || (meta.runs || 0) >= 1 ? '关（全量 UI）' : '开（渐进解锁）'}</button><button class="btn ghost" data-act="toggle-cine">演出加速：${meta.cineFast ? '开 ⚡' : '关'}</button><button class="btn ghost" data-act="close-rules">✕ 关闭</button></div>
       <div class="rules-body">
         <div class="rules-callout">0.6 核心变化：回合改为<b>周</b>；砍掉强制三选一弹窗改为<b>每周定向抽取</b>；新增<b>可变背包</b>（装备占格/旋转/出口邻接）、<b>技能面板</b>（习惯自动点亮、方法组合解锁+佩戴、负面习惯固化）、<b>系统任务</b>与<b>系统商城</b>；学段资产（属性偏移/思考/知识/习惯/方法/背包/准备度）跨世继承。</div>
 
@@ -1764,7 +1777,9 @@
     if (G && G.phase !== 'result') {
       const log = document.getElementById('log-list');
       if (log) log.scrollTop = log.scrollHeight;
-      updatePreviewDefault();
+      // V11 R11-4：选中格常驻（selIdx 优先于默认空态）
+      if (ui.selIdx != null && !G.settled && (G.phase === 'daily' || G.phase === 'exam')) updatePreviewForCell(ui.selIdx);
+      else updatePreviewDefault();
     }
   }
 
@@ -1974,6 +1989,15 @@
         afterAction();
         break;
       }
+      case 'cell-sel': {
+        // V11 R11-4：触屏常驻——点击外圈格 = 持久选中（再点取消）；handSel 模式走 cell-place
+        if (!G || G.settled || (G.phase !== 'daily' && G.phase !== 'exam')) break;
+        if (ui.handSel) break;
+        const sidx = Number(actEl.dataset.cell);
+        ui.selIdx = (ui.selIdx === sidx) ? null : sidx;
+        render();
+        break;
+      }
       case 'cell-place': {
         // V11 R11-2：手牌放置模式——已选手牌 + 点击外圈空格 = 放置
         if (!ui.handSel || !G || G.settled || (G.phase !== 'daily' && G.phase !== 'exam')) break;
@@ -1982,6 +2006,26 @@
         if (!pr.ok) { toast(pr.error, 'error'); break; }
         ui.handSel = null;
         afterAction();
+        break;
+      }
+      case 'hand-undo': {
+        // V11 R11-4：撤销最近一次放置（结算前零成本）
+        if (!G || G.settled) break;
+        const ur = F.undoPlaceHandCard(G);
+        if (!ur.ok) { toast(ur.error, 'error'); break; }
+        toast('↩ 已撤销最近一次放置', 'info', 1500);
+        afterAction();
+        break;
+      }
+      case 'toggle-heatmap': {
+        ui.heatmap = !ui.heatmap;
+        render();
+        break;
+      }
+      case 'toggle-uipro': {
+        meta.uiPro = !meta.uiPro;
+        saveMeta();
+        renderModal();
         break;
       }
       case 'toggle-remove': {

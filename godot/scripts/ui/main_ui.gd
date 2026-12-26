@@ -2230,6 +2230,10 @@ func _refresh() -> void:
 	(bottom_btn($BottomDock, "next_btn") as Button).disabled = (false if s.get("settled") else true)
 	# R5：抽取按钮（免费次数 → 付费文案；对齐 web draw/draw-paid 按钮态）
 	var draw_btn2: Button = bottom_btn($BottomDock, "draw_btn")
+	# V11 R11-5 渐进解锁：底栏系统入口按学段显隐（老玩家 runs>=1 || uiPro 全量）
+	var unlocked_all: bool = float(Game.meta.get("runs", 0.0)) >= 1.0 or bool(Game.meta.get("uiPro"))
+	var sid_now: String = str(s.get("stageId", "junior_y1"))
+	draw_btn2.visible = unlocked_all or sid_now in ["junior_y23", "senior_y1", "senior_y2", "senior_y3"]
 	if s.get("settled"):
 		draw_btn2.disabled = true
 		draw_btn2.text = "🎰 抽取（已结算）"

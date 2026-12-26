@@ -160,6 +160,7 @@ func sanitize_meta(m: Dictionary) -> Dictionary:
 	else:
 		merged.lastTierRank = null
 	merged.cineFast = true if m.get("cineFast") else false
+	merged.uiPro = true if m.get("uiPro") else false
 	# R1 家庭物品
 	var fami: Array = []
 	if m.get("familyItems") is Array:
