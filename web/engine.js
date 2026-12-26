@@ -896,6 +896,9 @@
     state.counters = Object.assign({ clears: 0, readingHits: 0, mathThink: 0, calmStreak: 0, contestEvents: 0, morningPlaced: 0, playHeavyStreak: 0, weekClears: 0, genericTimemanage: 0, genericReview: 0, genericExercise: 0, listenHomework: 0, handupPlaced: 0, notesPlaced: 0 }, m.counters || {});
     state.eraFlags = Array.isArray(m.eraFlags) ? m.eraFlags.slice() : [];
     state.burnout = Number(m.burnout) || 0; // V12 R12-1 透支值
+    // V12 R12-5：跨世遗产消费（一次性）
+    if (m.legacyBond) { state.counters.classBond = (state.counters.classBond || 0) + 2; m.legacyBond = false; }
+    if (m.legacySp) { m.spBonus30 = true; m.legacySp = false; }
     // V12 R12-3 同学关系线：每世从 8 人名池确定性轮转选 3（零 rng：按世号偏移取连续 3 名）
     const nmShift = ((Number(m.life) || 1) * 3) % CLASSMATE_NAMES.length;
     state.mateNames = [0, 1, 2].map(k => CLASSMATE_NAMES[(nmShift + k) % CLASSMATE_NAMES.length]);
@@ -3391,8 +3394,20 @@
         : (t.rank > 1 ? { ...t, minRatio: 1.01 } : t));
     }
     const { tier, nextTier } = rankByRatio(state, table, total, full);
+    // V12 R12-4 判官期中盖章：每次考试出分 1 行批语（数据槽：最弱科 + 压力）
+    let judgeStamp = '';
+    {
+      const weakest = subs.slice().sort((x, y) => (scores[x] || 0) - (scores[y] || 0))[0];
+      const wName = SUBJECTS[weakest] ? SUBJECTS[weakest].name : weakest;
+      const stamps = [
+        ['「' + total + ' 分。' + wName + '拖了后腿。拿命换分，不划算。」', '「勉强及格。地府的及格线是活着。」'],
+        ['「' + total + ' 分，稳步向上。压力 ' + Math.round(state.stats.stress) + '——别把自己绷成一根弦。」', '「过关。' + wName + '的账，判官记下了。」'],
+        ['「' + total + ' 分，标兵。天资与命都硬。继续保持，别飘。」']
+      ];
+      judgeStamp = stamps[tier.rank - 1] ? (stamps[tier.rank - 1][Math.min(1, state.round - 1)] || stamps[tier.rank - 1][0]) : '';
+    }
     return {
-      examType, examSubjects: subs.slice(), total, full,
+      examType, examSubjects: subs.slice(), total, full, judgeStamp,
       scores, fullScore: FULL_SCORE, knowledge: knowMap, thinking: r1(state.thinking), logic: r1(state.logic || 0),
       stats: { ...state.stats }, hobbies: state.hobbies.slice(), items: ((state.bag && state.bag.placed) || []).map(i => ({ ...i })),
       methods: (state.methods || []).map(m => ({ ...m })), personalities: getPersonalities(state).map(p => p.id),
@@ -3618,6 +3633,25 @@
     return m;
   }
 
+  // V12 R12-5：跨世遗产（三选一互斥；与知识免修科并存）——关系记忆/初始方法/年代线索
+  function applyLegacy(meta, legacyId) {
+    const m = meta || {};
+    if (legacyId === 'bond') {
+      m.legacyBond = true; // 下一世开局 classBond +2（createRun 应用）
+      return { ok: true, applied: '关系记忆：开局与同学的羁绊 +2' };
+    }
+    if (legacyId === 'method') {
+      const owned = (m.methods || []).map(x => x.id);
+      if (!owned.includes('cuotiben')) { m.methods = (m.methods || []).concat([{ id: 'cuotiben', lv: 1, progress: 0 }]); return { ok: true, applied: '初始方法：错题本 Lv1' }; }
+      m.legacySp = true;
+      return { ok: true, applied: '已有错题本 → 转化为开局积分 +30' };
+    }
+    if (legacyId === 'era') {
+      m.legacySp = true; // 年代线索简化为开局积分 +30
+      return { ok: true, applied: '年代线索：开局积分 +30' };
+    }
+    return { ok: false, error: '未知遗产' };
+  }
   // V11 R10-2：老存档一次性 3 折归一化（V10.2 跨世全保留 → life>1 的档全 exp×0.3）+ expPending 兜底（finalize 后未选科）。
   // 幂等（knowledgeNorm 标记）；返回是否有修改（调用方据此 saveMeta）
   function knowledgeNormalize(meta) {
@@ -3658,7 +3692,7 @@
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     EXTRA_WEEK_EVENTS, EXTRA_NEG_EVENTS,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
-    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates, yimoCardEvent, applyChoice, startMakeupExam, undoPlaceHandCard, bondMemoryLine,
+    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates, yimoCardEvent, applyChoice, startMakeupExam, undoPlaceHandCard, bondMemoryLine, applyLegacy,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,

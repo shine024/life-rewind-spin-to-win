@@ -1293,8 +1293,24 @@ func _keep_show() -> void:
 	var skip := _button(menu, "不选（全部 3 折）", 13, Color("1c1914"), Color("8a7d63"))
 	skip.position = Vector2(0, y)
 	skip.pressed.connect(func(): _keep_pick(null))
+	y += 56.0
+	# V12 R12-5：跨世遗产三选一（互斥，下一世生效；与知识免修并存）
+	var legacy_title := _label(menu, "⚖️ 再选 1 件跨世遗产（互斥，下一世生效）：", 12, Color("8a7d63"))
+	legacy_title.position = Vector2(0, y)
+	y += 34.0
+	for lg in [["bond", "💌 关系记忆（羁绊 +2）"], ["method", "📕 初始方法（错题本 Lv1）"], ["era", "🕰 年代线索（积分 +30）"]]:
+		var lg_btn := _button(menu, str(lg[1]), 13, Color("2a251d"), Color("f7f2e6"))
+		lg_btn.position = Vector2(0, y)
+		y += 44.0
+		var lid := str(lg[0])
+		lg_btn.pressed.connect(func(): _legacy_pick(lid))
 	layer.modulate.a = 1.0
 	layer.visible = true
+
+
+func _legacy_pick(legacy_id: String) -> void:
+	Game.choose_legacy(legacy_id)
+	Game.sys_line_shown.emit("🎁 遗产已封存（下一世生效）")
 
 
 func _keep_pick(keep_id) -> void:

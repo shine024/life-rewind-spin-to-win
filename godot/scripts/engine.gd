@@ -705,6 +705,14 @@ func apply_meta_to_state(state: Dictionary, meta) -> void:
 	# V10.2 局内字段（跨学段延续：eraFlags 一次性事件标记 / 停课余周 / 排名波动方向 / 成绩单签字依据）
 	state.eraFlags = (m.get("eraFlags") if m.get("eraFlags") is Array else []).duplicate()
 	state.burnout = _num(m.get("burnout")) # V12 R12-1 透支值
+	# V12 R12-5：跨世遗产消费（一次性；bond→羁绊+2 / era→开局积分+30）
+	if m.get("legacyBond") == true:
+		state.counters.classBond = float(_or0(state.counters.get("classBond"))) + 2.0
+		m.legacyBond = false
+	if m.get("legacySp") == true:
+		state.sp = r1(float(_or0(state.get("sp"))) + 30.0)
+		state.roundNotes.append({"type": "event", "text": "🎁 遗产「年代线索」：开局积分 +30", "tone": "item"})
+		m.legacySp = false
 	# V12 R12-3 同学关系线：每世从 8 人名池确定性轮转选 3（零 rng：按世号偏移）
 	var nm_shift: int = int(float(_num(m.get("life"))) * 3.0) % CLASSMATE_NAMES.size()
 	var nm_out: Array = []
@@ -4105,6 +4113,25 @@ func compute_result(state: Dictionary) -> Dictionary:
 				mk.append(t2)
 		table = mk
 	var ranked := rank_by_ratio(state, table, total, full)
+	# V12 R12-4 判官期中盖章：每次考试出分 1 行批语（数据槽：最弱科 + 压力）
+	var judge_stamp := ""
+	var weakest := ""
+	var wv := INF
+	for s2 in subs:
+		if float(scores.get(s2, 0.0)) < wv:
+			wv = float(scores.get(s2, 0.0))
+			weakest = str(s2)
+	var wname: String = str(D.subjects.get(weakest, {}).get("name")) if D.subjects.get(weakest, {}) is Dictionary else weakest
+	var rk := int(ranked.get("rank", 0.0)) if ranked.get("rank") != null else 0
+	var stamp_pool: Array = []
+	if rk == 1:
+		stamp_pool = ["「%s 分。%s 拖了后腿。拿命换分，不划算。」" % [str(int(total)), wname], "「勉强及格。地府的及格线是活着。」"]
+	elif rk == 2:
+		stamp_pool = ["「%s 分，稳步向上。压力 %d——别把自己绷成一根弦。」" % [str(int(total)), int(float(state.stats.get("stress", 0.0)))], "「过关。%s 的账，判官记下了。」" % wname]
+	elif rk >= 3:
+		stamp_pool = ["「%s 分，标兵。天资与命都硬。继续保持，别飘。」" % str(int(total))]
+	if not stamp_pool.is_empty():
+		judge_stamp = str(stamp_pool[min(int(state.round) - 1, stamp_pool.size() - 1)])
 	return {
 		"examType": exam_type, "examSubjects": subs.duplicate(), "total": total, "full": full,
 		"scores": scores, "fullScore": FULL_SCORE, "knowledge": know_map, "thinking": r1(float(state.thinking)), "logic": r1(_or0(state.get("logic"))),
@@ -4311,6 +4338,29 @@ func sys_line(trigger: String, rng: Callable = Callable()) -> String:
 	if arr.size() > 1:
 		i = int(floor((rng.call() if rng.is_valid() else randf()) * float(arr.size())))
 	return str(arr[i])
+
+
+## V12 R12-5：跨世遗产（三选一互斥；与知识免修科并存）
+func apply_legacy(meta: Dictionary, legacy_id: String) -> Dictionary:
+	var m: Dictionary = meta
+	if legacy_id == "bond":
+		m.legacyBond = true
+		return {"ok": true, "applied": "关系记忆：开局与同学的羁绊 +2"}
+	if legacy_id == "method":
+		var owned: Array = []
+		for x in (m.get("methods") if m.get("methods") is Array else []):
+			owned.append(str(x.get("id")))
+		if not owned.has("cuotiben"):
+			var ms: Array = m.get("methods") if m.get("methods") is Array else []
+			ms.append({"id": "cuotiben", "lv": 1.0, "progress": 0.0})
+			m.methods = ms
+			return {"ok": true, "applied": "初始方法：错题本 Lv1"}
+		m.legacySp = true
+		return {"ok": true, "applied": "已有错题本 → 转化为开局积分 +30"}
+	if legacy_id == "era":
+		m.legacySp = true
+		return {"ok": true, "applied": "年代线索：开局积分 +30"}
+	return {"ok": false, "error": "未知遗产"}
 
 
 ## V11 R11-3：留级补考局（单回合；及格线 = grades pass 档 ×0.9；与 web engine.startMakeupExam 同构）

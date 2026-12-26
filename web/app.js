@@ -1211,7 +1211,24 @@
     // 下一世代号：finalize 时 newLifeReset 已把 meta.life 推进到下一世，endings 末条 life = 当前世序
     const curLife = hist.length ? hist[hist.length - 1].life : (meta.life || 1);
     const n = curLife + 1;
-    return beats.map(b => String(b).replace(/%d/g, String(n)));
+    const out = beats.map(b => String(b).replace(/%d/g, String(n)));
+    // V12 R12-4 双声部：第 5 拍「现世回响」——前世世界因你而变的一句（结局 id 定制，零 rng）
+    const ECHO = {
+      ordinary: '前世的工位改成了绿植位。你的猫继承了你的加班日程。',
+      relapse: '前世的课桌上多了一本没写完的日记。 nobody 再翻开它，包括你。',
+      judge: '判官的 KPI 报表上，你的名字被单独钉了一行——「最难缠的魂魄」。',
+      perfect: '前世的母校把你做成了光荣榜。没人知道你重开过一次。',
+      intl: '前世的航班延误广播换成了你听不懂的语言。世界很大，你终于不赶时间。',
+      specialty: '前世的画室招新海报上写着你放弃的专业。有人在替你热爱它。',
+      comeback: '前世的班主任退休了。最后一节课她讲了你的故事，删掉了成绩那一页。',
+      balanced: '前世的台灯还亮着，照着空椅子。新主人准时下班。',
+      zhuanke: '前世的专科院校多了一行招生语：「在这里，活着不是 exception。」',
+      burnoutTop: '前世的工位空了出来，新来的年轻人坐了上去。屏幕的光，一模一样。',
+      layoff: '前世那家大厂换了一批工牌。裁员邮件的模板，一字未改。',
+      smallJoy: '前世的公园长椅上，有人替你喂了流浪猫。你终于活成了能喂猫的人。'
+    };
+    out.push((ECHO[e.id] || '前世的世界悄悄变了一点。') + ' 【第 ' + n + ' 世 · 现世回响】');
+    return out;
   }
   // 本世三件高光回放（渲染层从 ending 已有字段拼，零 rng、零新增数据依赖）
   function epilogueHighlights() {
@@ -1291,7 +1308,13 @@
     el.innerHTML =
       '<div class="epilogue-beat in" style="position:absolute;top:190px;left:0;right:0;text-align:center;">带什么回下一世？</div>' +
       '<div style="position:absolute;top:250px;left:0;right:0;text-align:center;color:#8a7d63;font-size:13px;">选 1 科「免修」：经验保留 60%；其余科目经验 3 折跨世</div>' +
-      `<div class="keep-menu">${btns}<button class="epilogue-skip keep-btn" data-act="keep-skip">不选（全部 3 折）</button></div>`;
+      `<div class="keep-menu">${btns}<button class="epilogue-skip keep-btn" data-act="keep-skip">不选（全部 3 折）</button></div>`
+      + `<div style="margin-top:14px;color:#8a7d63;font-size:12.5px;">⚖️ 再选 1 件跨世遗产（互斥，下一世生效）：</div>`
+      + `<div class="keep-menu">
+        <button class="epilogue-skip keep-btn" data-act="legacy-pick" data-id="bond" title="开局与同学的羁绊 +2">💌 关系记忆 <span style="color:#8a7d63;font-size:11px;">羁绊 +2</span></button>
+        <button class="epilogue-skip keep-btn" data-act="legacy-pick" data-id="method" title="错题本 Lv1（已有则转化积分 +30）">📕 初始方法 <span style="color:#8a7d63;font-size:11px;">错题本 Lv1</span></button>
+        <button class="epilogue-skip keep-btn" data-act="legacy-pick" data-id="era" title="开局积分 +30">🕰 年代线索 <span style="color:#8a7d63;font-size:11px;">积分 +30</span></button>
+      </div>`;
   }
   function closeKeepPicker() {
     const kl = document.getElementById('keep-layer');
@@ -1818,6 +1841,15 @@
         saveMeta();
         closeKeepPicker();
         finishNextLife();
+        break;
+      }
+      case 'legacy-pick': {
+        const lid = actEl.dataset.id;
+        const lr = F.applyLegacy(meta, lid);
+        if (!lr.ok) { toast(lr.error, 'error'); break; }
+        toast('🎁 遗产已封存：' + lr.applied, 'success', 2800);
+        saveMeta();
+        render();
         break;
       }
       case 'keep-skip': {

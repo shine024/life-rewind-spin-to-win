@@ -532,6 +532,12 @@ func start_makeup() -> Array:
 	return evs
 
 
+## V12 R12-5：跨世遗产确认（UI 调用）
+func choose_legacy(legacy_id: String) -> void:
+	F.apply_legacy(meta, legacy_id)
+	SV.save_meta(meta)
+
+
 ## V11 R11-3：高考复读（重开高三后段，从日常 3 周起；知识与习惯全保留）
 func gaokao_retry() -> void:
 	meta.stageResumeUnit = 1.0
@@ -655,6 +661,22 @@ func epilogue_beats() -> Array:
 	var out: Array = []
 	for b in beats_in:
 		out.append(str(b).replace("%d", str(n)))
+	# V12 R12-4 双声部：第 5 拍「现世回响」——按结局 id 定制（对齐 web epilogueBeats 的 ECHO 表）
+	var echoes := {
+		"ordinary": "前世的工位改成了绿植位。你的猫继承了你的加班日程。",
+		"relapse": "前世的课桌上多了一本没写完的日记。再没有人翻开它，包括你。",
+		"judge": "判官的 KPI 报表上，你的名字被单独钉了一行——「最难缠的魂魄」。",
+		"perfect": "前世的母校把你做成了光荣榜。没人知道你重开过一次。",
+		"intl": "前世的航班延误广播换成了你听不懂的语言。世界很大，你终于不赶时间。",
+		"specialty": "前世的画室招新海报上写着你放弃的专业。有人在替你热爱它。",
+		"comeback": "前世的班主任退休了。最后一节课她讲了你的故事，删掉了成绩那一页。",
+		"balanced": "前世的台灯还亮着，照着空椅子。新主人准时下班。",
+		"zhuanke": "前世的专科院校多了一行招生语：「在这里，活着不是 exception。」",
+		"burnoutTop": "前世的工位空了出来，新来的年轻人坐了上去。屏幕的光，一模一样。",
+		"layoff": "前世那家大厂换了一批工牌。裁员邮件的模板，一字未改。",
+		"smallJoy": "前世的公园长椅上，有人替你喂了流浪猫。你终于活成了能喂猫的人。",
+	}
+	out.append(str(echoes.get(str(e.get("id")), "前世的世界悄悄变了一点。")) + " 【第 %d 世 · 现世回响】".replace("%d", str(n)))
 	return out
 
 

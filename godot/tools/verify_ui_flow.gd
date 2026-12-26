@@ -247,10 +247,10 @@ func _initialize() -> void:
 	# 9b 桥：塞 lastEnding 后 epilogue_beats 返回 4 拍且 %d 已替换为下一世代号
 	G.meta.lastEnding = {"id": "perfect", "epilogue": G.F.D.endings.endings.perfect.epilogue}
 	var beats: Array = G.epilogue_beats()
-	if beats.size() != 4:
-		fails.append("epilogue beats = %d，应为 4" % beats.size())
+	if beats.size() != 5:
+		fails.append("epilogue beats = %d，应为 5（R12-4 现世回响第 5 拍）" % beats.size())
 	else:
-		print("PASS  epilogue beats 4 拍")
+		print("PASS  epilogue beats 5 拍（含现世回响）")
 	var beat_str := ""
 	for b in beats:
 		if String(b).contains("%d"):
