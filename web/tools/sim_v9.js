@@ -6,7 +6,7 @@ const sim = require('./sim.js');
 
 const { mulberry32, pick } = sim;
 
-function settleStep(state, rng, smart) {
+function settleStep(state, rng, smart, grind, workaholic) { // V12 B12：grind=透支打法（负向贴课不清，stress 拉满）
   if (state.questOffer) {
     const q = F.QUESTS[state.questOffer];
     const r = (smart || rng() < 0.8 || q.kind === 'warn') ? F.acceptQuest(state, state.questOffer) : F.rejectQuest(state);
@@ -30,6 +30,7 @@ function settleStep(state, rng, smart) {
         let pick;
         if (smart) {
           const isNeg2 = neg.includes(c);
+          if (workaholic && !isNeg2 && c.id === 'sleep') { F.discardHandCard(state, c.uid); continue; } // V12：workaholic 不睡觉——体力崩 → 透支判定
           let best = empties[0], bestV = isNeg2 ? Infinity : -Infinity;
           for (const e of empties) {
             const v = slotScore(e);
@@ -45,7 +46,7 @@ function settleStep(state, rng, smart) {
       state.hand = [];
     }
     if (state.phase === 'exam' && smart && !state.examPrepUsed && state.prep >= F.PREP_SPRINT_COST) F.usePrepSprint(state, 'math');
-    (smart ? sim.useRemovalsSmart : sim.useRemovalsRandom)(state, rng);
+    if (!workaholic) (smart ? sim.useRemovalsSmart : sim.useRemovalsRandom)(state, rng); // V12：workaholic 不清负面（透支打法）
     const drawTimes = smart ? 1 : (rng() < 0.5 ? 1 : 0);
     for (let d = 0; d < drawTimes; d++) {
       const free = (state.weeklyDraws || 0) > 0;
@@ -75,8 +76,8 @@ function settleStep(state, rng, smart) {
     // V11 R11-3：留级 → 补考 1 回合（smart/random 都补考；rng 消费与 parity.gd 同构）
     if (state.result && state.result.tier && (state.result.tier.rank || 0) === 0 && state.result.examType && state.result.examType !== 'makeup') {
       F.startMakeupExam(state, rng);
-      settleStep(state, rng, smart);
-      settleStep(state, rng, smart);
+      settleStep(state, rng, smart, policy === 'grind', policy === 'workaholic');
+      settleStep(state, rng, smart, policy === 'grind', policy === 'workaholic');
     }
     if (state.phase === 'daily' && state.round % F.SHOP_EVERY === 0) {
       state.shop = { open: true, afterRound: state.round };
@@ -121,7 +122,7 @@ function playLife(seed, policy) {
         const r = F.setTrack(state, t);
         if (!r.ok && !/不能选科/.test(r.error || '')) throw new Error('track: ' + r.error);
       }
-      settleStep(state, rng, smart);
+      settleStep(state, rng, smart, policy === 'grind', policy === 'workaholic');
     }
     const stageId = state.stageId;
     const tier = state.result && state.result.tier ? state.result.tier.name : '?';

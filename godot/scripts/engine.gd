@@ -4293,12 +4293,12 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 	var id: String
 	if state.get("makeupBail") and float(uni.get("rank", 0.0)) == 0.0:
 		id = "zhuanke" # V11 R11-3：高考补考不过 → 保底专科
+	elif mindset == "burnout" and (uni.get("id") == "u_top" or uni.get("id") == "u_intl"):
+		id = "burnoutTop" # 又倒在工位（顶尖+透支——压过肄业）
+	elif mindset == "burnout" and uni.get("id") == "u_985":
+		id = "layoff" # 优等生的裁员信（前置同上）
 	elif retained_n >= 2.0 or academic < 17.0 or neg_n >= 3.0: # 肄业档
 		id = "relapse"
-	elif mindset == "burnout" and (uni.get("id") == "u_top" or uni.get("id") == "u_intl"):
-		id = "burnoutTop" # 又倒在工位（顶尖+透支）
-	elif mindset == "burnout" and uni.get("id") == "u_985":
-		id = "layoff" # 优等生的裁员信
 	elif mindset == "healthy" and uni.get("id") == "u_putong" and habit_n >= 4.0:
 		id = "smallJoy" # 小确幸（普通+健康）
 	elif high_runs >= 2.0 or life_score >= 95.0:
