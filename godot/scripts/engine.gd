@@ -4254,14 +4254,25 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 	var neg_n: float = float(state.get("negativeHabits", []).size())
 	var pers: Array = get_personalities(state).map(func(p): return p.id)
 	var stable: bool = float(state.stats.stress) < 55.0 and float(state.stats.mood) >= 55.0
+	# V12 R12-2 结局矩阵：身心态三档（透支/健康/勉强）
+	var burnout_ever: bool = float(_or0(state.get("burnout"))) >= 4.0 or neg_n >= 2.0
+	var healthy: bool = float(state.stats.stress) <= 50.0 and float(state.stats.mood) >= 55.0 and (not state.get("hobbies", []).is_empty() or float(_or0(state.counters.get("classBond"))) >= 3.0)
+	var mindset: String = "burnout" if burnout_ever else ("healthy" if healthy else "struggle")
 	var life_score: float = compute_life_score(state, uni.get("rank"))
+	life_score = clampf(life_score + (8.0 if mindset == "healthy" else (-8.0 if mindset == "burnout" else 0.0)), 0.0, 100.0) # 原型匹配度
 	var high_runs: float = _or0(m.get("highUniRuns")) + (1.0 if _or0(uni.get("rank")) >= 3.0 else 0.0)
 	var retained_n: float = max(_or0(state.get("retainedThisLife")), _or0(m.get("retainedThisLife")))
 	var id: String
 	if state.get("makeupBail") and float(uni.get("rank", 0.0)) == 0.0:
 		id = "zhuanke" # V11 R11-3：高考补考不过 → 保底专科
-	elif retained_n >= 2.0 or academic < 17.0 or neg_n >= 3.0: # V11 R11-3：学力线随 34 回合口径重校（90 回合时 25）
+	elif retained_n >= 2.0 or academic < 17.0 or neg_n >= 3.0: # 肄业档
 		id = "relapse"
+	elif mindset == "burnout" and (uni.get("id") == "u_top" or uni.get("id") == "u_intl"):
+		id = "burnoutTop" # 又倒在工位（顶尖+透支）
+	elif mindset == "burnout" and uni.get("id") == "u_985":
+		id = "layoff" # 优等生的裁员信
+	elif mindset == "healthy" and uni.get("id") == "u_putong" and habit_n >= 4.0:
+		id = "smallJoy" # 小确幸（普通+健康）
 	elif high_runs >= 2.0 or life_score >= 95.0:
 		id = "judge"
 	elif (uni.get("id") == "u_top" or uni.get("id") == "u_intl") and academic >= 72.0 and habit_n >= 6.0 and stable:
@@ -4283,7 +4294,7 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 		"sysLine": def.sysLine, "past": def.past, "cond": def.cond,
 		# R7：epilogue 尾声幕数据（纯表现层，零 rng；%d 由渲染层替换下一世代号）
 		"epilogue": def.get("epilogue"),
-		"lifeScore": life_score, "academic": academic, "habitN": habit_n, "negN": neg_n, "uni": _or(uni.get("id"), "none"), "uniName": _or(uni.get("name"), "—"),
+		"lifeScore": life_score, "academic": academic, "habitN": habit_n, "negN": neg_n, "mindset": mindset, "burnoutEver": burnout_ever, "uni": _or(uni.get("id"), "none"), "uniName": _or(uni.get("name"), "—"),
 		"nextGap": clamp(100.0 - life_score, 0.0, 100.0),
 		"track": track.duplicate(), "personalities": pers.duplicate(),
 		"stats": state.stats.duplicate(), "knowledge": get_knowledge(state), "thinking": r1(float(state.thinking)), "logic": r1(_or0(state.get("logic"))),

@@ -2812,12 +2812,21 @@
     const negN = (state.negativeHabits || []).length;
     const pers = getPersonalities(state).map(p => p.id);
     const stable = state.stats.stress < 55 && state.stats.mood >= 55;
-    const lifeScore = computeLifeScore(state, uni.rank);
+    // V12 R12-2 结局矩阵：身心态三档（透支/健康/勉强）——透支=burnout 曾达 4 或负面 ≥2；健康=压力≤50 且心情≥55 且有爱好或同学羁绊
+    const burnoutEver = (state.burnout || 0) >= 4 || negN >= 2;
+    const healthy = state.stats.stress <= 50 && state.stats.mood >= 55 && ((state.hobbies || []).length > 0 || (state.counters.classBond || 0) >= 3);
+    const mindset = burnoutEver ? 'burnout' : (healthy ? 'healthy' : 'struggle');
+    let lifeScore = computeLifeScore(state, uni.rank);
     const highRuns = (m.highUniRuns || 0) + ((uni.rank || 0) >= 3 ? 1 : 0);
     const retainedN = Math.max(state.retainedThisLife || 0, m.retainedThisLife || 0);
+    // V12 R12-2 原型匹配度：身心态与人生结果的贴合度 ±8（压低大学单轴，≥20% 影响面）
+    lifeScore = clamp(lifeScore + (mindset === 'healthy' ? 8 : mindset === 'burnout' ? -8 : 0), 0, 100);
     let id;
     if (state.makeupBail && (uni.rank || 0) === 0) id = 'zhuanke'; // V11 R11-3：高考补考不过 → 保底专科
-    else if (retainedN >= 2 || academic < 17 || negN >= 3) id = 'relapse'; // V11 R11-3：学力线随 34 回合口径重校（90 回合时 25）
+    else if (retainedN >= 2 || academic < 17 || negN >= 3) id = 'relapse'; // 肄业档（留级过多/学力过低/负面过重）
+    else if (mindset === 'burnout' && (uni.id === 'u_top' || uni.id === 'u_intl')) id = 'burnoutTop'; // 又倒在工位（顶尖+透支——题材真正的重蹈覆辙）
+    else if (mindset === 'burnout' && uni.id === 'u_985') id = 'layoff'; // 优等生的裁员信（985+透支）
+    else if (mindset === 'healthy' && uni.id === 'u_putong' && habitN >= 4) id = 'smallJoy'; // 小确幸（普通+健康——准点下班的普通本科不再是兜底）
     else if (highRuns >= 2 || lifeScore >= 95) id = 'judge';
     else if ((uni.id === 'u_top' || uni.id === 'u_intl') && academic >= 72 && habitN >= 6 && stable) id = 'perfect';
     else if (uni.id === 'u_intl' && levelOfExp(state.exp.english) >= 6 && (state.hobbies || []).length) id = 'intl';

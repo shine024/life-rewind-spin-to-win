@@ -12,7 +12,7 @@ const EXPECT := [
 	["logics", "logics", 10],
 	["habits", "", 9],
 	["items", "equips", 22],
-	["endings", "endings", 9], # V11 R11-3：+zhuanke（补考保底专科）
+	["endings", "endings", 12], # V12 R12-2：+zhuanke/burnoutTop/layoff/smallJoy
 	["questions", "", 27],
 	["stages", "order", 5],
 ]
