@@ -1,21 +1,23 @@
 extends Control
 ## Main — 主场景根（v7 定案布局）
 ## 结构：TopBar(76) / 左棋盘 BoardGrid(484×484) / 右督导台 SupervisionPanel / 底部抽屉 BottomDock
-##       + 演出带 StageBand（浮层） + 序章 PrologueLayer（覆盖层） + 毒舌气泡 SysBubble（顶部浮出）
+##       + 演出带 StageBand（Supervision 流内常驻卡） + 序章 PrologueLayer（覆盖层） + 毒舌气泡 SysBubble（顶部浮出）
 
 const BoardCellScript := preload("res://scripts/ui/board_cell.gd")
 
 var board_cells: Array = []   # 25 个 Panel
 var cells_by_idx := {}
 var rng_ui := RandomNumberGenerator.new()
+var stage_band: Control   # R9.1 演出带常驻卡（Supervision 流内，非浮层）
 
 
 func _ready() -> void:
 	_ensure_game()
+	Game.main_ui = self   # R9：Game.play_stage 桥用（headless verify 经 Game 直驱演出带）
 	Game.state_changed.connect(_refresh)
 	Game.sys_line_shown.connect(_show_sys_bubble)
 	Game.stage_event.connect(_show_stage_event)
-	Game.stage_event.connect(func(_t, _tone): $StageBand/Timer.start())
+	Game.stage_event.connect(func(_t, _tone): (stage_band.get_node("Timer") as Timer).start())
 	_build_static_ui()
 	_refresh()
 
@@ -39,14 +41,13 @@ func _build_static_ui() -> void:
 	var board_wrap := _panel("BoardWrap", Vector2(24, 92), Vector2(516, 516))
 	var right := _panel("Supervision", Vector2(560, 96), Vector2(696, 500))
 	var bottom := _panel("BottomDock", Vector2(0, 616), Vector2(1280, 104))
-	var stage_band := _panel("StageBand", Vector2(560, 560), Vector2(696, 140))
 	var prologue := _panel("PrologueLayer", Vector2(0, 0), Vector2(1280, 720))
 	prologue.mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_top(top)
 	_build_board(board_wrap)
 	_build_right(right)
+	_build_stage_band(right)   # R9.1：演出带 = Supervision 流内常驻卡（对齐 web 文档流模型）
 	_build_bottom(bottom)
-	_build_stage_band(stage_band)
 	_build_prologue(prologue)
 	var school_layer := _panel("SchoolLayer", Vector2(90, 60), Vector2(1100, 600))
 	school_layer.visible = false
@@ -285,11 +286,13 @@ func _build_right(right: Control) -> void:
 	right.set_meta("pool_lbl", pool_lbl)
 	right.set_meta("pool_flow", pool_flow)
 	right.set_meta("consume_hb", consume_hb)
+	right.set_meta("vb", vb)   # R9.1：演出带常驻卡挂这（VBox 流末尾）
 	quest_lbl.custom_minimum_size = Vector2(0, 60)
 	var exam_lbl := _label(vb, "", 13, Color("9e711c"))
 	right.set_meta("exam_lbl", exam_lbl)
 	var log_lbl := _label(vb, "本周结算流水\n（结算后显示）", 13, Color("4b463c"))
-	log_lbl.custom_minimum_size = Vector2(0, 140)
+	# R9.1：140→72（6 行→4 行摘要）——流水细目已由演出带小人飘字承担，为常驻演出卡腾位
+	log_lbl.custom_minimum_size = Vector2(0, 72)
 	right.set_meta("log_lbl", log_lbl)
 
 
@@ -546,40 +549,269 @@ func _board_spin_anim() -> void:
 	tw.chain().tween_callback(func(): board_lock = false)
 
 
-# ---- 演出带 ----
-func _build_stage_band(band: Control) -> void:
+# ---- 演出带（R9.1 对齐 web 模型：Supervision 流内常驻卡，非浮层、无淡出）----
+func _build_stage_band(right: Control) -> void:
+	# web .stage 是督导区文档流内常驻卡——挂 right 的 VBox 流末尾，不再压 BottomDock
+	var flow: VBoxContainer = right.get_meta("vb")
+	var band := PanelContainer.new()
+	band.name = "StageBand"
+	flow.add_child(band)
+	stage_band = band
 	var vb := VBoxContainer.new()
-	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.add_theme_constant_override("separation", 4)
 	band.add_child(vb)
-	var title := _label(vb, "演出带 · 结算时刻", 11, Color("785a32"))
+	# R9 头行：左 🗓️ 课表计数 / 📝 期末作答；右 周事件 icon+名（单 Label「… ｜ …」拼）
+	var head := _label(vb, "🗓️ 本周课表", 12, Color("8a7a5c"))
+	# R3 队列单条文本（上区，保留——与 R9 演出体分区共存）
 	var text := _label(vb, "（结算后出现重要事件）", 13)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# R9 演出体（下区全宽，小人/飘字/感叹号/横幅挂这）
+	var body := Control.new()
+	body.custom_minimum_size = Vector2(0, 82)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(body)
+	# R9 右下 tip（web .stage-tip）
+	var tip := _label(vb, "点击跳过", 10, Color("b0a486"))
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	band.set_meta("head", head)
 	band.set_meta("text", text)
+	band.set_meta("body", body)
+	band.set_meta("playing", false)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.94, 0.82, 0.63, 0.88)
+	sb.bg_color = Color("fbf4e3")   # web .stage 渐变 #fffdf6→#f7f0df 的近似纯色
 	sb.set_corner_radius_all(12)
 	sb.set_border_width_all(2)
-	sb.border_color = Color("25211a")
+	sb.border_color = Color("e5dccb")
 	band.add_theme_stylebox_override("panel", sb)
+	# 共享 Timer：R3 队列条 / R9 整场演出的收尾节拍
+	# （超时 → 复位时长 + playing=false + 清队列文本 + stage_done 弹下一条；无面板淡出）
 	var t := Timer.new()
 	t.name = "Timer"
 	t.wait_time = 2.5
 	t.one_shot = true
 	t.timeout.connect(func():
-		Game.stage_done()  # R3 演出队列：弹下一条（若有）
-		var tw := create_tween()
-		band.set_meta("fade_tween", tw)
-		tw.tween_property(band, "modulate:a", 0.0, 0.4).set_trans(Tween.TRANS_SINE))
+		var tm := stage_band.get_node("Timer") as Timer
+		tm.wait_time = 2.5   # 复位（play_stage 曾为整场演出加长）
+		stage_band.set_meta("playing", false)
+		(stage_band.get_meta("text") as Label).text = ""
+		Game.stage_done())   # R3 演出队列：弹下一条（若有）
 	band.add_child(t)
-	band.modulate.a = 0.0
+	# 点击跳过（web stage-skip）：常驻卡整面板可点
+	band.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			_play_stage_stop())
 
 
 func _show_stage_event(text: String, tone: String) -> void:
-	var band := $StageBand
-	var text_lbl: Label = band.get_meta("text")
-	text_lbl.text = text
-	if band.has_meta("fade_tween") and band.get_meta("fade_tween") is Tween:
-		(band.get_meta("fade_tween") as Tween).kill()
-	band.modulate.a = 1.0
+	(stage_band.get_meta("text") as Label).text = text   # 常驻卡：只写文本区，无淡入
+
+
+# ---- R9 playStage（对齐 web app.js playStage L928-985）----
+const STAGE_COURSE_ICONS := {"chinese": "📖", "math": "🔢", "english": "🔤", "pe": "⚽", "self": "📝"}
+var _stage_play_id := 0   # 演出会话号：stop/重播递增，pending 拍据此丢弃
+
+
+## 限时自清：Timer 挂件自己名下——queue_free 时子 Timer 一并销毁，
+## 连接随之失效（无 lambda 捕获、无已释放实例回调风险）
+func _auto_free_after(node: Control, delay: float) -> void:
+	var t := Timer.new()
+	t.wait_time = delay
+	t.one_shot = true
+	t.timeout.connect(node.queue_free)
+	node.add_child(t)
+	t.start()
+
+
+func _play_stage(lines: Array) -> void:
+	_play_stage_stop()   # 清上一场残留（playing=false + body 清场）
+	var band := stage_band
+	var body: Control = band.get_meta("body")
+	var list: Array = []
+	for l in lines:
+		if l == null or not (l is Dictionary):
+			continue
+		var ty: String = str(l.get("type", ""))
+		if ty == "" or ty == "info":
+			continue
+		list.append(l)
+	var capped: Array = list.slice(0, 14)   # web cap 14 条
+	if capped.is_empty():
+		return
+	_stage_play_id += 1
+	var sid := _stage_play_id
+	band.set_meta("playing", true)
+	# 逐条 220ms 节拍生成（web i*220ms setTimeout）
+	for i in range(capped.size()):
+		var l: Dictionary = capped[i]
+		var tm := get_tree().create_timer(0.22 * float(i))
+		tm.timeout.connect(_spawn_stage_actor.bind(sid, l, i, body))
+	# 横幅：事件优先，无则习惯（web 在原始 lines 里 find，非 capped）
+	var banner_line = null
+	for l in lines:
+		if l is Dictionary and str(l.get("type", "")) == "event":
+			banner_line = l
+			break
+	if banner_line == null:
+		for l in lines:
+			if l is Dictionary and str(l.get("type", "")) == "habit":
+				banner_line = l
+				break
+	if banner_line != null:
+		_spawn_stage_banner(banner_line, body)
+	# 收尾接管 R3 Timer：超时回调统一做 stage_done + 淡出（wait_time 加长盖过整场演出）
+	var t: Timer = band.get_node("Timer")
+	t.stop()
+	t.wait_time = 0.22 * float(capped.size()) + 2.0
+	t.start()
+
+
+func _play_stage_stop() -> void:
+	_stage_play_id += 1   # 本会话所有 pending 拍全部作废
+	var band := stage_band
+	band.set_meta("playing", false)
+	var body: Control = band.get_meta("body")
+	for c in body.get_children():
+		c.queue_free()
+	(band.get_meta("text") as Label).text = ""   # R3 队列文本一并收（跳过 = 全清）
+	var t: Timer = band.get_node("Timer")
+	t.stop()
+	t.wait_time = 2.5
+	Game.stage_done()   # 释放 R3 busy（队列有下一条则立即弹）
+
+
+## 单条演出：小人 actor（sub 小字上 + icon 下）+ mark 感叹号 + float 飘字（web 每条 DOM 三件）
+func _spawn_stage_actor(sid: int, l: Dictionary, i: int, body: Control) -> void:
+	var band := stage_band
+	if not bool(band.get_meta("playing", false)) or sid != _stage_play_id:
+		return   # stop 后 pending 拍丢弃
+	var t: String = str(l.get("type", ""))
+	var neg: bool = str(l.get("tone", "")) == "bad"
+	var v_raw = l.get("value")
+	var v: float = absf(float(v_raw)) if v_raw != null else 0.0
+	# 横向落位（web：cellIdx%5*18+4+rand*4，否则 i%14*6.6+3；纯表现层随机）
+	var x_pct := 0.0
+	if l.get("cellIdx") != null:
+		x_pct = float(int(l.get("cellIdx")) % 5) * 18.0 + 4.0 + randf() * 4.0
+	else:
+		x_pct = float(i % 14) * 6.6 + 3.0
+	var x := x_pct / 100.0 * body.size.x
+	# icon/sub 映射（逐字对齐 web if 链）
+	var icon := "🧑‍🎓"
+	var sub := ""
+	if t == "course":
+		icon = str(STAGE_COURSE_ICONS.get(str(l.get("subject", "")), "🏫"))
+		if v > 0.0:
+			sub = "+%.1f" % v
+	elif t == "behavior":
+		icon = "😿" if neg else "🧑‍🏫"
+		var btxt := str(l.get("text", ""))
+		var sp := btxt.find(" ")
+		if sp >= 0:
+			btxt = btxt.substr(sp + 1)
+		sub = btxt.substr(0, 16)
+	elif t == "method":
+		icon = "🧭"
+	elif t == "replace":
+		icon = "🔄"
+	elif t == "negative":
+		icon = "💢"
+	elif t == "habit":
+		icon = "🌱"
+	elif t == "stat":
+		icon = "📊"
+	elif t == "event":
+		icon = "🎪"
+	elif t == "prep":
+		icon = "🎒"
+	# 组装 actor（web：actor-sub 上、icon 下，贴底）
+	var actor := VBoxContainer.new()
+	var sub_lbl := Label.new()
+	sub_lbl.text = sub
+	sub_lbl.add_theme_font_size_override("font_size", 10)
+	sub_lbl.add_theme_color_override("font_color", Color("5a5245"))
+	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.visible = sub != ""
+	actor.add_child(sub_lbl)
+	var icon_lbl := Label.new()
+	icon_lbl.text = icon
+	icon_lbl.add_theme_font_size_override("font_size", 22)
+	icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	actor.add_child(icon_lbl)
+	body.add_child(actor)
+	actor.position = Vector2(x, body.size.y - 48.0)
+	# mark 值分级（web stageMark：neg→💢 / v≥3→💥 / v≥2→‼️ / v≥1→❗），小人右上 1.4s 消失
+	var mk := ""
+	if neg:
+		mk = "💢"
+	elif v >= 3.0:
+		mk = "💥"
+	elif v >= 2.0:
+		mk = "‼️"
+	elif v >= 1.0:
+		mk = "❗"
+	if mk != "":
+		var m := Label.new()
+		m.text = mk
+		m.add_theme_font_size_override("font_size", 16)
+		body.add_child(m)
+		m.position = Vector2(x + 14.0, body.size.y - 46.0)
+		_auto_free_after(m, 1.4)
+	# float 飘字（web：±值 / prep「1🎒」/ 其余「…」，bottom 44px 区，1.1s 上浮淡出）
+	var fnum := "…"
+	if v > 0.0:
+		fnum = "%.1f" % v
+	elif t == "prep":
+		fnum = "1🎒"
+	var fl := Label.new()
+	fl.text = ("-" if neg else "+") + fnum
+	fl.add_theme_font_size_override("font_size", 12)
+	fl.add_theme_color_override("font_color", Color("b3403a") if neg else Color("2b7a56"))
+	body.add_child(fl)
+	fl.position = Vector2(x + 2.0, body.size.y - 64.0)
+	var ftw := create_tween()
+	ftw.tween_property(fl, "position:y", fl.position.y - 18.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	ftw.parallel().tween_property(fl, "modulate:a", 0.0, 1.1)
+	_auto_free_after(fl, 1.1)
+
+
+## 事件/习惯横幅：顶部居中 2.8s 消失（web .stage-banner；bad 红色）
+func _spawn_stage_banner(l: Dictionary, body: Control) -> void:
+	var is_event: bool = str(l.get("type", "")) == "event"
+	var bad: bool = is_event and str(l.get("tone", "")) == "bad"
+	var b := Label.new()
+	b.text = str(l.get("text", "")).substr(0, 44)
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_color_override("font_color", Color("a03530") if bad else Color("8a5a12"))
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(b)
+	b.size = Vector2(body.size.x, 20.0)
+	b.position = Vector2(0.0, 2.0)
+	_auto_free_after(b, 2.8)
+
+
+## R9 头行刷新（对齐 web renderStageShell stage-head：左课表计数/期末作答，右周事件）
+func _stage_head_refresh(s: Dictionary) -> void:
+	var band := stage_band
+	var head: Label = band.get_meta("head")
+	var head_left := ""
+	if str(s.get("phase")) == "exam":
+		head_left = "📝 期末作答"
+	else:
+		var counts := {}
+		var wc = s.get("weekCourses")
+		if wc is Array:
+			for c in wc:
+				var k := str(c)
+				counts[k] = int(counts.get(k, 0)) + 1
+		var parts: Array = []
+		for k in counts:
+			parts.append("%s×%d" % [str(Game.F.COURSES.get(k, {}).get("name", k)), int(counts[k])])
+		head_left = "🗓️ " + (" ".join(parts) if not parts.is_empty() else "本周课表")
+	var we: Dictionary = s.get("weekEvent") if s.get("weekEvent") is Dictionary else {}
+	var head_right := ""
+	if not we.is_empty():
+		head_right = "%s %s" % [str(we.get("icon", "")), str(we.get("name", ""))]
+	(head as Label).text = head_left + ("　｜　" + head_right if head_right != "" else "")
 
 
 # ---- 序章覆盖层 ----
@@ -1705,7 +1937,7 @@ func _refresh() -> void:
 	var log_lines: Array = []
 	var last = s.get("lastSummary")
 	if last is Dictionary and last.get("lines") is Array:
-		for line in last.lines.slice(0, 6):
+		for line in last.lines.slice(0, 4):   # R9.1：6→4 行（细目由演出带承担）
 			log_lines.append(str(line.get("text", "")))
 	(right.get_meta("log_lbl") as Label).text = "\n".join(log_lines) if not log_lines.is_empty() else "本周结算流水\n（结算后显示）"
 	# 棋盘
@@ -1713,6 +1945,17 @@ func _refresh() -> void:
 	for i in range(25):
 		var data: Dictionary = board[i] if i < board.size() else {}
 		board_cells[i].setup(i, data)
+	# R9 演出带：头行刷新（课表计数 + 周事件）
+	_stage_head_refresh(s)
+	var band := stage_band
+	# R9 结算流水演出（对齐 web render() L1649-1651：settled + lines + round:spin 去重键）
+	if s.get("settled") and s.get("lastSummary") is Dictionary:
+		var ls: Dictionary = s.lastSummary
+		if ls.get("lines") is Array and not (ls.lines as Array).is_empty():
+			var pkey := "%s:%s" % [str(int(s.get("round", 0))), str(int(s.get("spin", 0)))]
+			if str(band.get_meta("played", "")) != pkey:
+				band.set_meta("played", pkey)
+				_play_stage(ls.lines)
 	# 序章层
 	var prologue := $PrologueLayer
 	if s.get("phase") == "story":

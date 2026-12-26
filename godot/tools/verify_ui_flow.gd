@@ -268,6 +268,92 @@ func _initialize() -> void:
 	# 清理：不留测试残留（9b 塞的 lastEnding 还原）
 	G.meta.lastEnding = {}
 
+	# ---- 10) R9：playStage 演出带（小人/飘字/横幅 + info 过滤 + 点击跳过清场）----
+	var band: Control = main.get("stage_band")
+	# R9.1 常驻卡几何断言：StageBand 须为 Supervision 流内子孙（非 root 第一层浮层）
+	var anc: Node = band.get_parent()
+	var in_super := false
+	while anc != null:
+		if str(anc.name) == "Supervision":
+			in_super = true
+			break
+		anc = anc.get_parent()
+	if not in_super:
+		fails.append("StageBand 应挂 Supervision 流内（常驻卡），实际父链顶层: %s" % str(band.get_parent().name))
+	elif int(band.global_position.y + band.size.y) > 616:
+		fails.append("StageBand 底边 %s 超 BottomDock 顶 616（常驻卡须收纳于 Supervision 流内）" % str(int(band.global_position.y + band.size.y)))
+	else:
+		print("PASS  StageBand 常驻卡几何：Supervision 流内（非浮层，不压 BottomDock 616 线）")
+	print("INFO  StageBand 几何：global_y=%s 高=%s 底边=%s（Supervision 500 高流内布局）" % [
+		str(int(band.global_position.y)), str(int(band.size.y)), str(int(band.global_position.y + band.size.y))])
+	var body: Control = band.get_meta("body")
+	var lines_in: Array = [
+		{"type": "course", "subject": "math", "value": 2.5, "cellIdx": 7.0, "text": "🔢 数学课×2：+2.5", "tone": "gain"},
+		{"type": "negative", "value": -1.0, "text": "💢 测试负面固化", "tone": "bad"},
+		{"type": "event", "text": "🎲 周事件测试：演出带横幅", "tone": "event"},
+		{"type": "info", "text": "info 不该出现"},
+	]
+	G.play_stage(lines_in)
+	if not bool(band.get_meta("playing", false)):
+		fails.append("play_stage 后 playing 应为 true")
+	else:
+		print("PASS  playStage 桥接（Game.play_stage → 演出带 playing=true）")
+	await create_timer(0.75).timeout   # 真实时间：3 拍全生成（0/0.22/0.44s 节拍；headless 帧率不锁，不能按帧等）
+	var actor_n := 0
+	var fx_n := 0
+	var banner_n := 0
+	for c in body.get_children():
+		if c is VBoxContainer:
+			actor_n += 1
+		elif c is Label:
+			if str((c as Label).text).begins_with("🎲"):
+				banner_n += 1
+			else:
+				fx_n += 1
+	if actor_n != 3:
+		fails.append("演出带应 3 个小人（info 被过滤），实际 %d" % actor_n)
+	else:
+		print("PASS  playStage 演出件：3 小人生成（info 过滤 + 220ms 节拍）")
+	if fx_n < 5:
+		fails.append("感叹号/飘字应 ≥5 件（2+2+1），实际 %d" % fx_n)
+	else:
+		print("PASS  playStage 飘字/感叹号：mark+float 共 %d 件" % fx_n)
+	if banner_n != 1:
+		fails.append("事件横幅应 1 条，实际 %d" % banner_n)
+	else:
+		print("PASS  playStage 横幅：周事件置顶展示")
+	# 等 3.4s+：飘字 1.1s/感叹号 1.4s/横幅 2.8s 自清，小人持留台上（对齐 web actor 不删）
+	await create_timer(3.4).timeout
+	var actor_n2 := 0
+	var fx_n2 := 0
+	for c in body.get_children():
+		if c is VBoxContainer:
+			actor_n2 += 1
+		else:
+			fx_n2 += 1
+	if fx_n2 != 0:
+		fails.append("飘字/横幅应已自清，残留 %d 件" % fx_n2)
+	elif actor_n2 != 3:
+		fails.append("小人应持留台上（3 个），实际 %d" % actor_n2)
+	else:
+		print("PASS  playStage 生命周期：飘字/横幅按时自清，小人持留")
+	# 点击跳过：重播 → 立即 stop → 清场 + pending 拍丢弃
+	G.play_stage(lines_in)
+	await create_timer(0.1).timeout   # 仅首拍可能落地
+	main._play_stage_stop()
+	if bool(band.get_meta("playing", false)):
+		fails.append("stop 后 playing 应为 false")
+	await create_timer(0.15).timeout   # queue_free 生效
+	if not (body.get_children() as Array).is_empty():
+		fails.append("stop 后 body 应清空，实际 %d 件" % body.get_children().size())
+	else:
+		print("PASS  playStage 点击跳过：body 清空 + playing=false")
+	await create_timer(0.6).timeout   # 后续节拍（0.22/0.44s）应被会话号守卫丢弃
+	if not (body.get_children() as Array).is_empty():
+		fails.append("stop 后 pending 拍未丢弃（body %d 件）" % body.get_children().size())
+	else:
+		print("PASS  playStage pending 拍丢弃（stop 期间不再生成）")
+
 	if fails.is_empty():
 		print("T4+T5+R3 UI 全流程验收：全部通过 ✓")
 		quit(0)

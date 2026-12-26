@@ -26,6 +26,7 @@ var ui_flags := {
 
 var _stage_queue: Array = []   # 演出带队列（R3）：[{text, tone}]
 var _stage_busy := false
+var main_ui = null   # R9：main_ui._ready 注册——play_stage 桥（headless verify 经 Game 直驱演出带）
 
 
 func _ready() -> void:
@@ -319,6 +320,13 @@ func _emit_next_stage() -> void:
 func stage_done() -> void:
 	_stage_busy = false
 	_emit_next_stage()
+
+
+## R9：playStage 桥（对齐 web app.js L1651 playStage(G.lastSummary.lines)）。
+## 真流程由 main_ui._refresh 在 settled 时直调；此桥供 verify/headless 经 Game 驱动。
+func play_stage(lines: Array) -> void:
+	if main_ui != null:
+		main_ui._play_stage(lines)
 
 
 # ============ 事件分发 ============
