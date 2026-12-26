@@ -2955,8 +2955,8 @@ func stat_mods(st: Dictionary) -> Dictionary:
 	return {
 		"brain": r2(max(0.5, float(st.brain) / 50.0)),
 		"mood": 1.2 if float(st.mood) >= (60.0 if (st.get("track") is Array and (st.track as Array).has("history")) else 70.0) else (0.8 if float(st.mood) < (25.0 if (st.get("track") is Array and (st.track as Array).has("history")) else 30.0) else 1.0), # V11 R11-1 选科分叉：历史生心情阈值放宽（调用方传整个 state，st.track 可用）
-		"stress": 0.8 if float(st.stress) > 70.0 else 1.0,
-		"stamina": 0.8 if float(st.stamina) < 30.0 else 1.0,
+		"stress": ((0.9 if float(_or0(st.get("burnout"))) >= 3.0 else 0.8) if float(st.stress) > 70.0 else 1.0), # V12 平衡微调：透支卷王意志（带病上阵）
+		"stamina": ((0.9 if float(_or0(st.get("burnout"))) >= 3.0 else 0.8) if float(st.stamina) < 30.0 else 1.0),
 	}
 
 

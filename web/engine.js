@@ -2144,8 +2144,8 @@
     return {
       brain: r2(Math.max(0.5, st.brain / 50)), // V9：脑力惩罚下限 0.5（防低脑力全程考试残废）
       mood: st.mood >= ((st.track || []).includes('history') ? 60 : 70) ? 1.2 : (st.mood < ((st.track || []).includes('history') ? 25 : 30) ? 0.8 : 1.0), // V11 R11-1 选科分叉：历史生心情阈值放宽（调用方传整个 state，st.track 可用）
-      stress: st.stress > 70 ? 0.8 : 1.0, // 0.6：焦虑（压力>70 考试 ×0.8）
-      stamina: st.stamina < 30 ? 0.8 : 1.0
+      stress: st.stress > 70 ? ((st.burnout || 0) >= 3 ? 0.9 : 0.8) : 1.0, // V12 平衡微调：透支状态「卷王意志」——stress 惩罚减半（带病上阵）
+      stamina: st.stamina < 30 ? ((st.burnout || 0) >= 3 ? 0.9 : 0.8) : 1.0 // 同上
     };
   }
   // 考试属性修正（含「均衡发展」性格 +5% 与负面习惯折扣）
