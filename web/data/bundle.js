@@ -1443,7 +1443,7 @@ window.FMR_DATA = {
       "rank": 2,
       "name": "重点本科",
       "icon": "🎓",
-      "minRatio": 0.58,
+      "minRatio": 0.52,
       "req": {
         "subjectsOne": [
           {
@@ -1463,7 +1463,7 @@ window.FMR_DATA = {
       "rank": 3,
       "name": "985/211",
       "icon": "🏆",
-      "minRatio": 0.68,
+      "minRatio": 0.62,
       "req": {
         "subjectsCount": {
           "count": 2,
@@ -1505,7 +1505,7 @@ window.FMR_DATA = {
       "rank": 3,
       "name": "国际名校",
       "icon": "✈️",
-      "minRatio": 0.64,
+      "minRatio": 0.52,
       "req": {
         "subjects": [
           {
