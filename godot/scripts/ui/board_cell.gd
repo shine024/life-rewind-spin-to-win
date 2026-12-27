@@ -26,9 +26,10 @@ func _redraw() -> void:
 		c.queue_free()
 	var zone: String = str(cell_data.get("zone", ""))
 	var kind: String = str(cell_data.get("kind", ""))
-	# 底色
+	# 底色（B29：分区可读——外圈空槽淡蓝、方法角淡金、中央空槽纸白，空点浅化）
 	var bg := Color("fffdf8")
 	var border := Color("25211a")
+	var dot := Color("c8c2b4")   # 空点默认色
 	if zone == "course":
 		if kind == "course":
 			bg = Color("fffdf8")
@@ -36,8 +37,15 @@ func _redraw() -> void:
 			bg = Color("fbe8e5")
 		elif kind == "question":
 			bg = Color("fffdf8")
-	if zone == "habit":
+		else:
+			bg = Color("f7f3e6")
+			dot = Color("d8d0bc")
+	elif zone == "habit":
 		bg = Color("e7edf6")
+		dot = Color("b9c2cf")
+	elif zone == "method":
+		bg = Color("f5edd9")
+		dot = Color("d3bd92")
 	cell_style.bg_color = bg
 	cell_style.border_color = Color("d4b95e") if neighbor_hl else border
 	cell_style.set_border_width_all(3 if neighbor_hl else 2)
@@ -73,6 +81,8 @@ func _redraw() -> void:
 	else:
 		txt = "·"
 	label.text = txt
+	if txt == "·":
+		label.add_theme_color_override("font_color", dot)   # B29：空点浅化（有内容时保持墨字）
 	add_child(label)
 
 
