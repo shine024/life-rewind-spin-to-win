@@ -432,6 +432,7 @@ func _build_right(right: Control) -> void:
 	bubble.set_meta("lbl", bubble_lbl)
 	right.set_meta("event_lbl", event_lbl)
 	right.set_meta("quest_lbl", quest_lbl)
+	right.set_meta("quest_hb", quest_hb)
 	right.set_meta("bubble", bubble)
 	right.set_meta("pool_lbl", pool_lbl)
 	right.set_meta("pool_flow", pool_flow)
@@ -445,7 +446,7 @@ func _build_right(right: Control) -> void:
 	right.set_meta("exam_lbl", exam_lbl)
 	var log_lbl := _label(l_body, "本周结算流水\n（结算后显示）", 13, Color("4b463c"))
 	# R9.1：140→72（6 行→4 行摘要）——流水细目已由演出带小人飘字承担，为常驻演出卡腾位
-	log_lbl.custom_minimum_size = Vector2(0, 58)
+	log_lbl.custom_minimum_size = Vector2(0, 40)   # B29b：2 行摘要
 	log_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.set_meta("log_lbl", log_lbl)
 
@@ -491,7 +492,18 @@ func _pool_refresh(right: Control) -> void:
 		return
 	lbl.text = "%s（%d/%d）%s" % ["答题池" if is_exam else "习惯池", pool.size(),
 		Game.F.OUTER_SLOTS, "——点击要移除的负向行为 ✕" if picking != "" else ""]
-	for inst in pool:
+	# B29b 单屏纪律：普通态封顶 8 枚 + 「+N」尾标（全量构成见 count 标签，无需逐枚铺开）；
+	# 点选态（订正贴/吞噬卡）只列负向——保可点性同时天然收敛高度
+	var shown: Array = []
+	var tail := 0
+	if picking != "":
+		for inst in pool:
+			if _pool_neg(str(inst.get("id"))):
+				shown.append(inst)
+	else:
+		shown = pool.slice(0, 8)
+		tail = pool.size() - shown.size()
+	for inst in shown:
 		var id := str(inst.get("id"))
 		var neg := _pool_neg(id)
 		var d: Dictionary = _pool_def(id)
@@ -523,6 +535,21 @@ func _pool_refresh(right: Control) -> void:
 		else:
 			chip.disabled = true
 		flow.add_child(chip)
+	if tail > 0:
+		var more := Button.new()
+		more.text = "…+%d" % tail
+		more.add_theme_font_size_override("font_size", 11)
+		more.add_theme_color_override("font_color", Color("857c6d"))
+		more.add_theme_color_override("font_disabled_color", Color("857c6d"))
+		var msb := StyleBoxFlat.new()
+		msb.set_corner_radius_all(6)
+		msb.set_border_width_all(1)
+		msb.bg_color = Color("f0ead9")
+		msb.border_color = Color("c9c0aa")
+		more.add_theme_stylebox_override("disabled", msb)
+		more.disabled = true
+		more.focus_mode = Control.FOCUS_NONE
+		flow.add_child(more)
 
 
 ## 点选负向完成：用吞噬卡/订正贴后清模式（use_sticker 桥返回 bool，use_mindcard 返回 Dictionary）
@@ -2353,6 +2380,9 @@ func _refresh() -> void:
 	var qo = s.get("questOffer")
 	var qst = s.get("quest")
 	var quest_lbl: Label = right.get_meta("quest_lbl")
+	var quest_hb: HBoxContainer = right.get_meta("quest_hb")
+	# B29b 单屏纪律：无待选任务时收掉按钮行（卡片折叠，右栏任何状态不出滚动条）
+	quest_hb.visible = qo != null
 	if qo != null:
 		var q: Dictionary = Game.F.QUESTS.get(str(qo), {})
 		quest_lbl.text = "%s %s\n%s\n奖励：%s" % [str(q.get("icon")), str(q.get("name")), str(q.get("desc")), str(q.get("rewardText"))]
@@ -2378,7 +2408,7 @@ func _refresh() -> void:
 	var log_lines: Array = []
 	var last = s.get("lastSummary")
 	if last is Dictionary and last.get("lines") is Array:
-		for line in last.lines.slice(0, 3):   # B29：4→3 行（分区卡占高，细目由演出带承担）
+		for line in last.lines.slice(0, 2):   # B29b：3→2 行（单屏纪律；细目由演出带承担）
 			log_lines.append(str(line.get("text", "")))
 	(right.get_meta("log_lbl") as Label).text = "\n".join(log_lines) if not log_lines.is_empty() else "本周结算流水\n（结算后显示）"
 	# 棋盘
