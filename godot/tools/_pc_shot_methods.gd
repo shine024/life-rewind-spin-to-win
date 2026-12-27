@@ -40,5 +40,20 @@ func _initialize() -> void:
 		await process_frame
 	var img: Image = main.get_viewport().get_texture().get_image()
 	img.save_png(ProjectSettings.globalize_path("res://ui_review/pc_methods.png"))
+
+	# B31：背包合并托盘帧（升包 + 直放两件：2×2 大托盘触出口 / 2×1 横托盘，验证合并渲染）
+	var s2: Dictionary = G.state
+	s2.bag.level = 2.0
+	var pr1: Dictionary = G.F.place_bag_item(s2, "bookset", 0, 0, false)
+	var pr2: Dictionary = G.F.place_bag_item(s2, "gym", 2, 1, true)
+	print("bag place: %s %s" % [str(pr1.get("ok")), str(pr2.get("ok"))])
+	var bag_layer: Control = main.get_node("BagLayer")
+	methods_layer.visible = false
+	bag_layer.visible = true
+	main._bag_refresh(bag_layer)
+	for i in range(12):
+		await process_frame
+	var img2: Image = main.get_viewport().get_texture().get_image()
+	img2.save_png(ProjectSettings.globalize_path("res://ui_review/pc_bag.png"))
 	print("METHODS_SHOT_DONE")
 	quit(0)

@@ -39,7 +39,7 @@ func _build_static_ui() -> void:
 	add_child(paper)
 	move_child(paper, 0)
 	# 分区容器（B29：顶/底栏=墨底框架，其余=纸白卡）
-	var top := _panel("TopBar", Vector2(0, 0), Vector2(1280, 56), "ink")
+	var top := _panel("TopBar", Vector2(0, 0), Vector2(1280, 64), "ink")   # B31：徽章 46px 需 64 高
 	var board_wrap := _panel("BoardWrap", Vector2(16, 64), Vector2(560, 552))
 	var right := _panel("Supervision", Vector2(584, 64), Vector2(680, 552))
 	var bottom := _panel("BottomDock", Vector2(0, 624), Vector2(1280, 96), "ink")
@@ -184,20 +184,89 @@ func _button(parent: Control, text: String, font_size: int, bg: Color, fg: Color
 	return b
 
 
-# ---- 顶栏（B29：墨底框架 + 属性药丸 chip）----
-## 墨底上的药丸 chip：返回内层 Label（调用方持引用改 text/颜色）
-func _chip(parent: Control, txt: String, fg: Color = Color("f5efdd"), font_size: int = 13) -> Label:
-	var pill := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("3d372d")
-	sb.set_corner_radius_all(9)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 3
-	sb.content_margin_bottom = 3
-	pill.add_theme_stylebox_override("panel", sb)
-	parent.add_child(pill)
-	return _label(pill, txt, font_size, fg)
+# ---- 顶栏（B31：徽章化——属性圆徽章/状态小金环/习惯方法方牌章）----
+## 圆徽章：返回 {root, num(角标 Label), ring(外环 Panel)}；dia=直径；tag=左上角中文小标签
+func _badge(parent: Control, icon: String, dia: float, ring_color: Color, tag: String = "") -> Dictionary:
+	var root := Control.new()
+	root.custom_minimum_size = Vector2(dia, dia)
+	root.size = Vector2(dia, dia)
+	parent.add_child(root)
+	var ring := Panel.new()
+	var rsb := StyleBoxFlat.new()
+	rsb.bg_color = Color("3d372d")
+	rsb.set_corner_radius_all(int(dia / 2.0))
+	rsb.set_border_width_all(3)
+	rsb.border_color = ring_color
+	ring.add_theme_stylebox_override("panel", rsb)
+	ring.position = Vector2.ZERO
+	ring.size = Vector2(dia, dia)
+	root.add_child(ring)
+	var ic := _label(ring, icon, int(dia * 0.36), Color("f5efdd"))
+	ic.position = Vector2.ZERO
+	ic.size = Vector2(dia, dia)
+	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ic.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# 数值角标牌（右下，悬挂出徽章缘）
+	var plate := PanelContainer.new()
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = Color("25211a")
+	psb.border_color = Color("d4b95e")
+	psb.set_border_width_all(1)
+	psb.set_corner_radius_all(7)
+	psb.content_margin_left = 4
+	psb.content_margin_right = 4
+	psb.content_margin_top = 0
+	psb.content_margin_bottom = 0
+	plate.add_theme_stylebox_override("panel", psb)
+	root.add_child(plate)
+	var num := _label(plate, "0", 11, Color("f5efdd"))
+	plate.reset_size()
+	plate.position = Vector2(dia - plate.size.x * 0.5, dia - plate.size.y * 0.55)
+	if tag != "":
+		var tagl := _label(root, tag, 10, Color("d8d2c2"))
+		tagl.position = Vector2(-4, -9)
+	return {"root": root, "num": num, "ring": ring}
+
+
+## 方牌章（习惯/方法）：返回 {root, num}；gold=金边点亮，red=红边负面
+func _square_badge(parent: Control, icon: String, gold: bool, red: bool, tag: String = "") -> Dictionary:
+	var root := Control.new()
+	root.custom_minimum_size = Vector2(42, 42)
+	root.size = Vector2(42, 42)
+	parent.add_child(root)
+	var ring := Panel.new()
+	var rsb := StyleBoxFlat.new()
+	rsb.bg_color = Color("3d372d")
+	rsb.set_corner_radius_all(12)
+	rsb.set_border_width_all(3)
+	rsb.border_color = Color("b83730") if red else (Color("d4b95e") if gold else Color("5a8ab4"))
+	ring.add_theme_stylebox_override("panel", rsb)
+	ring.position = Vector2.ZERO
+	ring.size = Vector2(42, 42)
+	root.add_child(ring)
+	var ic := _label(ring, icon, 17, Color("f5efdd"))
+	ic.position = Vector2.ZERO
+	ic.size = Vector2(42, 42)
+	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ic.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var num: Variant = null
+	if tag != "":
+		var plate := PanelContainer.new()
+		var psb := StyleBoxFlat.new()
+		psb.bg_color = Color("25211a")
+		psb.border_color = Color("d4b95e") if gold else Color("8a9a6b")
+		psb.set_border_width_all(1)
+		psb.set_corner_radius_all(7)
+		psb.content_margin_left = 4
+		psb.content_margin_right = 4
+		psb.content_margin_top = 0
+		psb.content_margin_bottom = 0
+		plate.add_theme_stylebox_override("panel", psb)
+		root.add_child(plate)
+		num = _label(plate, tag, 11, Color("f5efdd"))
+		plate.reset_size()
+		plate.position = Vector2(42 - plate.size.x * 0.5, 42 - plate.size.y * 0.55)
+	return {"root": root, "num": num}
 
 
 func _build_top(top: Control) -> void:
@@ -206,16 +275,32 @@ func _build_top(top: Control) -> void:
 	hb.add_theme_constant_override("separation", 8)
 	top.add_child(hb)
 	var stage_lbl := _label(hb, "初一·七年级\n第1周/12 · 第1世", 12, Color("f5efdd"))
-	stage_lbl.custom_minimum_size = Vector2(148, 0)
+	stage_lbl.custom_minimum_size = Vector2(118, 0)
 	stage_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# 五属性圆徽章（越阈砖红环+红光，见 _refresh）
 	var stat_lbls: Array = []
+	var stat_rings: Array = []
 	for icon in ["💪", "🧠", "😊", "😰", "⚡"]:
-		stat_lbls.append(_chip(hb, "%s 50" % icon))
-	var res_lbl := _chip(hb, "💰 126", Color("e5b54b"), 14)
-	var sub_lbl := _chip(hb, "🤔12 🧩20 🎒4/20", Color("d8d2c2"), 12)
-	var icons_lbl := _label(hb, "习惯 0 项 · 方法 0/11", 12, Color("b5ad9a"))
-	icons_lbl.custom_minimum_size = Vector2(150, 0)
-	icons_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var bd := _badge(hb, icon, 46, Color("8a9a6b"))
+		stat_lbls.append(bd.num)
+		stat_rings.append(bd.ring)
+	var vsep := Control.new()
+	vsep.custom_minimum_size = Vector2(2, 38)
+	vsep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(vsep)
+	# 四状态小金环徽章（思考/逻辑/准备/积分）
+	var sub_lbls: Array = []
+	for cfg in [["🤔", "思考"], ["🧩", "逻辑"], ["🎒", "准备"], ["💰", "积分"]]:
+		var sb := _badge(hb, cfg[0], 38, Color("d4b95e"), cfg[1])
+		sub_lbls.append(sb.num)
+	var vsep2 := Control.new()
+	vsep2.custom_minimum_size = Vector2(2, 38)
+	vsep2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(vsep2)
+	# 习惯·方法方牌章区（refresh 重建：已点亮金边 / 负面红边 / 佩戴蓝环+计数）
+	var hab_row := HBoxContainer.new()
+	hab_row.add_theme_constant_override("separation", 6)
+	hb.add_child(hab_row)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(spacer)
@@ -228,10 +313,11 @@ func _build_top(top: Control) -> void:
 		_bag_refresh($BagLayer))
 	top.set_meta("stage_lbl", stage_lbl)
 	top.set_meta("stat_lbls", stat_lbls)
-	top.set_meta("stats_lbl", stat_lbls[0])   # 兼容旧 meta 名（现指首个属性 chip）
-	top.set_meta("res_lbl", res_lbl)
-	top.set_meta("sub_lbl", sub_lbl)
-	top.set_meta("icons_lbl", icons_lbl)
+	top.set_meta("stat_rings", stat_rings)
+	top.set_meta("stats_lbl", stat_lbls[0])   # 兼容旧 meta 名（现指首个属性角标）
+	top.set_meta("res_lbl", sub_lbls[3])
+	top.set_meta("sub_lbls", sub_lbls)
+	top.set_meta("hab_row", hab_row)
 
 
 # ---- 棋盘 ----
@@ -2310,48 +2396,102 @@ func _bag_refresh(layer: Control) -> void:
 	var holder: Control = layer.get_meta("grid_holder")
 	for c in holder.get_children():
 		c.queue_free()
-	var grid := GridContainer.new()
-	grid.columns = w
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
-	holder.add_child(grid)
-	for y in range(h):
+	# B31 合并托盘：一件物品 = 一整块（w×h 合并边框 + icon/名居中，触出口绿描边）；空格/出口行保留可点放置
+	var step := 48.0
+	var pad := 4.0
+	var board := Control.new()
+	board.custom_minimum_size = Vector2(w * step - pad, h * step - pad)
+	holder.add_child(board)
+	# 出口行底槽（发光绿凹槽）
+	for x in range(w):
+		var exit_slot := BagCellBtn.new()
+		exit_slot.gx = x
+		exit_slot.gy = h - 1
+		exit_slot.position = Vector2(x * step, (h - 1) * step)
+		exit_slot.size = Vector2(step - pad, step - pad)
+		exit_slot.add_theme_font_size_override("font_size", 13)
+		var xsb := StyleBoxFlat.new()
+		xsb.bg_color = Color("e4f0e0")
+		xsb.set_corner_radius_all(8)
+		xsb.set_border_width_all(2)
+		xsb.border_color = Color("2b9367")
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			exit_slot.add_theme_stylebox_override(st, xsb)
+		exit_slot.text = "⬇"
+		exit_slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		board.add_child(exit_slot)
+		exit_slot.drop_at.connect(func(px, py): _on_bag_place(layer, px, py))
+		if placing != "":
+			var ex := x
+			exit_slot.pressed.connect(func(): _on_bag_place(layer, ex, h - 1))
+	# 空格按钮（非出口行）
+	for y in range(h - 1):
 		for x in range(w):
 			var key := "%d,%d" % [x, y]
+			if occupied.has(key):
+				continue
 			var cellbtn := BagCellBtn.new()
 			cellbtn.gx = x
 			cellbtn.gy = y
-			cellbtn.custom_minimum_size = Vector2(44, 44)
+			cellbtn.position = Vector2(x * step, y * step)
+			cellbtn.size = Vector2(step - pad, step - pad)
 			cellbtn.add_theme_font_size_override("font_size", 13)
 			var sb := StyleBoxFlat.new()
-			sb.set_corner_radius_all(6)
-			if occupied.has(key):
-				var uid: String = occupied[key]
-				cellbtn.occupied_uid = uid
-				sb.bg_color = uid_color[uid]
-				sb.set_border_width_all(1)
-				sb.border_color = Color("25211a")
-				var d: Dictionary = F.BAG_EQUIPS.get(uid, {})
-				cellbtn.text = str(d.get("icon", "?")) if anchor.has(key) else ""
-				cellbtn.tooltip_text = "%s（触底边出口才生效；双击取回）" % str(d.get("name", uid))
-			else:
-				sb.bg_color = Color("fffdf8")
-				var outlet := (y == h - 1)
-				sb.set_border_width_all(2 if outlet else 1)
-				sb.border_color = Color("2b9367") if outlet else Color("d2cdc0")
-				cellbtn.text = "·"
-			cellbtn.add_theme_stylebox_override("normal", sb)
-			cellbtn.add_theme_stylebox_override("hover", sb)
-			cellbtn.add_theme_stylebox_override("pressed", sb)
-			cellbtn.add_theme_stylebox_override("disabled", sb)
-			grid.add_child(cellbtn)
-			if cellbtn.occupied_uid != "":
-				var uid2 := cellbtn.occupied_uid
-				cellbtn.pressed.connect(func(): _on_bag_occupied(layer, uid2))
-			else:
-				cellbtn.drop_at.connect(func(px, py): _on_bag_place(layer, px, py))
-				if placing != "":
-					cellbtn.pressed.connect(func(): _on_bag_place(layer, x, y))
+			sb.bg_color = Color("efe9d8")
+			sb.set_corner_radius_all(8)
+			sb.set_border_width_all(1)
+			sb.border_color = Color("d2c9b2")
+			for st in ["normal", "hover", "pressed", "disabled"]:
+				cellbtn.add_theme_stylebox_override(st, sb)
+			cellbtn.text = "·"
+			cellbtn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			board.add_child(cellbtn)
+			cellbtn.drop_at.connect(func(px, py): _on_bag_place(layer, px, py))
+			if placing != "":
+				var px2 := x
+				var py2 := y
+				cellbtn.pressed.connect(func(): _on_bag_place(layer, px2, py2))
+	# 物品托盘块（叠在空格层之上）
+	for p in placed:
+		var uid: String = str(p.get("id"))
+		var d: Dictionary = F.BAG_EQUIPS.get(uid, {})
+		var iw := int(float(d.get("w", 1)))
+		var ih := int(float(d.get("h", 1)))
+		if int(float(p.get("rot", 0))) == 1:   # B31：旋转后宽高互换（与 equip_cells 同口径）
+			var tmp := iw
+			iw = ih
+			ih = tmp
+		var px0 := int(float(p.get("x")))
+		var py0 := int(float(p.get("y")))
+		var touches_exit := (py0 + ih >= h)
+		var tray := Button.new()
+		tray.position = Vector2(px0 * step + 1, py0 * step + 1)
+		tray.size = Vector2(iw * step - pad + 2, ih * step - pad + 2)
+		var tsb := StyleBoxFlat.new()
+		tsb.bg_color = Color("fdf9ec")
+		tsb.set_corner_radius_all(10)
+		tsb.set_border_width_all(3)
+		tsb.border_color = Color("2b9367") if touches_exit else Color("25211a")
+		tsb.shadow_color = Color(0.145, 0.129, 0.102, 0.28)
+		tsb.shadow_size = 5
+		for st in ["normal", "hover", "pressed", "disabled"]:
+			tray.add_theme_stylebox_override(st, tsb)
+		tray.text = ""
+		tray.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tray.tooltip_text = "%s（%d×%d%s）——点击取回" % [str(d.get("name", uid)), iw, ih, " · 触出口生效中" if touches_exit else ""]
+		var tv := VBoxContainer.new()
+		tv.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		tv.add_theme_constant_override("separation", 0)
+		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tray.add_child(tv)
+		var tic := _label(tv, str(d.get("icon", "?")), 24 if ih > 1 else 16)
+		tic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var tnm := _label(tv, "%s %d×%d" % [str(d.get("name", uid)), iw, ih], 10, Color("4b463c"))
+		tnm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		board.add_child(tray)
+		var take_uid := uid
+		tray.pressed.connect(func(): _on_bag_occupied(layer, take_uid))
 	# 待放置区（点击选中进摆放模式；可拖拽进网格）
 	var stash_hb: HBoxContainer = layer.get_meta("stash")
 	for c in stash_hb.get_children():
@@ -2419,24 +2559,49 @@ func _refresh() -> void:
 	(top.get_meta("stage_lbl") as Label).text = "%s\n第%s周/共%s · 第%s世" % [
 		Game.F.stage_of(s).get("name", ""), str(int(s.get("round", 0))), str(int(s.get("maxRound", 0))), str(int(Game.meta.get("life", 1)))]
 	var st: Dictionary = s.get("stats", {})
-	# B29：属性写入 5 个药丸 chip（越阈红显：体力≤35 / 脑力<30 / 心情<30 / 压力≥65——burnout 同源阈值）
+	# B31：徽章化顶栏——属性角标+状态环（越阈砖红环+红光：体≤35/脑<30/情<30/压≥65，burnout 同源阈值）
 	var stat_lbls: Array = top.get_meta("stat_lbls")
-	var stat_icons: Array = ["💪", "🧠", "😊", "😰", "⚡"]
+	var stat_rings: Array = top.get_meta("stat_rings")
 	var stat_vals: Array = [int(st.get("stamina", 0)), int(st.get("brain", 0)), int(st.get("mood", 0)), int(st.get("stress", 0)), int(st.get("efficiency", 0))]
 	var stat_warn: Array = [
 		float(st.get("stamina", 0)) <= 35.0, float(st.get("brain", 0)) < 30.0,
 		float(st.get("mood", 0)) < 30.0, float(st.get("stress", 0)) >= 65.0, false]
 	for i in range(stat_lbls.size()):
 		var sl: Label = stat_lbls[i]
-		sl.text = "%s %d" % [stat_icons[i], stat_vals[i]]
-		sl.add_theme_color_override("font_color", Color("e8746a") if stat_warn[i] else Color("f5efdd"))
-	(top.get_meta("res_lbl") as Label).text = "💰 %d" % int(s.get("sp", 0))
-	(top.get_meta("sub_lbl") as Label).text = "🤔%d 🧩%d 🎒%d/20" % [
-		int(s.get("thinking", 0)), int(s.get("logic", 0)), int(s.get("prep", 0))]
-	# 方法/习惯图标
+		sl.text = str(stat_vals[i])
+		var ring: Panel = stat_rings[i]
+		var rsb: StyleBoxFlat = ring.get_theme_stylebox("panel")
+		rsb.border_color = Color("c9403a") if stat_warn[i] else Color("8a9a6b")
+		rsb.shadow_color = Color(0.79, 0.25, 0.23, 0.5) if stat_warn[i] else Color(0, 0, 0, 0)
+		rsb.shadow_size = 7 if stat_warn[i] else 0
+	(top.get_meta("res_lbl") as Label).text = str(int(s.get("sp", 0)))
+	var sub_lbls: Array = top.get_meta("sub_lbls")
+	(sub_lbls[0] as Label).text = str(int(s.get("thinking", 0)))
+	(sub_lbls[1] as Label).text = str(int(s.get("logic", 0)))
+	(sub_lbls[2] as Label).text = "%d/20" % int(s.get("prep", 0))
+	# B31 习惯·方法方牌章：已点亮金边 / 负面红边 / 佩戴蓝环+计数（refresh 重建）
+	var hab_row: HBoxContainer = top.get_meta("hab_row")
+	for c in hab_row.get_children():
+		c.queue_free()
+	var habits: Array = s.get("habits", []) if s.get("habits") is Array else []
+	var negs: Array = s.get("negativeHabits", []) if s.get("negativeHabits") is Array else []
+	for hid in habits.slice(0, 3):
+		var hd: Dictionary = Game.F.HABITS.get(str(hid), {})
+		var hb2 := _square_badge(hab_row, str(hd.get("icon", "💡")), true, false, "")
+		(hb2.root as Control).tooltip_text = "%s %s：%s" % [str(hd.get("icon", "")), str(hd.get("name", hid)), str(hd.get("desc", ""))]
+	if habits.size() > 3:
+		_label(hab_row, "+%d" % (habits.size() - 3), 11, Color("d4b95e"))
+	for nid in negs.slice(0, 2):
+		var nd: Dictionary = Game.F.NEG_HABITS.get(str(nid), {})
+		var nb := _square_badge(hab_row, "💢", false, true, "")
+		(nb.root as Control).tooltip_text = "%s：%s" % [str(nd.get("name", nid)), str(nd.get("desc", ""))]
+	if negs.size() > 2:
+		_label(hab_row, "+%d" % (negs.size() - 2), 11, Color("e8746a"))
 	var eqm: Array = s.get("equippedMethods", [])
-	var hab: Array = s.get("habits", [])
-	(top.get_meta("icons_lbl") as Label).text = "习惯 %d 项 · 方法 %d/%d 佩戴" % [hab.size(), eqm.size(), (s.get("methods") as Array).size()]
+	var eqm_n: Array = eqm if eqm is Array else []
+	var slots: int = int(Game.meta.get("equipSlots", 2))
+	var mb := _square_badge(hab_row, "🧭", false, false, "%d/%d" % [eqm_n.size(), slots])
+	(mb.root as Control).tooltip_text = "佩戴方法 %d/%d（点底栏「方法·习惯」查看）" % [eqm_n.size(), slots]
 	# 右栏
 	var right := $Supervision
 	var ev: Dictionary = s.get("weekEvent") if s.get("weekEvent") is Dictionary else {}
