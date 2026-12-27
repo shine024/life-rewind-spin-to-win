@@ -7,7 +7,14 @@ config_version=5
 config/name="重开人生：转盘逆袭"
 run/main_scene="res://scenes/main.tscn"
 config/description="Life Rewind: Spin to Win — 社畜重开人生，从小学卷到高考。网页母版 V9 冻结数值的 Godot 表现层重写。"
+config/version="1.0.0"
 config/features=PackedStringArray("4.5")
+config/icon="res://icon.png"
+
+[boot_splash]
+
+bg_color=Color(0.952941, 0.933333, 0.886275, 1)
+show_image=false
 
 [autoload]
 

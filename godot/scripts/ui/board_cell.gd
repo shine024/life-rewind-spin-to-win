@@ -77,6 +77,8 @@ func _redraw() -> void:
 	elif b != null:
 		var bid: String = str(b.get("id", ""))
 		var def: Dictionary = behaviors_cache.get(bid, {})
+		if def.is_empty():
+			def = answers_cache.get(bid, {})   # B33：考试答题牌走 ANSWER_POOL 中文名（此前裸显示英文 key）
 		txt = "%s %s" % [str(def.get("icon", "")), str(def.get("name", bid))]
 	else:
 		txt = "·"
@@ -114,8 +116,9 @@ static func play_icon(s: String) -> String:
 	return icons.get(s, "🎈")
 
 
-## 行为定义表（Main._ensure_game 注入一次）
+## 行为定义表（Main._ensure_game 注入一次）；答题牌表（考试局外圈用，B33）
 static var behaviors_cache := {}
+static var answers_cache := {}
 
 
 ## R3：8 邻域高亮开关（浅金描边；stylebox 属性变更即刻触发重绘）

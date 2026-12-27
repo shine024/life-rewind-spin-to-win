@@ -55,5 +55,25 @@ func _initialize() -> void:
 		await process_frame
 	var img2: Image = main.get_viewport().get_texture().get_image()
 	img2.save_png(ProjectSettings.globalize_path("res://ui_review/pc_bag.png"))
+
+	# B33：规则与系统说明层帧
+	bag_layer.visible = false
+	var rules_layer: Control = main.get_node("RulesLayer")
+	rules_layer.visible = true
+	for i in range(12):
+		await process_frame
+	var img3: Image = main.get_viewport().get_texture().get_image()
+	img3.save_png(ProjectSettings.globalize_path("res://ui_review/pc_rules.png"))
+	rules_layer.visible = false
+	# B33：商城弹层帧（最后一个未亲验的弹层）
+	G.shop_toggle(true)
+	main._shop_refresh(main.get_node("ShopLayer"))
+	main.get_node("ShopLayer").visible = true
+	for i in range(12):
+		await process_frame
+	var img4: Image = main.get_viewport().get_texture().get_image()
+	img4.save_png(ProjectSettings.globalize_path("res://ui_review/pc_shop.png"))
+	main.get_node("ShopLayer").visible = false
+	G.shop_toggle(false)
 	print("METHODS_SHOT_DONE")
 	quit(0)

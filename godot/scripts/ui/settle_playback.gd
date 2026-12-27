@@ -317,6 +317,7 @@ func _spawn_float(step: Dictionary, rect: Rect2) -> void:
 # ============ 横幅步（习惯点亮/负面固化） ============
 func _do_banner(step: Dictionary) -> void:
 	var bad := str(step.get("tone", "bad")) == "bad"
+	_play_sfx("bad" if bad else "habit")   # B33：点亮琶音 / 负向闷响
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = INK
@@ -346,6 +347,19 @@ func _do_banner(step: Dictionary) -> void:
 
 
 # ============ 收尾/清场 ============
+## B33 横幅音效：一次性 player（流缺失静默跳过；headless 无声不炸）
+func _play_sfx(key: String) -> void:
+	var path := "res://assets/sfx/%s.wav" % key
+	if not ResourceLoader.exists(path):
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = load(path)
+	p.volume_db = -5.0
+	p.finished.connect(p.queue_free)
+	add_child(p)
+	p.play()
+
+
 func _finish() -> void:
 	_master = null
 	_arcs = []

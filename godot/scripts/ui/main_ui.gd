@@ -8,12 +8,30 @@ const SettlePlaybackScript := preload("res://scripts/ui/settle_playback.gd")
 
 var board_cells: Array = []   # 25 个 Panel
 var settle_playback = null   # B28 结算连锁演出层（棋盘区 overlay；SettlePlaybackScript 实例。注：--script 模式 class_name 不入全局缓存，勿用类名注解）
+var sfx_streams := {}   # B33 最简音效（godot/assets/sfx/ 程序生成 wav）
+
+
+## B33 音效：一次性 player 播完自焚；流缺失（未导入/缺文件）静默跳过
+func _sfx(key: String, vol_db: float = -6.0) -> void:
+	if not sfx_streams.has(key):
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = sfx_streams[key]
+	p.volume_db = vol_db
+	p.finished.connect(p.queue_free)
+	add_child(p)
+	p.play()
 var cells_by_idx := {}
 var rng_ui := RandomNumberGenerator.new()
 var stage_band: Control   # R9.1 演出带常驻卡（Supervision 流内，非浮层）
 
 
 func _ready() -> void:
+	# B33 最简音效：预载（缺失文件自动跳过）
+	for k in ["ui_click", "chime", "habit", "bad", "spin"]:
+		var path := "res://assets/sfx/%s.wav" % k
+		if ResourceLoader.exists(path):
+			sfx_streams[k] = load(path)
 	_ensure_game()
 	Game.main_ui = self   # R9：Game.play_stage 桥用（headless verify 经 Game 直驱演出带）
 	Game.state_changed.connect(_refresh)
@@ -21,12 +39,20 @@ func _ready() -> void:
 	Game.stage_event.connect(_show_stage_event)
 	Game.stage_event.connect(func(_t, _tone): (stage_band.get_node("Timer") as Timer).start())
 	_build_static_ui()
+	# B33 上线收口：启动流——有档续玩，无档开新世（此前无 boot 流程，F5 直进空壳层）
+	if Game.state.is_empty():
+		if not Game.continue_run():
+			Game.start_new_life()
 	_refresh()
 
 
 func _ensure_game() -> void:
-	# BoardCell 需要 behavior 表
+	# BoardCell 需要 behavior 表 + 答题牌表（考试局外圈，B33 中文名）
 	BoardCellScript.behaviors_cache = Game.F.BEHAVIORS
+	var ans := {}
+	for a in Game.F.ANSWER_POOL:
+		ans[str(a.get("id"))] = a
+	BoardCellScript.answers_cache = ans
 
 
 # ============ 静态骨架（v7 定案坐标） ============
@@ -45,6 +71,7 @@ func _build_static_ui() -> void:
 	var bottom := _panel("BottomDock", Vector2(0, 624), Vector2(1280, 96), "ink")
 	var prologue := _panel("PrologueLayer", Vector2(0, 0), Vector2(1280, 720), "bare")
 	prologue.mouse_filter = Control.MOUSE_FILTER_STOP
+	prologue.visible = false   # B33：默认隐藏（启动流就绪前不露出空层；_refresh 按 phase 置显）
 	_build_top(top)
 	_build_board(board_wrap)
 	# B28 结算连锁演出层：rect 覆盖棋盘区（与 BoardWrap 同位）、后 add_child 置于 board_cells 之上
@@ -84,6 +111,10 @@ func _build_static_ui() -> void:
 	_build_bag(bag_layer)
 	_build_methods(methods_layer)
 	_build_subject_pick(subject_layer)
+	# B33 上线收口：规则与系统说明层（⚙系统入口；此前 Godot 无任何玩法说明，web 规则页镜像精简版）
+	var rules_layer := _panel("RulesLayer", Vector2(90, 60), Vector2(1100, 600))
+	rules_layer.visible = false
+	_build_rules(rules_layer)
 	# R7 epilogue 尾声幕（全屏黑场，盖 EndingLayer）
 	var epilogue_layer := _panel("EpilogueLayer", Vector2(0, 0), Vector2(1280, 720), "bare")
 	epilogue_layer.visible = false
@@ -180,6 +211,7 @@ func _button(parent: Control, text: String, font_size: int, bg: Color, fg: Color
 	b.add_theme_stylebox_override("disabled", sb_d)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.pressed.connect(_sfx.bind("ui_click"))   # B33：全按钮统一点击音
 	parent.add_child(b)
 	return b
 
@@ -305,7 +337,8 @@ func _build_top(top: Control) -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(spacer)
 	var sys_btn := _button(hb, "⚙ 系统", 13, Color("4b4437"), Color("f5efdd"))
-	sys_btn.pressed.connect(func(): pass)
+	sys_btn.pressed.connect(func():
+		$RulesLayer.visible = not $RulesLayer.visible)   # B33：规则与系统说明（原死占位）
 	var bag_btn := _button(hb, "🎒 背包", 13, Color("4b4437"), Color("f5efdd"))
 	bag_btn.pressed.connect(func():
 		Game.ui_flags.bag_open = true
@@ -796,7 +829,9 @@ func _on_draw_pressed() -> void:
 
 
 func _on_settle() -> void:
-	if not Game.settle_current_round():
+	if Game.settle_current_round():
+		_sfx("chime")   # B33：结算钟音
+	else:
 		Game.stage_event.emit("本周已经结算过了", "info")
 
 
@@ -817,6 +852,7 @@ func _board_spin_anim() -> void:
 	if board_lock:
 		return
 	board_lock = true
+	_sfx("spin", -8.0)   # B33：轮盘棘轮音
 	for i in range(board_cells.size()):
 		var c: Control = board_cells[i]
 		c.pivot_offset = c.size / 2.0
@@ -1518,7 +1554,10 @@ func _choice_show() -> void:
 	var y := 0.0
 	for o in (ev.get("options") if ev.get("options") is Array else []):
 		var oid := str(o.get("id"))
-		var btn := _button(menu, "%s（%s）" % [str(o.get("label")), str(o.get("fx"))], 14, Color("2a251d"), Color("f7f2e6"))
+		# B33 修：对齐 web——按钮文案 = label + desc（此前误拼原始 fx 字典，玩家看到内部结构）
+		var olabel := str(o.get("label", oid))
+		var odesc := str(o.get("desc", ""))
+		var btn := _button(menu, olabel if odesc == "" else "%s\n%s" % [olabel, odesc], 14, Color("2a251d"), Color("f7f2e6"))
 		btn.position = Vector2(0, y)
 		y += 56.0
 		btn.pressed.connect(func(): _choice_pick(oid))
@@ -1707,7 +1746,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# 弹层优先：Esc 依层关闭（KeepLayer 除外——无重开入口，Esc 关掉会卡死跨世流程）
 	# ChoiceLayer 关闭后由 _refresh 的 choice_pending 分支复开，安全
-	for layer_name in ["ShopLayer", "BagLayer", "MethodsLayer", "ChoiceLayer", "ResultLayer", "SchoolLayer", "TrackLayer"]:
+	for layer_name in ["ShopLayer", "BagLayer", "MethodsLayer", "ChoiceLayer", "ResultLayer", "SchoolLayer", "TrackLayer", "RulesLayer"]:
 		var layer: Control = get_node_or_null(NodePath(layer_name))
 		if layer != null and layer.visible:
 			if key == KEY_ESCAPE:
@@ -2034,6 +2073,120 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 
 
 # ---- 科目选取层（R5：冲刺卡/准备冲刺共用，对齐 web exam 左栏三科按钮）----
+# ---- 规则与系统说明（B33 上线收口：web 规则页镜像精简版；数据表从引擎表直读，零硬编码数值） ----
+func _rules_section(vb: VBoxContainer, title: String) -> VBoxContainer:
+	var h := _label(vb, title, 15, Color("b83730"))
+	vb.add_child(h)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 3)
+	vb.add_child(body)
+	return body
+
+
+func _rules_row(parent: Control, txt: String) -> void:
+	var l := _label(parent, txt, 12, Color("3a352c"))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(0, 0)
+
+
+func _rules_table(parent: Control, rows: Array) -> void:
+	for r in rows:
+		_rules_row(parent, "%s　%s" % [str(r[0]), str(r[1])])
+
+
+func _build_rules(layer: Control) -> void:
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf6ec")
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(3)
+	sb.border_color = Color("25211a")
+	sb.set_content_margin_all(16)
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	card.add_child(vb)
+	var head := HBoxContainer.new()
+	vb.add_child(head)
+	_label(head, "📖 规则与系统说明", 20)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	var close_btn := _button(head, "✕ 关闭", 14, Color("b83730"), Color("fffdf8"))
+	close_btn.pressed.connect(func(): layer.visible = false)
+	_label(vb, "《重开人生：转盘逆袭》PC 版 1.0 · 初一到高三 5 学段 · 每世约 12–15 分钟 · 13 种结局 · 学段资产跨世继承", 12, Color("857c6d"))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(body)
+
+	var F = Game.F
+	# 一、核心循环
+	var s1 := _rules_section(body, "一、核心循环")
+	_rules_row(s1, "序章 → 5 学段（初一/初二三/高一/高二/高三）日常周 → 期中期末考试 → 升学选校 → 高考 → 结局（13 种）→ 尾声 → 下一世。每周：摇盘落位 → 经营（定向抽取/消耗品/背包/任务/商城）→ 结算本周。")
+	# 二、周回合
+	var s2 := _rules_section(body, "二、周回合与转盘")
+	_rules_row(s2, "中央 3×3 = 周课表课时 + 玩耍格；外圈 12 格 = 习惯池行为随机落位（负向优先落邻接课时最少格、正向最多格）；四角 = 佩戴的学习方法。定向抽取每周 1 次免费、20 积分可再抽；周事件 35% 正面；系统任务每周 1 单（警告任务拒绝 → 效率 -10）。结算后盘面逐格连锁演出，旁白见右下小剧场。")
+	# 三、结算
+	var s3 := _rules_section(body, "三、结算与阈值")
+	_rules_row(s3, "课时经验 = 基础 × 行为等效 × 属性修正 × 方法倍率 × 习惯倍率 × 事件修正。体力<30 疲惫（行为 ×0.7）、脑力<30 脑雾（经验 ×0.7）、压力>85 崩溃（思考减半）、心情<30 厌学。结算产出经验/积分/思考/属性，逐格数字见盘面飘字。")
+	# 四、行为邻接表
+	var s4 := _rules_section(body, "四、行为（外圈落位）")
+	var brows: Array = []
+	for bid in F.BEHAVIORS:
+		var bd: Dictionary = F.BEHAVIORS[bid]
+		brows.append(["%s %s" % [str(bd.get("icon", "")), str(bd.get("name", bid))], str(bd.get("desc", ""))])
+	_rules_table(s4, brows)
+	# 五、背包
+	var s5 := _rules_section(body, "五、背包（装备占格 · 出口行）")
+	_rules_row(s5, "装备按形状占格（可旋转），任意格触到「底边绿框出口行」才生效；同类最多 2 件；背包扩容在商城购买。")
+	var grous: Array = []
+	for gid in F.BAG_EQUIPS:
+		var gd: Dictionary = F.BAG_EQUIPS[gid]
+		grous.append(["%s %s（%d×%d · %d 积分）" % [str(gd.get("icon", "")), str(gd.get("name", gid)), int(float(gd.get("w", 1))), int(float(gd.get("h", 1))), int(float(gd.get("price", 0)))], str(gd.get("desc", ""))])
+	_rules_table(s5, grous)
+	# 六、习惯
+	var s6 := _rules_section(body, "六、习惯（自动点亮 · 跨周跨学段）")
+	_rules_row(s6, "正向行为每邻接 1 格有效课时 +1 点（单周每行为最多 3 点），满 4 点自动点亮；通用习惯：时间管理（锁定/重摇类操作）、错题复盘（课表含自习）、运动习惯（体育运动格）。")
+	var hab_rows: Array = []
+	for hid in F.HABITS:
+		var hd: Dictionary = F.HABITS[hid]
+		var exam := str(hd.get("examDesc", ""))
+		hab_rows.append(["%s %s" % [str(hd.get("icon", "")), str(hd.get("name", hid))], str(hd.get("desc", "")) + (("　期末：" + exam) if exam != "" else "")])
+	_rules_table(s6, hab_rows)
+	# 七、负面
+	var s7 := _rules_section(body, "七、负面系统（固化 · 阈值 · 根治）")
+	_rules_row(s7, "负向行为邻接课时纠缠累计满 4 点固化；订正贴/错题本移除来源行为且池中清空时解除固化并转化为思考 +2。")
+	var neg_rows: Array = []
+	for nid in F.NEG_HABIT_ORDER:
+		var nd: Dictionary = F.NEG_HABITS.get(nid, {})
+		neg_rows.append(["%s %s" % [str(nd.get("icon", "")), str(nd.get("name", nid))], str(nd.get("desc", ""))])
+	_rules_table(s7, neg_rows)
+	# 八、方法
+	var s8 := _rules_section(body, "八、学习方法（组合解锁 · 佩戴四角）")
+	_rules_row(s8, "满足组合条件自动解锁；佩戴后进入四角获得盘内倍率，未佩戴只保留盘外小加成；条件再达成攒顿悟进度升级。")
+	var mrows: Array = []
+	for mid in F.METHOD_ORDER:
+		var md: Dictionary = F.METHODS.get(mid, {})
+		var ud: Dictionary = F.METHOD_UNLOCK.get(mid, {})
+		mrows.append(["%s %s" % [str(md.get("icon", "")), str(md.get("name", mid))], str(ud.get("desc", "初始解锁")) + "　" + str(md.get("desc", ""))])
+	_rules_table(s8, mrows)
+	# 九、考试
+	var s9 := _rules_section(body, "九、期末考试与录取")
+	_rules_row(s9, "语数英各 1000 分；单题得分 = 基础 × 冲刺 × 等级系数 × 思考 × 属性修正 × 佩戴方法 × 习惯 × 邻接答题牌。答题牌与题目相邻才提供加成；考前冲刺耗 3 准备度指定单科 ×1.1（每场 1 次）。准备度每周「无负向落位 + 压力≤50 + 心情≥50」+1，上限 20，跨学段继承。")
+	# 十、跨世与结局
+	var s10 := _rules_section(body, "十、跨世继承与结局")
+	_rules_row(s10, "学段结算继承：属性偏移/思考/知识等级/习惯/方法/背包/准备度。13 种结局（含隐藏）由最终学历、最强科、习惯数、心态等推导；结局后「带什么回下一世」三科选一免修。")
+	# 键盘
+	var s11 := _rules_section(body, "键盘操作")
+	_rules_row(s11, "F11 全屏 ｜ 空格·回车 = 主按钮（结算/推进）｜ Esc 关弹层 ｜ 序章 Space/Enter 快进 ｜ 小剧场点击跳过。")
+
+
 func _build_subject_pick(layer: Control) -> void:
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2565,7 +2718,7 @@ func _refresh() -> void:
 	if s.is_empty() or s.get("stats") == null or not s.get("board") is Array:
 		return  # 空态（未开局）不刷新
 	var top := $TopBar
-	(top.get_meta("stage_lbl") as Label).text = "%s\n第%s周/共%s · 第%s世" % [
+	(top.get_meta("stage_lbl") as Label).text = "序章\n· 第%s世" % str(int(Game.meta.get("life", 1))) if str(s.get("phase")) == "story" else "%s\n第%s周/共%s · 第%s世" % [
 		Game.F.stage_of(s).get("name", ""), str(int(s.get("round", 0))), str(int(s.get("maxRound", 0))), str(int(Game.meta.get("life", 1)))]
 	var st: Dictionary = s.get("stats", {})
 	# B31：徽章化顶栏——属性角标+状态环（越阈砖红环+红光：体≤35/脑<30/情<30/压≥65，burnout 同源阈值）
@@ -2635,6 +2788,9 @@ func _refresh() -> void:
 	for i in range(25):
 		var data: Dictionary = board[i] if i < board.size() else {}
 		board_cells[i].setup(i, data)
+	# B33：离开日常周（进考试/结算页）时停掉残留的结算连锁演出（此前飘字会叠到考试盘上）
+	if settle_playback.playing and str(s.get("phase")) != "daily":
+		settle_playback._skip()
 	# R9 演出带：头行刷新（课表计数 + 周事件）
 	_stage_head_refresh(s)
 	var band := stage_band

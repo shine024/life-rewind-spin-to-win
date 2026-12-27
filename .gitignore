@@ -7,3 +7,5 @@ dbg_*.txt
 _tmp*
 .zcode-site/
 _wo_*.md
+godot/release/
+godot/builds/
