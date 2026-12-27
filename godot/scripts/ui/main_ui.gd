@@ -1764,7 +1764,7 @@ func _build_methods(layer: Control) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 24)
 	vb.add_child(head)
-	_label(head, "🧭 学习方法配置", 22)
+	_label(head, "🧭 方法 · 习惯", 22)
 	var slots_lbl := _label(head, "", 14, Color("9e711c"))
 	slots_lbl.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_label(vb, "方法位于盘外技能树：满足组合条件自动解锁；佩戴后进入四角获得盘内倍率，未佩戴只保留盘外小加成。", 12, Color("857c6d"))
@@ -1776,6 +1776,29 @@ func _build_methods(layer: Control) -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
 	var foot := HBoxContainer.new()
+	# B29c：习惯栏并入方法弹层（此前习惯只有顶栏计数与演出，无集中查看处）
+	var habit_card := PanelContainer.new()
+	var hsb := StyleBoxFlat.new()
+	hsb.bg_color = Color("faf6ea")
+	hsb.border_color = Color("ddd3bd")
+	hsb.set_border_width_all(1)
+	hsb.set_corner_radius_all(9)
+	hsb.content_margin_left = 10
+	hsb.content_margin_right = 10
+	hsb.content_margin_top = 5
+	hsb.content_margin_bottom = 6
+	habit_card.add_theme_stylebox_override("panel", hsb)
+	vb.add_child(habit_card)
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 4)
+	habit_card.add_child(hv)
+	var habit_head := _label(hv, "💡 习惯栏", 12, Color("9e711c"))
+	var habit_flow := FlowContainer.new()
+	habit_flow.add_theme_constant_override("h_separation", 4)
+	habit_flow.add_theme_constant_override("v_separation", 4)
+	hv.add_child(habit_flow)
+	layer.set_meta("habit_head", habit_head)
+	layer.set_meta("habit_flow", habit_flow)
 	vb.add_child(foot)
 	var close_btn := _button(foot, "✕ 关闭", 14, Color("b83730"), Color("fffdf8"))
 	close_btn.pressed.connect(func():
@@ -1797,6 +1820,45 @@ func _methods_refresh(layer: Control) -> void:
 		c.queue_free()
 	for id in F.METHOD_ORDER:
 		list.add_child(_method_row(layer, str(id), owned, equipped, slots))
+	# B29c 习惯栏：已点亮 + 负面固化 chips（悬停看描述与期末效果）
+	var habit_head: Label = layer.get_meta("habit_head")
+	var habit_flow: FlowContainer = layer.get_meta("habit_flow")
+	for c in habit_flow.get_children():
+		c.queue_free()
+	var habits: Array = Game.state.get("habits", []) if Game.state.get("habits") is Array else []
+	var negs: Array = Game.state.get("negativeHabits", []) if Game.state.get("negativeHabits") is Array else []
+	habit_head.text = "💡 习惯栏（已点亮 %d · 负面固化 %d）" % [habits.size(), negs.size()]
+	for hid in habits:
+		habit_flow.add_child(_habit_chip(str(hid), true))
+	for nid in negs:
+		habit_flow.add_child(_habit_chip(str(nid), false))
+	if habits.is_empty() and negs.is_empty():
+		_label(habit_flow, "（还没有习惯——外圈行为与课时相邻积累点亮）", 12, Color("857c6d"))
+
+
+## 习惯 chip（对齐池子 chips 样式；正向绿/负向红，悬停出描述）
+func _habit_chip(id: String, positive: bool) -> Control:
+	var F = Game.F
+	var d: Dictionary = (F.HABITS if positive else F.NEG_HABITS).get(id, {})
+	var chip := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(6)
+	sb.set_border_width_all(1)
+	sb.bg_color = Color("e8f0e4") if positive else Color("f6e0dc")
+	sb.border_color = Color("2b9367") if positive else Color("b83730")
+	sb.content_margin_left = 7
+	sb.content_margin_right = 7
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	chip.add_theme_stylebox_override("panel", sb)
+	_label(chip, "%s %s" % [str(d.get("icon", "")), str(d.get("name", id))], 12,
+		Color("1e5b3f") if positive else Color("8c2a24"))
+	var tip := str(d.get("desc", ""))
+	var exam := str(d.get("examDesc", ""))
+	if exam != "":
+		tip += "　期末：" + exam
+	chip.tooltip_text = tip
+	return chip
 
 
 ## 单张方法卡行（对齐 web renderMethodsConfigModal：锁定显解锁条件；佩戴中加色标）

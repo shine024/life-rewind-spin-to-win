@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>B31 示意：徽章化顶栏 + 可变形物品栏</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"Microsoft YaHei",system-ui,sans-serif; }
+  body { background:#171410; padding:16px 0 0; }
+  .wrap { width:1280px; margin:0 auto; }
+  .screen { position:relative; width:1280px; height:720px; background:#f3eee2;
+            border:3px solid #25211a; border-radius:6px; overflow:hidden; }
+  /* ═══ 徽章化顶栏 ═══ */
+  .top { position:absolute; left:0; top:0; width:1280px; height:64px; background:#2a2620;
+         display:flex; align-items:center; gap:10px; padding:0 12px; }
+  .stage-name { color:#f5efdd; font-size:12px; line-height:1.35; width:120px; }
+  .badge { position:relative; width:46px; height:46px; border-radius:50%;
+           background:radial-gradient(circle at 35% 30%, #4a4235, #2a2620 70%);
+           border:3px solid; display:flex; align-items:center; justify-content:center; }
+  .badge .ic { font-size:17px; line-height:1; }
+  .badge .num { position:absolute; right:-6px; bottom:-4px; background:#25211a; border:2px solid #d4b95e;
+                color:#f5efdd; font-size:11px; font-weight:700; border-radius:8px; padding:0 5px; }
+  .badge.ok    { border-color:#8a9a6b; }
+  .badge.warn  { border-color:#c9403a; box-shadow:0 0 8px rgba(201,64,58,.55); }
+  .badge.gold  { border-color:#d4b95e; }
+  .badge small { position:absolute; left:-10px; top:-8px; background:#3d372d; color:#d8d2c2;
+                 font-size:10px; border-radius:6px; padding:0 4px; border:1px solid #55503f; }
+  .bgroup { display:flex; gap:12px; align-items:center; }
+  .vsep { width:2px; height:38px; background:#464030; border-radius:2px; }
+  .badge.sq { border-radius:12px; }
+  .ghostbtn { background:#4b4437; color:#f5efdd; border:2px solid #25211a; border-radius:10px;
+              padding:4px 12px; font-size:13px; }
+  .top .spacer { flex:1; }
+  /* ═══ 棋盘（同前版） ═══ */
+  .board { position:absolute; left:16px; top:76px; width:560px; height:540px; background:#e2dccc;
+           border:3px solid #25211a; border-radius:14px; padding:10px 14px 14px; }
+  .board-title { text-align:center; color:#9e711c; font-size:13px; margin-bottom:6px; }
+  .grid { display:grid; grid-template-columns:repeat(5,96px); gap:8px; }
+  .cell { width:96px; height:96px; border:2px solid #25211a; border-radius:10px;
+          background:#fffdf8; display:flex; align-items:center; justify-content:center;
+          font-size:12px; color:#25211a; text-align:center; line-height:1.35; }
+  .cell.habit { background:#e7edf6; } .cell.habit.empty { background:#eef1f6; color:#b9c2cf; }
+  .cell.course.empty { background:#f7f3e6; color:#d8d0bc; }
+  /* ═══ 右栏（同前版） ═══ */
+  .right { position:absolute; left:584px; top:76px; width:680px; height:540px; background:#fffdf8;
+           border:2px solid #25211a; border-radius:12px; padding:8px 10px;
+           display:flex; flex-direction:column; gap:6px; }
+  .card { background:#faf6ea; border:1px solid #ddd3bd; border-radius:9px; padding:4px 8px 6px; }
+  .card h4 { color:#9e711c; font-size:12px; margin-bottom:3px; }
+  .card .line { font-size:13px; color:#25211a; }
+  .theater { background:#fffdf8; border:2px solid #25211a; border-top:3px solid #d4b95e;
+             border-radius:10px; padding:7px 10px; flex:1; display:flex; flex-direction:column; gap:5px; }
+  .stage-square { position:relative; flex:1; background:#f7f2e4; border:2px solid #d9d0ba;
+                  border-radius:10px; overflow:hidden;
+                  background-image:linear-gradient(rgba(212,185,94,.10) 1px, transparent 1px); }
+  .bubble { position:absolute; left:14px; top:10px; background:#fffdf8; border:2px solid #25211a;
+            border-radius:10px; padding:5px 10px; font-size:12.5px; color:#25211a; }
+  .banner { position:absolute; left:50%; top:56%; transform:translate(-50%,-50%);
+            background:#25211a; border:2px solid #d4b95e; border-radius:10px;
+            padding:5px 14px; color:#f5efdd; font-size:13px; }
+  .narr { display:flex; justify-content:space-between; font-size:12px; color:#3a352c; }
+  .narr .tip { color:#b0a486; font-size:10px; }
+  /* ═══ 底栏 ═══ */
+  .bottom { position:absolute; left:0; bottom:0; width:1280px; height:60px; background:#2a2620;
+            display:flex; align-items:center; gap:10px; padding:0 14px; }
+  .bbtn { border:2px solid #25211a; border-radius:10px; padding:5px 14px; font-size:13px; }
+  .bbtn.gold { background:#e5b54b; color:#2a2620; }
+  .bbtn.ghost { background:#4b4437; color:#f5efdd; }
+  .bbtn.blue { background:#3a4d6b; color:#f7f2e6; }
+  .bbtn.red { background:#b83730; color:#fffdf8; font-size:14px; }
+  .bbtn.green { background:#2b9367; color:#f7fff9; font-size:14px; }
+  .bottom .spacer { flex:1; }
+  /* ═══ 背包弹层（第二屏块） ═══ */
+  .bag { position:relative; width:920px; height:540px; margin:14px auto 24px; background:#faf6ec;
+         border:3px solid #25211a; border-radius:16px; padding:14px 18px; }
+  .bag h3 { font-size:20px; color:#25211a; }
+  .bag .sub { color:#857c6d; font-size:12px; margin:2px 0 8px; }
+  .bagcols { display:flex; gap:16px; }
+  .baggrid { position:relative; width:400px; }
+  .brow { display:flex; gap:5px; }
+  .bcell { width:60px; height:60px; background:#efe9d8; border:2px solid #d2c9b2; border-radius:8px;
+           display:flex; align-items:center; justify-content:center; color:#c8c0aa; font-size:15px; }
+  .bcell.exit { background:#e4f0e0; border-color:#2b9367; }
+  .item { position:absolute; background:linear-gradient(160deg,#fdf9ec,#efe6cf);
+          border:3px solid #25211a; border-radius:10px; display:flex; flex-direction:column;
+          align-items:center; justify-content:center; gap:2px; box-shadow:0 3px 8px rgba(37,33,26,.28); }
+  .item .ic { font-size:26px; } .item .nm { font-size:11.5px; color:#25211a; font-weight:600; }
+  .item.exitlock { border-color:#2b9367; border-width:3px; }
+  .stash { flex:1; }
+  .stash h5 { font-size:13px; color:#9e711c; margin-bottom:5px; }
+  .schips { display:flex; flex-wrap:wrap; gap:5px; }
+  .schip { font-size:11.5px; border:1px solid #c9c0aa; background:#f4efdf; color:#4b463c;
+           border-radius:7px; padding:3px 8px; }
+  .bagfoot { display:flex; gap:10px; margin-top:10px; align-items:center; }
+  .note { position:absolute; font-size:13.5px; font-weight:700; z-index:9;
+          background:#fffdf8; border:2px solid; border-radius:8px; padding:4px 10px; line-height:1.45; }
+  .note.green { color:#1e5b3f; border-color:#2b9367; }
+  .note.gold { color:#7a5a10; border-color:#b9831f; }
+  .cap { color:#8a7d63; font-size:13px; margin:10px 4px 4px; font-weight:700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="screen">
+  <!-- 徽章化顶栏 -->
+  <div class="top">
+    <div class="stage-name">初一·七年级<br>第3周/12 · 第3世</div>
+    <div class="bgroup">
+      <div class="badge ok"><span class="ic">💪</span><span class="num">60</span></div>
+      <div class="badge ok"><span class="ic">🧠</span><span class="num">50</span></div>
+      <div class="badge ok"><span class="ic">😊</span><span class="num">63</span></div>
+      <div class="badge warn"><span class="ic">😰</span><span class="num">68</span></div>
+      <div class="badge ok"><span class="ic">⚡</span><span class="num">50</span></div>
+    </div>
+    <div class="vsep"></div>
+    <div class="bgroup">
+      <div class="badge gold" style="width:40px;height:40px;"><span class="ic" style="font-size:14px;">🤔</span><span class="num">29</span><small>思考</small></div>
+      <div class="badge gold" style="width:40px;height:40px;"><span class="ic" style="font-size:14px;">🧩</span><span class="num">20</span><small>逻辑</small></div>
+      <div class="badge gold" style="width:40px;height:40px;"><span class="ic" style="font-size:14px;">🎒</span><span class="num">1/20</span><small>准备</small></div>
+      <div class="badge gold" style="width:40px;height:40px;"><span class="ic" style="font-size:14px;">💰</span><span class="num">80</span><small>积分</small></div>
+    </div>
+    <div class="vsep"></div>
+    <div class="bgroup">
+      <div class="badge sq ok" style="width:42px;height:42px;"><span class="ic" style="font-size:16px;">👂</span><small>习惯3</small></div>
+      <div class="badge sq ok" style="width:42px;height:42px;"><span class="ic" style="font-size:16px;">📝</span></div>
+      <div class="badge sq warn" style="width:42px;height:42px;"><span class="ic" style="font-size:16px;">💢</span></div>
+      <div class="badge sq gold" style="width:42px;height:42px;"><span class="ic" style="font-size:16px;">🧭</span><span class="num">2/4</span><small>佩戴</small></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="ghostbtn">⚙ 系统</div><div class="ghostbtn">🎒 背包</div>
+  </div>
+
+  <!-- 棋盘 -->
+  <div class="board">
+    <div class="board-title">人生轮盘 · 第 3 周</div>
+    <div class="grid">
+      <div class="cell habit empty">·</div><div class="cell habit empty">·</div>
+      <div class="cell habit">👂<br>认真听讲</div><div class="cell habit empty">·</div><div class="cell habit empty">·</div>
+      <div class="cell habit empty">·</div><div class="cell">🧪<br>化学课</div><div class="cell">📕<br>语文课</div><div class="cell">⚽<br>体育课</div><div class="cell habit">✍️<br>按时作业</div>
+      <div class="cell habit">💬<br>闲聊</div><div class="cell">🎈<br>课间玩耍</div><div class="cell">📕<br>语文课</div><div class="cell habit">👂<br>认真听讲</div><div class="cell habit empty">·</div>
+      <div class="cell habit">💥<br>课间打闹</div><div class="cell">🎈<br>课间玩耍</div><div class="cell">🧲<br>物理课</div><div class="cell">📕<br>语文课</div><div class="cell habit empty">·</div>
+      <div class="cell habit empty">·</div><div class="cell habit">🌫️<br>走神发呆</div><div class="cell course empty">·</div><div class="cell habit empty">·</div><div class="cell habit empty">·</div>
+    </div>
+  </div>
+
+  <!-- 右栏 -->
+  <div class="right">
+    <div class="card"><h4>🗓 本周事件</h4><div class="line">📝 周事件：本周平静无事</div></div>
+    <div class="card"><h4>📋 督导工单</h4>
+      <div class="line">【初一】本周正向行为的邻接课时总数 ≥3——组一条 3 格链　奖励：积分 +15</div>
+    </div>
+    <div class="card"><h4>🎴 行为池</h4>
+      <div class="line" style="color:#857c6d;font-size:12px;">习惯池（10/12）—— 封顶 8 枚 + …+2</div>
+    </div>
+    <div class="theater">
+      <div class="narr"><span>🎬 小剧场　🗓️ 语文×3 数学×2 英语×2 体育×1</span><span class="tip">点击跳过</span></div>
+      <div class="stage-square">
+        <div class="bubble">「下次小测帮我占座！」<br><span style="color:#857c6d;font-size:11px;">👤 同学 · 事件旁白</span></div>
+        <div class="banner">💡 习惯点亮：「认真听讲」</div>
+      </div>
+      <div class="narr"><span class="line">👤 和同学一起值日，蹲在走廊看了会儿云</span><span></span></div>
+    </div>
+  </div>
+
+  <!-- 底栏 -->
+  <div class="bottom">
+    <div class="bbtn gold">🎰 定向抽取（免费剩 3）</div>
+    <div class="spacer"></div>
+    <div class="bbtn ghost">🛒 商城</div><div class="bbtn ghost">🧭 方法·习惯</div>
+    <div class="bbtn blue">🎲 重摇</div><div class="bbtn red">结算本周</div><div class="bbtn green">下一周 →</div>
+  </div>
+
+  <div class="note green" style="right:20px; top:78px;">顶栏徽章化：属性=圆徽章+数值角标<br>状态环色：健康米绿 / 越阈砖红发光<br>习惯·方法=方徽章（点亮金边 / 负面红边）<br>悬停徽章出详情气泡</div>
+  <div class="note gold" style="left:70px; top:96px;">棋盘/右栏/底栏布局不变，只换顶栏</div>
+</div>
+
+<div class="cap">🎒 背包弹层（可变形物品占格——引擎已支持，视觉升级为「一件物品=一整块」）：</div>
+
+<!-- 背包弹层示意 -->
+<div class="bag">
+  <h3>🎒 背包 <span style="font-size:13px;color:#857c6d;">Lv2 · 7×5　—— 底边绿框 = 出口行（装备触底才生效）</span></h3>
+  <div class="bagcols">
+    <div class="baggrid">
+      <div class="brow">
+        <div class="bcell">·</div><div class="bcell">·</div><div class="bcell">·</div><div class="bcell">·</div><div class="bcell">·</div><div class="bcell">·</div><div class="bcell">·</div>
+      </div>
+      <div class="brow">
+        <div class="bcell">·</div>
+        <div class="item" style="left:66px; top:66px; width:126px; height:126px;"><span class="ic">🗄️</span><span class="nm">书房套装 2×2</span></div>
+        <div class="bcell" style="visibility:hidden;">·</div><div class="bcell" style="visibility:hidden;">·</div>
+        <div class="bcell">·</div><div class="bcell">·</div><div class="bcell">·</div>
+      </div>
+      <div class="brow">
+        <div class="bcell">·</div><div class="bcell" style="visibility:hidden;">·</div><div class="bcell" style="visibility:hidden;">·</div><div class="bcell">·</div>
+        <div class="item" style="left:316px; top:66px; width:126px; height:61px;"><span class="ic" style="font-size:18px;">🏋️</span><span class="nm">健身角 2×1</span></div>
+        <div class="bcell" style="visibility:hidden;">·</div>
+      </div>
+      <div class="brow">
+        <div class="item exitlock" style="left:1px; top:196px; width:61px; height:126px;"><span class="ic" style="font-size:20px;">🛏️</span><span class="nm">早起床<br>1×2·出口</span></div>
+        <div class="bcell">·</div><div class="bcell">·</div><div class="bcell">·</div><div class="bcell">·</div>
+        <div class="item exitlock" style="left:316px; top:196px; width:126px; height:61px;"><span class="ic" style="font-size:18px;">📚</span><span class="nm">错题书架 2×1·出口</span></div>
+        <div class="bcell">·</div>
+      </div>
+      <div class="brow">
+        <div class="bcell exit" style="visibility:hidden;">·</div><div class="bcell">·</div><div class="bcell">·</div><div class="bcell">·</div><div class="bcell">·</div>
+        <div class="bcell exit" style="visibility:hidden;">·</div><div class="bcell exit" style="visibility:hidden;">·</div>
+      </div>
+      <div class="brow">
+        <div class="bcell exit">⬇</div><div class="bcell exit">⬇</div><div class="bcell exit">⬇</div><div class="bcell exit">⬇</div><div class="bcell exit">⬇</div><div class="bcell exit">⬇</div><div class="bcell exit">⬇</div>
+      </div>
+    </div>
+    <div class="stash">
+      <h5>仓库（未携带）</h5>
+      <div class="schips">
+        <div class="schip">🎮 游戏机（1×2）</div><div class="schip">📞 电话（1×1）</div>
+        <div class="schip">🎵 随身听（1×1）</div><div class="schip">🏫 学区房证明（2×2）</div>
+      </div>
+      <h5 style="margin-top:10px;">操作</h5>
+      <div class="schips">
+        <div class="schip">点仓库拿起 → 点格子放下</div><div class="schip">「旋转」切横竖</div>
+        <div class="schip">双击已放置物品取回</div>
+      </div>
+      <h5 style="margin-top:10px;">出口行规则</h5>
+      <div class="schips">
+        <div class="schip">装备任意格触到绿框底边才生效</div><div class="schip">背包升级 Lv↑ 网格变大</div>
+      </div>
+    </div>
+  </div>
+  <div class="bagfoot">
+    <div class="bbtn gold">卸下全部</div><div class="bbtn ghost">✕ 关闭</div>
+    <div class="note gold" style="position:static; margin-left:12px;">一件物品 = 一整块合并边框（按 w×h），不再是逐格色块</div>
+  </div>
+</div>
+
+</div>
+</body>
+</html>
