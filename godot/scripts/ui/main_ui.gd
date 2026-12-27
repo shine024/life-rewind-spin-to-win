@@ -1891,7 +1891,9 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(mid)
-	var name_txt: String = "%s Lv%s%s" % [str(m.get("name", id)), str(int(float(cur.get("lv", 1)))), "  ●佩戴中" if worn else " 🔒" if cur == null else ""]
+	# B29c 修：cur==null（未解锁）时旧代码直接 cur.get → Nil 报错整行渲染中断（老 bug，全锁列表首次开出必炸）
+	var lv_txt: String = "1" if cur == null else str(int(float(cur.get("lv", 1))))
+	var name_txt: String = "%s Lv%s%s" % [str(m.get("name", id)), lv_txt, "  ●佩戴中" if worn else " 🔒" if cur == null else ""]
 	var name_col := Color("25211a") if cur != null else Color("857c6d")
 	_label(mid, name_txt, 15, name_col)
 	if cur == null:
