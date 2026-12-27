@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>B30 示意：小剧场改方形（长条退役）</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:"Microsoft YaHei",system-ui,sans-serif; }
+  body { background:#171410; padding:20px 0 0; }
+  .screen { position:relative; width:1280px; height:720px; margin:0 auto; background:#f3eee2;
+            border:3px solid #25211a; border-radius:6px; overflow:hidden; }
+  /* ── 顶栏 ── */
+  .top { position:absolute; left:0; top:0; width:1280px; height:56px; background:#2a2620;
+         display:flex; align-items:center; gap:8px; padding:0 12px; }
+  .stage-name { color:#f5efdd; font-size:12px; line-height:1.3; width:148px; }
+  .chip { background:#3d372d; border-radius:9px; padding:3px 10px; color:#f5efdd; font-size:13px; }
+  .chip.gold { color:#e5b54b; font-size:14px; }
+  .chip.sub { color:#d8d2c2; font-size:12px; }
+  .top .spacer { flex:1; }
+  .ghostbtn { background:#4b4437; color:#f5efdd; border:2px solid #25211a; border-radius:10px;
+              padding:4px 14px; font-size:13px; }
+  /* ── 棋盘 ── */
+  .board { position:absolute; left:16px; top:64px; width:560px; height:552px; background:#e2dccc;
+           border:3px solid #25211a; border-radius:14px; padding:10px 14px 14px; }
+  .board-title { text-align:center; color:#9e711c; font-size:13px; margin-bottom:6px; }
+  .grid { position:relative; display:grid; grid-template-columns:repeat(5,96px); gap:8px; }
+  .cell { width:96px; height:96px; border:2px solid #25211a; border-radius:10px;
+          background:#fffdf8; display:flex; align-items:center; justify-content:center;
+          font-size:12px; color:#25211a; text-align:center; line-height:1.35; }
+  .cell.habit { background:#e7edf6; }
+  .cell.habit.empty { background:#eef1f6; color:#b9c2cf; }
+  .cell.method { background:#f5edd9; color:#d3bd92; }
+  .cell.course.empty { background:#f7f3e6; color:#d8d0bc; }
+  .arcs { position:absolute; left:0; top:0; width:512px; height:512px; pointer-events:none; }
+  .float { position:absolute; background:#2b9367; color:#f5efdd; font-size:12px;
+           border-radius:8px; padding:4px 8px; }
+  /* ── 右栏 ── */
+  .right { position:absolute; left:584px; top:64px; width:680px; height:552px; background:#fffdf8;
+           border:2px solid #25211a; border-radius:12px; padding:8px 10px;
+           display:flex; flex-direction:column; gap:6px; }
+  .card { background:#faf6ea; border:1px solid #ddd3bd; border-radius:9px; padding:4px 8px 6px; }
+  .card h4 { color:#9e711c; font-size:12px; font-weight:600; margin-bottom:3px; }
+  .card .line { font-size:13px; color:#25211a; }
+  .quest-btns { display:flex; gap:8px; margin-top:4px; }
+  .qbtn { border:2px solid #25211a; border-radius:10px; padding:3px 14px; font-size:13px; }
+  .qbtn.red { background:#b83730; color:#fffdf8; }
+  .qbtn.paper { background:#f3eee2; color:#25211a; }
+  .chips { display:flex; gap:4px; margin-top:3px; }
+  .pchip { font-size:11px; border-radius:6px; border:1px solid; padding:2px 7px; }
+  .pchip.pos { background:#e8f0e4; border-color:#2b9367; color:#1e5b3f; }
+  .pchip.neg { background:#f6e0dc; border-color:#b83730; color:#8c2a24; }
+  .pchip.more { background:#f0ead9; border-color:#c9c0aa; color:#857c6d; }
+  /* ── 方形小剧场 ── */
+  .theater { background:#fffdf8; border:2px solid #25211a; border-top:3px solid #d4b95e;
+             border-radius:10px; padding:7px 10px; flex:1; display:flex; flex-direction:column; gap:5px; }
+  .theater .head { color:#9e711c; font-size:12px; }
+  .stage-square { position:relative; flex:1; background:#f7f2e4; border:2px solid #d9d0ba;
+                  border-radius:10px; overflow:hidden; }
+  .bubble { position:absolute; left:14px; top:12px; max-width:300px; background:#fffdf8;
+            border:2px solid #25211a; border-radius:10px; padding:6px 10px; font-size:12.5px; color:#25211a; }
+  .bubble .who { color:#857c6d; font-size:11px; }
+  .banner { position:absolute; left:50%; top:58%; transform:translate(-50%,-50%);
+            background:#25211a; border:2px solid #d4b95e; border-radius:10px;
+            padding:6px 14px; color:#f5efdd; font-size:14px; }
+  .stagefloat { position:absolute; right:26px; top:16px; background:#2b9367; color:#f5efdd;
+                font-size:12px; border-radius:8px; padding:3px 8px; }
+  .walk { position:absolute; left:16px; bottom:6px; font-size:22px; }
+  .narr { display:flex; justify-content:space-between; align-items:center; }
+  .narr .txt { font-size:12.5px; color:#3a352c; }
+  .narr .tip { font-size:10px; color:#b0a486; }
+  /* ── 底栏 ── */
+  .bottom { position:absolute; left:0; bottom:0; width:1280px; height:64px; background:#2a2620;
+            display:flex; align-items:center; gap:10px; padding:0 14px; }
+  .bbtn { border:2px solid #25211a; border-radius:10px; padding:6px 16px; font-size:14px; }
+  .bbtn.gold { background:#e5b54b; color:#2a2620; }
+  .bbtn.ghost { background:#4b4437; color:#f5efdd; font-size:13px; }
+  .bbtn.blue { background:#3a4d6b; color:#f7f2e6; }
+  .bbtn.red { background:#b83730; color:#fffdf8; font-size:15px; }
+  .bbtn.green { background:#2b9367; color:#f7fff9; font-size:15px; }
+  .bottom .spacer { flex:1; }
+  /* ── 标注 ── */
+  .note { position:absolute; font-size:14px; font-weight:700; z-index:9;
+          background:#fffdf8; border:2px solid; border-radius:8px; padding:4px 10px; }
+  .note.red { color:#b83730; border-color:#b83730; }
+  .note.green { color:#1e5b3f; border-color:#2b9367; }
+  /* ── 页脚旧版对比 ── */
+  .oldstrip { width:1280px; margin:14px auto 24px; display:flex; align-items:center; gap:12px; }
+  .oldbox { width:1040px; height:56px; background:#6f695e; border:2px dashed #a89f8d; border-radius:10px;
+            color:#d8d2c2; display:flex; align-items:center; padding:0 14px; font-size:12px;
+            text-decoration:line-through; opacity:.75; }
+  .oldlabel { color:#e8746a; font-size:14px; font-weight:700; }
+</style>
+</head>
+<body>
+
+<div class="screen">
+  <!-- 顶栏 -->
+  <div class="top">
+    <div class="stage-name">初一·七年级<br>第3周/12 · 第3世</div>
+    <div class="chip">💪 60</div><div class="chip">🧠 50</div><div class="chip">😊 63</div>
+    <div class="chip">😰 40</div><div class="chip">⚡ 50</div>
+    <div class="chip gold">💰 80</div><div class="chip sub">🤔29 🧩20 🎒1/20</div>
+    <div class="spacer"></div>
+    <div class="ghostbtn">⚙ 系统</div><div class="ghostbtn">🎒 背包</div>
+  </div>
+
+  <!-- 棋盘（B28 数值结算主场） -->
+  <div class="board">
+    <div class="board-title">人生轮盘 · 第 3 周</div>
+    <div class="grid">
+      <div class="cell habit empty">·</div><div class="cell habit empty">·</div>
+      <div class="cell habit">👂<br>认真听讲</div><div class="cell habit empty">·</div><div class="cell habit empty">·</div>
+
+      <div class="cell habit empty">·</div>
+      <div class="cell">🧪<br>化学课</div>
+      <div class="cell">📕<br>语文课</div>
+      <div class="cell">⚽<br>体育课</div>
+      <div class="cell habit">✍️<br>按时作业</div>
+
+      <div class="cell habit">💬<br>闲聊</div>
+      <div class="cell">🎈<br>课间玩耍</div>
+      <div class="cell">📕<br>语文课</div>
+      <div class="cell habit">👂<br>认真听讲</div>
+      <div class="cell habit empty">·</div>
+
+      <div class="cell habit">💥<br>课间打闹</div>
+      <div class="cell">🎈<br>课间玩耍</div>
+      <div class="cell">🧲<br>物理课</div>
+      <div class="cell">📕<br>语文课</div>
+      <div class="cell habit empty">·</div>
+
+      <div class="cell habit empty">·</div>
+      <div class="cell habit">🌫️<br>走神发呆</div>
+      <div class="cell course empty">·</div>
+      <div class="cell habit empty">·</div>
+      <div class="cell habit empty">·</div>
+      <svg class="arcs" viewBox="0 0 512 512">
+        <path d="M 256 60 Q 262 110 258 158" stroke="#d4b95e" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <circle cx="258" cy="158" r="4" fill="#d4b95e"/>
+        <path d="M 464 158 Q 420 210 364 250" stroke="#b83730" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="7 5"/>
+        <circle cx="364" cy="250" r="4" fill="#b83730"/>
+      </svg>
+      <div class="float" style="left:196px; top:132px;">语文课 · 经验 +10.7</div>
+    </div>
+  </div>
+
+  <!-- 右栏：四卡合一屏，长条+流水卡退役 -->
+  <div class="right">
+    <div class="card">
+      <h4>🗓 本周事件</h4>
+      <div class="line">📝 周事件：本周平静无事</div>
+    </div>
+    <div class="card">
+      <h4>📋 督导工单</h4>
+      <div class="line">查目标·领发布<br>【初一】本周正向行为的邻接课时总数 ≥3——组一条 3 格链　奖励：积分 +15</div>
+      <div class="quest-btns"><div class="qbtn red">接取</div><div class="qbtn paper">跳过</div></div>
+    </div>
+    <div class="card">
+      <h4>🎴 行为池</h4>
+      <div class="line" style="color:#857c6d; font-size:12px;">习惯池（10/12）</div>
+      <div class="chips">
+        <div class="pchip pos">👂 认真听讲</div><div class="pchip pos">📝 整理笔记</div>
+        <div class="pchip pos">☀️ 晨读</div><div class="pchip neg">💥 课间打闹</div>
+        <div class="pchip neg">🌫️ 走神发呆</div><div class="pchip pos">✍️ 按时作业</div>
+        <div class="pchip pos">🙋 举手发言</div><div class="pchip pos">🌙 早睡早起</div>
+        <div class="pchip more">…+2</div>
+      </div>
+    </div>
+
+    <!-- 方形小剧场 -->
+    <div class="theater">
+      <div class="head">🎬 小剧场　🗓️ 语文×3 数学×2 英语×2 体育×1 ｜ ☀️ 期末前一周</div>
+      <div class="stage-square">
+        <div class="bubble">「下次小测帮我占座！」<div class="who">👤 同学 · 事件旁白</div></div>
+        <div class="banner">💡 习惯点亮：「认真听讲」</div>
+        <div class="stagefloat">心情 +1</div>
+        <div class="walk">🧑‍🎓</div>
+      </div>
+      <div class="narr">
+        <div class="txt">👤 和同学一起值日，扫完地两人蹲在走廊看了会儿云</div>
+        <div class="tip">点击跳过</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底栏 -->
+  <div class="bottom">
+    <div class="bbtn gold">🎰 定向抽取（免费剩 3）</div>
+    <div class="spacer"></div>
+    <div class="bbtn ghost">🛒 商城</div><div class="bbtn ghost">🧭 方法</div>
+    <div class="bbtn blue">🎲 重摇</div><div class="bbtn red">结算本周</div><div class="bbtn green">下一周 →</div>
+  </div>
+
+  <!-- 标注 -->
+  <div class="note green" style="right:18px; top:308px;">✅ 新：方形小剧场（约 256px 高）<br>只演盘面演不了的：<br>同学/家庭事件 · 任务判定 · 习惯点亮 · 系统旁白</div>
+  <div class="note green" style="left:620px; top:70px;">右栏 4 卡 &lt; 一屏，零滚动条</div>
+  <div class="note red" style="left:70px; top:308px;">数值结算 → 盘面连锁演出（B28 已有）<br>金弧=加成　红虚弧=减益　飘字=该格收益</div>
+</div>
+
+<!-- 旧版对比条 -->
+<div class="oldstrip">
+  <div class="oldbox">旧版长条演出带（82px 灰长条，右栏流末）＋ 流水卡（2 行）——长条闲置率高、流水与小剧场重复</div>
+  <div class="oldlabel">✂ 两块都退役<br>职责并入方形小剧场</div>
+</div>
+
+</body>
+</html>

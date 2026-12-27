@@ -67,6 +67,7 @@ node web/tools/probe_matrix.js                                          # 13 结
 cd web && node tools/e2e_v9.js                                          # 浏览器全流程（playwright+Chrome）
 node web/tools/sim_v9.js 20 smart                                       # 平衡 sim
 ```
+- **生图（概念图/示意图重修饰）**：管道与 key 见 `项目文件.md` 附节「生图流程」——i2i 首选（灵耀 gpt-image-2.6，结构锁死上材质），t2i 走智谱 cogview-4；脚本在 `tools/_tmp_gen_*`，产物入 `原型/生图/`
 - **分布矩阵脚本在 Temp**（`C:/Users/jianchang.tan/AppData/Local/Temp/dist_matrix.js`，5 策略×N 结局分布）——已随会话丢失风险，必要时按 §四口径重写
 - Godot 截图：`_pc_shot.gd` 模式（--script 模式手动挂 Game autoload 节点，见 verify_ui_flow 头注释）
 
