@@ -182,6 +182,11 @@ func _build_board(wrap: Control) -> void:
 		var cell = BoardCellScript.new()
 		cell.setup(i, {})
 		cell.cell_clicked.connect(_on_cell_clicked)
+		# B26 PC hover：悬停即出格说明（复用点击 tooltip 路径；lambda 按值捕获 i）
+		cell.mouse_entered.connect(func():
+			var d: Dictionary = _cell_data_now(i)
+			if not d.is_empty():
+				_show_cell_tooltip(i, d))
 		grid.add_child(cell)
 		board_cells.append(cell)
 	# 双层装裱：外框
@@ -196,6 +201,12 @@ func _build_board(wrap: Control) -> void:
 
 
 var selected_cell := -1  # 选中的行为卡格（-1 无）
+
+## B26：hover 时取当前格数据（与点击路径同源：state.board[idx]）
+func _cell_data_now(idx: int) -> Dictionary:
+	var board: Array = Game.state.get("board", []) if Game.state.get("board") is Array else []
+	return board[idx] if idx < board.size() else {}
+
 
 func _on_cell_clicked(idx: int) -> void:
 	if board_lock:
@@ -625,22 +636,39 @@ func _on_next() -> void:
 		_board_spin_anim()
 
 
-# ---- 摇盘动画（R3）----
+# ---- 摇盘动画（R3 → B26 PC 版轮盘三段式）----
 var board_lock := false
 
-## 抽取/下一周成功后：全格快闪 + 顺序弹跳（stagger 0.02s × 25 + 0.45s ≈ 0.9s），期间禁点
+## 抽取/下一周成功后：B26 轮盘演出——第一段乱序快闪+微缩（~0.64s 高速轮转感），间隙 0.1s，
+## 第二段按序波浪弹回（减速定格感，末格 ~1.49s 收），锁至二段启（~0.74s）。
+## 格子 icon 为 setup() 时动态重建的 Label（无稳定引用），故取工单授权的纯闪烁+弹跳方案。
 func _board_spin_anim() -> void:
 	if board_lock:
 		return
 	board_lock = true
+	for i in range(board_cells.size()):
+		var c: Control = board_cells[i]
+		c.pivot_offset = c.size / 2.0
+		c.modulate.a = 1.0
 	var tw := create_tween()
 	tw.set_parallel(true)
 	for i in range(board_cells.size()):
 		var c: Control = board_cells[i]
-		c.pivot_offset = c.size / 2.0
-		tw.tween_property(c, "modulate:a", 1.0, 0.30).from(0.3).set_delay(0.02 * i)
-		tw.tween_property(c, "scale", Vector2.ONE, 0.45).from(Vector2(0.92, 0.92)) \
-			.set_delay(0.02 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		var delay := 0.04 * (i % 5) + 0.02 * float(i / 5)
+		tw.tween_property(c, "modulate:a", 0.55, 0.10).set_delay(delay)
+		tw.tween_property(c, "modulate:a", 1.0, 0.10).set_delay(delay + 0.10)
+		tw.tween_property(c, "scale", Vector2(0.94, 0.94), 0.20).set_delay(delay)
+		tw.tween_property(c, "scale", Vector2.ONE, 0.20).set_delay(delay + 0.20)
+	tw.chain().tween_interval(0.10)
+	tw.chain().tween_callback(func():
+		var tw2 := create_tween()
+		tw2.set_parallel(true)
+		for i in range(board_cells.size()):
+			var c: Control = board_cells[i]
+			var delay := 0.02 * i
+			tw2.tween_property(c, "scale", Vector2(1.06, 1.06), 0.15).from(Vector2(0.9, 0.9)) \
+				.set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw2.tween_property(c, "scale", Vector2.ONE, 0.12).set_delay(delay + 0.15))
 	tw.chain().tween_callback(func(): board_lock = false)
 
 
@@ -982,6 +1010,27 @@ func _build_school(layer: Control) -> void:
 			Game.start_next_run()
 			Game.stage_event.emit("已选定学校，进入下一学段", "item"))
 
+## B26：选校行 bonus 字典 → 可读校风串（如「 · 校风：压力 -5」「 · 校风：科目经验 数学课×1.12、物理课×1.12」）
+func _bonus_readable(b: Dictionary) -> String:
+	if b.is_empty():
+		return ""
+	var names := {
+		"stress": "压力", "brain": "脑力", "mood": "心情", "stamina": "体力", "efficiency": "效率",
+		"expMult": "经验", "spMult": "积分", "subjectExp": "科目经验", "statMult": "属性",
+		"thinking": "思考", "global": "全局", "language": "语言", "special": "特长"}
+	var parts: Array = []
+	for k in b:
+		var v = b[k]
+		if v is Dictionary:
+			var sub: Array = []
+			for kk in v:
+				sub.append("%s×%s" % [BoardCellScript.subject_name(str(kk)), str(v[kk])])
+			parts.append("%s %s" % [str(names.get(k, str(k))), "、".join(sub)])
+		else:
+			parts.append("%s %s" % [str(names.get(k, str(k))), str(v)])
+	return " · 校风：" + "，".join(parts)
+
+
 func _school_refresh(layer: Control) -> void:
 	var list: VBoxContainer = layer.get_meta("list")
 	for c in list.get_children():
@@ -994,13 +1043,17 @@ func _school_refresh(layer: Control) -> void:
 	for o in opts:
 		var row := HBoxContainer.new()
 		list.add_child(row)
+		var bailed: bool = bool(o.get("bailed", false))   # B26：中考补考保底徽章镜像
+		var bail_txt: String = "🛟 保底录取 · " if bailed else ""
 		var tag := "✓ 达标" if o.eligible else "✗ 未达"
 		var col := Color("2b9367") if o.eligible else Color("b83730")
-		var info := _label(row, "%s %s %s（需 %s 分 / 总分 %s）· %s" % [
-			str(o.icon), str(o.name), tag, str(int(o.need)), str(int(o.total)), str(o.feature)], 13, col)
+		var bonus: Dictionary = o.get("bonus") if o.get("bonus") is Dictionary else {}
+		var info := _label(row, "%s%s %s %s（需 %s 分 / 总分 %s）· %s%s" % [
+			bail_txt, str(o.icon), str(o.name), tag, str(int(o.need)), str(int(o.total)), str(o.feature), _bonus_readable(bonus)], 13, col)
 		info.custom_minimum_size = Vector2(880, 0)
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var btn := _button(row, "报考", 12, Color("223b5e"), Color("f7f2e6"))
+		var btn_t: String = "🛟 保底报考" if bailed else "报考"
+		var btn := _button(row, btn_t, 12, Color("223b5e"), Color("f7f2e6"))
 		btn.disabled = not o.eligible
 		btn.pressed.connect(func():
 			layer.set_meta("pick", o.id)
@@ -1412,8 +1465,49 @@ func _epilogue_highlights() -> String:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if $EpilogueLayer.visible and event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
-		_epilogue_end()
+	# B26 PC 键盘：F11 全屏 / 尾声幕快进 / Esc 依层关闭弹层 / Space·Enter 触发主按钮
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var key: int = (event as InputEventKey).keycode
+	# F11 全屏切换（任何时刻）
+	if key == KEY_F11:
+		var w := get_window()
+		if w.mode == Window.MODE_FULLSCREEN:
+			w.mode = Window.MODE_WINDOWED
+		else:
+			w.mode = Window.MODE_FULLSCREEN
+		get_viewport().set_input_as_handled()
+		return
+	# 尾声幕：保留既有 Esc 直通；Space/Enter 快进（跳末拍）
+	if $EpilogueLayer.visible:
+		if key == KEY_ESCAPE:
+			_epilogue_end()
+			get_viewport().set_input_as_handled()
+		elif key == KEY_SPACE or key == KEY_ENTER:
+			_epilogue_tap()
+			get_viewport().set_input_as_handled()
+		return
+	# 弹层优先：Esc 依层关闭（KeepLayer 除外——无重开入口，Esc 关掉会卡死跨世流程）
+	# ChoiceLayer 关闭后由 _refresh 的 choice_pending 分支复开，安全
+	for layer_name in ["ShopLayer", "BagLayer", "MethodsLayer", "ChoiceLayer", "ResultLayer", "SchoolLayer", "TrackLayer"]:
+		var layer: Control = get_node_or_null(NodePath(layer_name))
+		if layer != null and layer.visible:
+			if key == KEY_ESCAPE:
+				if layer_name == "ShopLayer":
+					Game.shop_toggle(false)   # 走商城关闭按钮的现有路径（清 state.shop）
+				layer.visible = false
+				get_viewport().set_input_as_handled()
+			return
+	# 主按钮：Space/Enter 触发结算/推进（settle 优先，未结算时结算；已结算时推进）
+	if key == KEY_SPACE or key == KEY_ENTER:
+		var settle_b: Button = bottom_btn($BottomDock, "settle_btn")
+		var next_b: Button = bottom_btn($BottomDock, "next_btn")
+		if not settle_b.disabled:
+			settle_b.pressed.emit()
+			get_viewport().set_input_as_handled()
+		elif not next_b.disabled:
+			next_b.pressed.emit()
+			get_viewport().set_input_as_handled()
 
 # ---- 学段报告页（result 确认） ----
 func _build_result(layer: Control) -> void:

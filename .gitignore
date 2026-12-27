@@ -5,3 +5,5 @@ key/
 web/tools/state_v9_tmp.json
 dbg_*.txt
 _tmp*
+.zcode-site/
+_wo_*.md
