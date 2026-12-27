@@ -26,8 +26,8 @@
   --shadow: 0 8px 22px rgba(72, 55, 28, 0.08);
   --shadow-lg: 0 24px 64px rgba(40, 30, 12, 0.24);
   --radius: 16px;
-  --serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", "STZhongsong", serif;
-  --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", "STZhongsong", "Segoe UI Emoji", "Noto Color Emoji", "Apple Color Emoji", serif;
+  --sans: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, "Segoe UI Emoji", "Noto Color Emoji", "Apple Color Emoji", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -970,3 +970,13 @@ button, [draggable="true"] { -webkit-user-drag: element; }
 details.panel-fold > summary, details.res-fold > summary { list-style: none; }
 details.panel-fold > summary::before, details.res-fold > summary::before { content: '▸ '; color: var(--muted); }
 details[open] > summary::before { content: '▾ '; }
+
+/* B25-P2 打磨：emoji 跨平台回退 + 减动画无障碍（GPT-6 评审 P2-2/P2-3） */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
