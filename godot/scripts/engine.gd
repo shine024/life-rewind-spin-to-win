@@ -318,13 +318,22 @@ func _init(files: Dictionary) -> void:
 		{"id": "rainDay", "name": "连绵阴雨", "icon": "🌧️", "desc": "本周心情 -3"},
 	]
 	EXTRA_WEEK_EVENTS = [
-		{"id": "contestEv", "name": "竞赛机会", "icon": "🏆", "desc": "本周数学课时经验 ×1.15（数学 ≥B 时出现）", "cond": func(s): return level_of_exp(_or(s.exp.get("math"), 0.0)) >= 4.0},
-		{"id": "artFest", "name": "艺术节", "icon": "🎭", "desc": "本周心情 +10，积分 +20（有爱好时出现）", "cond": func(s): return (s.hobbies if s.hobbies else []).size() > 0},
+		{"id": "contestEv", "name": "竞赛机会", "icon": "🏆", "desc": "本周数学课时经验 ×1.15。报名还是让贤？（数学 ≥B 时出现）", "cond": func(s): return level_of_exp(_or(s.exp.get("math"), 0.0)) >= 4.0, "choices": [
+			{"id": "contest_go", "label": "报名参赛", "desc": "思考 +3、压力 +4", "fx": {"think": 3.0, "stress": 4.0}},
+			{"id": "contest_pass", "label": "专心课内", "desc": "心情 +4、积分 +10", "fx": {"mood": 4.0, "sp": 10.0}}
+		]},
+		{"id": "artFest", "name": "艺术节", "icon": "🎭", "desc": "本周心情 +10、积分 +20。登台还是幕后？（有爱好时出现）", "cond": func(s): return (s.hobbies if s.hobbies else []).size() > 0, "choices": [
+			{"id": "art_stage", "label": "登台表演", "desc": "心情 +6、体力 -4", "fx": {"mood": 6.0, "stamina": -4.0}},
+			{"id": "art_help", "label": "幕后帮忙", "desc": "同学羁绊 +1、积分 +10", "fx": {"classBond": 1.0, "sp": 10.0}}
+		]},
 		{"id": "love", "name": "早恋/暗恋", "icon": "💌", "desc": "青春期的心事：递纸条还是憋着？", "cond": func(s): return JUNIOR_PLUS.has(s.stageId), "choices": [
 			{"id": "love_note", "label": "递纸条", "desc": "心情 +10、效率 -5", "fx": {"mood": 10.0, "eff": -5.0}},
 			{"id": "love_hold", "label": "憋着", "desc": "压力 +8、思考 +2", "fx": {"stress": 8.0, "think": 2.0}}
 		]},
-		{"id": "peExam", "name": "体育中考", "icon": "🏅", "desc": "体力 ≥60：心情 +5；体力 <40：心情 -3（初三学年）", "cond": func(s): return s.stageId == "junior_y23"},
+		{"id": "peExam", "name": "体育中考", "icon": "🏅", "desc": "初三体测：突击特训还是保文化课？（体力 ≥60 结算心情 +5；<40 心情 -3）", "cond": func(s): return s.stageId == "junior_y23", "choices": [
+			{"id": "pe_train", "label": "突击特训", "desc": "体力 +6、压力 +3", "fx": {"stamina": 6.0, "stress": 3.0}},
+			{"id": "pe_keep", "label": "保文化课", "desc": "思考 +2、心情 -2", "fx": {"think": 2.0, "mood": -2.0}}
+		]},
 		# V10.2 B 批 · 年代事件线（era_year/era_month 判定；一次性事件 once 键）
 		{"id": "olympicBid", "name": "北京申奥成功", "icon": "🎆", "desc": "申奥之夜，本夜如何度过？（一次性）", "cond": func(s): return not era_once(s, "olympic") and _or(s.get("round"), 1.0) <= 2.0 and era_year(s) >= 2001, "once": "olympic", "choices": [
 			{"id": "olympic_sq", "label": "去广场欢庆", "desc": "心情 +15、全科经验 ×0.9（熬夜）", "fx": {"mood": 15.0, "expAllMult": 0.9}},
@@ -377,10 +386,22 @@ func _init(files: Dictionary) -> void:
 		]},
 	]
 	NEG_WEEK_EVENTS = [
-		{"id": "phone", "name": "沉迷手机", "icon": "📱", "neg": true, "cond": func(s): return _or0(s.counters.get("playHeavyStreak")) >= 3.0, "desc": "本周多 1 玩耍格，积分获取 -10%"},
-		{"id": "rebel", "name": "叛逆期", "icon": "😤", "neg": true, "cond": func(s): return s.stats.stress > 60.0 and s.stats.mood < 40.0, "desc": "本周行为抽取正向权重减半，心情 -2"},
-		{"id": "doubt", "name": "心魔反问", "icon": "🌀", "neg": true, "cond": func(s): return (s.negativeHabits if s.negativeHabits else []).size() >= 2, "desc": "本周思考获取减半"},
-		{"id": "cold", "name": "感冒请假", "icon": "🤧", "neg": true, "cond": func(s): return s.stats.stamina < 40.0, "desc": "本周体力 -6，行为落位少 1 张"},
+		{"id": "phone", "name": "沉迷手机", "icon": "📱", "neg": true, "cond": func(s): return _or0(s.counters.get("playHeavyStreak")) >= 3.0, "desc": "本周多 1 玩耍格、积分 -10%。上交还是躲着刷？", "choices": [
+			{"id": "phone_hand", "label": "主动上交", "desc": "思考 +2、心情 -5、压力 +3", "fx": {"think": 2.0, "mood": -5.0, "stress": 3.0}},
+			{"id": "phone_keep", "label": "躲着继续刷", "desc": "心情 +6、效率 -5", "fx": {"mood": 6.0, "eff": -5.0}}
+		]},
+		{"id": "rebel", "name": "叛逆期", "icon": "😤", "neg": true, "cond": func(s): return s.stats.stress > 60.0 and s.stats.mood < 40.0, "desc": "本周正向权重减半、心情 -2。硬刚还是冷静？", "choices": [
+			{"id": "rebel_clash", "label": "硬刚一场", "desc": "心情 +5、压力 +6", "fx": {"mood": 5.0, "stress": 6.0}},
+			{"id": "rebel_calm", "label": "冷静回避", "desc": "压力 -3、思考 +2", "fx": {"stress": -3.0, "think": 2.0}}
+		]},
+		{"id": "doubt", "name": "心魔反问", "icon": "🌀", "neg": true, "cond": func(s): return (s.negativeHabits if s.negativeHabits else []).size() >= 2, "desc": "本周思考获取减半。「我还行吗？」——硬扛还是透气？", "choices": [
+			{"id": "doubt_push", "label": "咬牙硬扛", "desc": "思考 +3、压力 +5", "fx": {"think": 3.0, "stress": 5.0}},
+			{"id": "doubt_rest", "label": "请假透气", "desc": "压力 -8、心情 +3", "fx": {"stress": -8.0, "mood": 3.0}}
+		]},
+		{"id": "cold", "name": "感冒请假", "icon": "🤧", "neg": true, "cond": func(s): return s.stats.stamina < 40.0, "desc": "本周体力 -6、落位少 1 张。卧床还是硬扛？", "choices": [
+			{"id": "cold_rest", "label": "卧床休息", "desc": "体力 +8、心情 +2", "fx": {"stamina": 8.0, "mood": 2.0}},
+			{"id": "cold_hard", "label": "带病硬扛", "desc": "思考 +2、体力 -4、压力 +3", "fx": {"think": 2.0, "stamina": -4.0, "stress": 3.0}}
+		]},
 	]
 
 
@@ -569,7 +590,7 @@ func exam_subjects_of(state: Dictionary, unit: Dictionary) -> Array:
 		for s in trk.slice(0, 3):
 			subs.append(s)
 	else:
-		subs = _or(unit.get("subjects"), ["chinese", "math", "english"])
+		subs = unit.get("subjects") if unit.get("subjects") is Array else ["chinese", "math", "english"] # V12 B21：数组同陷阱修复
 	var sch := schedule_of(state)
 	var learned: Array = []
 	for s in subs:
@@ -1670,7 +1691,7 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 	# 周随机事件（负面条件事件优先）
 	state.weekEvent = null
 	# V12 R12-1 透支暗线：burnout≥4 一次性前世闪回卡；≥7 一次性住院周
-	if false and float(_or0(state.get("burnout"))) >= 4.0 and not era_once(state, "flashback"):
+	if float(_or0(state.get("burnout"))) >= 4.0 and not era_once(state, "flashback"): # B21 排查：原 if false 潜伏雷——burnout≥4 时两侧分叉（现与 web 同构）
 		era_mark(state, "flashback")
 		var fb_options: Array = [
 			{"id": "fb_push", "label": "继续硬撑", "desc": "思考 +2、压力 +5", "fx": {"think": 2.0, "stress": 5.0}},
@@ -1679,7 +1700,7 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 		state.weekChoice = {"evId": "flashback", "chosen": null}
 		state.pendingChoiceOptions = {"id": "flashback", "options": fb_options}
 		events.append({"type": "choice", "id": "flashback", "title": "23:47 的工位", "text": "你伏在工位上，忽而回到前世的深夜。屏幕的光照着体检报告。", "options": fb_options})
-	if false and float(_or0(state.get("burnout"))) >= 7.0 and not state.get("hospitalDone"):
+	if float(_or0(state.get("burnout"))) >= 7.0 and not state.get("hospitalDone"): # B21 排查：原 if false 使住院周结构性不触发（与 web 同构）
 		state.hospitalDone = true
 		state.hospitalWeek = true
 		state.roundNotes.append({"type": "event", "text": "🏥 透支到极限：本周住院（全科经验 ×0.5、心情 -10）", "tone": "bad"})
@@ -2657,7 +2678,7 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		if float(_or0(wfx.get("expAllMult"))) > 0.0:
 			for ss in SUBJECT_IDS:
 				d_exp[ss] = r1(float(d_exp.get(ss, 0.0)) * float(wfx.expAllMult))
-	if false and state.get("hospitalWeek"):
+	if state.get("hospitalWeek"): # B21 排查：原 if false 潜伏雷——住院周不生效（现与 web 同构）
 		for ss in SUBJECT_IDS:
 			d_exp[ss] = r1(float(d_exp.get(ss, 0.0)) * 0.5)
 		d_stat.mood -= 10.0
@@ -3336,8 +3357,8 @@ func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 		state.settled = true
 		reclaim_hand(state) # V11 R11-2：结算后手牌/盘上行为回池
 		state.sessionLog.append({"round": state.round, "title": "第 %s 周 · 课程周结算" % str(int(state.round)), "lines": summary.lines, "summary": {"totalExp": summary.totalExp, "spGain": summary.spGain, "statDelta": summary.statDelta, "thinkingGain": summary.thinkingGain, "gains": summary.gains}})
-		# V12 R12-1 透支暗线：压力 ≥75 或体力 ≤30 的周 +1（封顶 7）
-		if false and float(state.stats.get("stress", 0.0)) >= 75.0 or float(state.stats.get("stamina", 100.0)) <= 30.0:
+		# V12 R12-1 透支暗线：压力 ≥65 或体力 ≤35 的周 +1（封顶 7）——B13 阈值；B21 排查：原行 if false and A or B 因优先级只剩旧阈值 75/30 且 burnout 恒 0（与 web 2550 同构修复）
+		if float(state.stats.stress) >= 65.0 or float(state.stats.stamina) <= 35.0:
 			state.burnout = minf(7.0, float(_or0(state.get("burnout"))) + 1.0)
 		# V11 R11-6：每 4 周阶段周薪 +20（可预期收入）
 		if int(state.round) % 4 == 0:
@@ -3528,7 +3549,15 @@ func complete_draw_replace(state: Dictionary, uid, rng: Callable) -> Dictionary:
 
 
 func pool_of(state: Dictionary) -> Array:
-	return state.exam.pool if state.phase == "exam" else _or(state.get("habitPool"), [])
+	# V12 B21 修复：数组不得走 _or 真值判断——GDScript 空数组为 falsy，池清空时 _or 会返回临时数组，
+	# reclaim/抽卡写入临时副本全部丢失（web JS 空数组为 truthy，无此问题）→ 结局分叉的根因
+	if state.phase == "exam":
+		if state.get("exam") is Dictionary and state.exam.get("pool") is Array:
+			return state.exam.pool
+		return []
+	if not (state.get("habitPool") is Array):
+		state.habitPool = []
+	return state.habitPool
 
 
 func pool_def(state: Dictionary, id: String) -> Dictionary:
@@ -4099,7 +4128,7 @@ func compute_result(state: Dictionary) -> Dictionary:
 		if is_gaokao_makeup:
 			for t2 in GAOKAO_TIERS:
 				if float(t2.get("rank", 1.0)) == 1.0:
-					pass_line = float(t2.get("minRatio", 0.16)) * 0.85 # 本科线 85 折；V12 B20 修复：比率不做 r1 舍入（与 engine.js 同构）
+					pass_line = float(t2.get("minRatio", 0.16)) * 0.95 # 本科线 95 折；V12 B20 修复：比率不做 r1 舍入（与 engine.js 同构）
 					break
 		else:
 			for t2 in TIERS.grades:
@@ -4315,7 +4344,7 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 		id = "layoff" # 优等生的裁员信（前置同上）
 	elif mindset == "burnout":
 		id = "burnoutDead" # V12 平衡微调：又倒在工位·普通社畜版（题材本义）
-	elif retained_n >= 2.0 or academic < 17.0 or neg_n >= 3.0: # 肄业档
+	elif retained_n >= 2.0 or academic < 16.0 or neg_n >= 3.0: # 肄业档
 		id = "relapse"
 	elif mindset == "healthy" and uni.get("id") == "u_putong" and habit_n >= 4.0:
 		id = "smallJoy" # 小确幸（普通+健康）

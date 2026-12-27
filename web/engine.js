@@ -87,13 +87,22 @@
   const JUNIOR_PLUS = ['junior_y1', 'junior_y23'].concat(SENIOR_IDS);
   // V9 扩充周事件（§九）
   const EXTRA_WEEK_EVENTS = [
-    { id: 'contestEv', name: '竞赛机会', icon: '🏆', desc: '本周数学课时经验 ×1.15（数学 ≥B 时出现）', cond: s => levelOfExp(s.exp.math) >= 4 },
-    { id: 'artFest', name: '艺术节', icon: '🎭', desc: '本周心情 +10，积分 +20（有爱好时出现）', cond: s => (s.hobbies || []).length > 0 },
+    { id: 'contestEv', name: '竞赛机会', icon: '🏆', desc: '本周数学课时经验 ×1.15。报名还是让贤？（数学 ≥B 时出现）', cond: s => levelOfExp(s.exp.math) >= 4, choices: [
+      { id: 'contest_go', label: '报名参赛', desc: '思考 +3、压力 +4', fx: { think: 3, stress: 4 } },
+      { id: 'contest_pass', label: '专心课内', desc: '心情 +4、积分 +10', fx: { mood: 4, sp: 10 } }
+    ] },
+    { id: 'artFest', name: '艺术节', icon: '🎭', desc: '本周心情 +10、积分 +20。登台还是幕后？（有爱好时出现）', cond: s => (s.hobbies || []).length > 0, choices: [
+      { id: 'art_stage', label: '登台表演', desc: '心情 +6、体力 -4', fx: { mood: 6, stamina: -4 } },
+      { id: 'art_help', label: '幕后帮忙', desc: '同学羁绊 +1、积分 +10', fx: { classBond: 1, sp: 10 } }
+    ] },
     { id: 'love', name: '早恋/暗恋', icon: '💌', desc: '青春期的心事：递纸条还是憋着？', cond: s => JUNIOR_PLUS.includes(s.stageId), choices: [
       { id: 'love_note', label: '递纸条', desc: '心情 +10、效率 -5', fx: { mood: 10, eff: -5 } },
       { id: 'love_hold', label: '憋着', desc: '压力 +8、思考 +2', fx: { stress: 8, think: 2 } }
     ] },
-    { id: 'peExam', name: '体育中考', icon: '🏅', desc: '体力 ≥60：心情 +5；体力 <40：心情 -3（初三学年）', cond: s => s.stageId === 'junior_y23' },
+    { id: 'peExam', name: '体育中考', icon: '🏅', desc: '初三体测：突击特训还是保文化课？（体力 ≥60 结算心情 +5；<40 心情 -3）', cond: s => s.stageId === 'junior_y23', choices: [
+      { id: 'pe_train', label: '突击特训', desc: '体力 +6、压力 +3', fx: { stamina: 6, stress: 3 } },
+      { id: 'pe_keep', label: '保文化课', desc: '思考 +2、心情 -2', fx: { think: 2, mood: -2 } }
+    ] },
     // V10.2 B 批 · 年代事件线（eraYear/eraMonth 判定；一次性事件 once 键）
     { id: 'olympicBid', name: '北京申奥成功', icon: '🎆', desc: '申奥之夜，本夜如何度过？（一次性）', cond: s => !eraOnce(s, 'olympic') && s.round <= 2 && eraYear(s) >= 2001, once: 'olympic', choices: [
       { id: 'olympic_sq', label: '去广场欢庆', desc: '心情 +15、全科经验 ×0.9（熬夜）', fx: { mood: 15, expAllMult: 0.9 } },
@@ -146,10 +155,22 @@
     ] }
   ];
   const NEG_WEEK_EVENTS = [
-    { id: 'phone',  name: '沉迷手机', icon: '📱', neg: true, cond: s => (s.counters.playHeavyStreak || 0) >= 3, desc: '本周多 1 玩耍格，积分获取 -10%' },
-    { id: 'rebel',  name: '叛逆期',   icon: '😤', neg: true, cond: s => s.stats.stress > 60 && s.stats.mood < 40, desc: '本周行为抽取正向权重减半，心情 -2' },
-    { id: 'doubt',  name: '心魔反问', icon: '🌀', neg: true, cond: s => (s.negativeHabits || []).length >= 2, desc: '本周思考获取减半' },
-    { id: 'cold',   name: '感冒请假', icon: '🤧', neg: true, cond: s => s.stats.stamina < 40, desc: '本周体力 -6，行为落位少 1 张' }
+    { id: 'phone',  name: '沉迷手机', icon: '📱', neg: true, cond: s => (s.counters.playHeavyStreak || 0) >= 3, desc: '本周多 1 玩耍格、积分 -10%。上交还是躲着刷？', choices: [
+      { id: 'phone_hand', label: '主动上交', desc: '思考 +2、心情 -5、压力 +3', fx: { think: 2, mood: -5, stress: 3 } },
+      { id: 'phone_keep', label: '躲着继续刷', desc: '心情 +6、效率 -5', fx: { mood: 6, eff: -5 } }
+    ] },
+    { id: 'rebel',  name: '叛逆期',   icon: '😤', neg: true, cond: s => s.stats.stress > 60 && s.stats.mood < 40, desc: '本周正向权重减半、心情 -2。硬刚还是冷静？', choices: [
+      { id: 'rebel_clash', label: '硬刚一场', desc: '心情 +5、压力 +6', fx: { mood: 5, stress: 6 } },
+      { id: 'rebel_calm', label: '冷静回避', desc: '压力 -3、思考 +2', fx: { stress: -3, think: 2 } }
+    ] },
+    { id: 'doubt',  name: '心魔反问', icon: '🌀', neg: true, cond: s => (s.negativeHabits || []).length >= 2, desc: '本周思考获取减半。「我还行吗？」——硬扛还是透气？', choices: [
+      { id: 'doubt_push', label: '咬牙硬扛', desc: '思考 +3、压力 +5', fx: { think: 3, stress: 5 } },
+      { id: 'doubt_rest', label: '请假透气', desc: '压力 -8、心情 +3', fx: { stress: -8, mood: 3 } }
+    ] },
+    { id: 'cold',   name: '感冒请假', icon: '🤧', neg: true, cond: s => s.stats.stamina < 40, desc: '本周体力 -6、落位少 1 张。卧床还是硬扛？', choices: [
+      { id: 'cold_rest', label: '卧床休息', desc: '体力 +8、心情 +2', fx: { stamina: 8, mood: 2 } },
+      { id: 'cold_hard', label: '带病硬扛', desc: '思考 +2、体力 -4、压力 +3', fx: { think: 2, stamina: -4, stress: 3 } }
+    ] }
   ];
   // ============ V10.2 年代与同学点缀 ============
   const CLASSMATE_NAMES = ['林小雨', '陈皓', '王梦琪', '赵子轩', '李思远', '周婷婷', '吴宇森', '郑凯'];
@@ -2227,7 +2248,12 @@
             const q = state.board[qc].question;
             const p = q.calc ? 0.5 : 0.3;
             qMap[qc].checkTried = true; qMap[qc].checkP = p;
-            if (rng() < p) { qMap[qc].mult *= 1.25; qMap[qc].checkHit = true; qMap[qc].notes.push('✅检查×1.25'); hits += 1; }
+            if (rng() < p) {
+              qMap[qc].mult *= 1.25; qMap[qc].checkHit = true; qMap[qc].notes.push('✅检查×1.25');
+              // V11 R11-1 选科分叉：物理生 check 数学题命中 +15%（与 gd compute_exam_round 同构——原只在悬停预览实现，实际计分漏写，B21 排查补齐）
+              if (q.subject === 'math' && (state.track || []).includes('physics')) { qMap[qc].mult *= 1.15; qMap[qc].notes.push('🧭 物理生·检查强化 ×1.15'); }
+              hits += 1;
+            }
           }
           info.note = `邻接 ${affected.length} 题，重算命中 ${hits} 题，体力 -1`;
         } else info.note = '体力不足，未能检查';
@@ -2830,7 +2856,7 @@
     else if (mindset === 'burnout' && (uni.id === 'u_top' || uni.id === 'u_intl')) id = 'burnoutTop'; // 又倒在工位（顶尖+透支——题材真正的重蹈覆辙）
     else if (mindset === 'burnout' && uni.id === 'u_985') id = 'layoff'; // 优等生的裁员信（985+透支）
     else if (mindset === 'burnout') id = 'burnoutDead'; // V12 平衡微调：又倒在工位·普通社畜版（题材本义：前世即普通社畜猝死）
-    else if (retainedN >= 2 || academic < 17 || negN >= 3) id = 'relapse'; // 肄业档（留级过多/学力过低/负面过重）
+    else if (retainedN >= 2 || academic < 16 || negN >= 3) id = 'relapse'; // 肄业档（留级过多/学力过低/负面过重）
     else if (mindset === 'healthy' && uni.id === 'u_putong' && habitN >= 4) id = 'smallJoy'; // 小确幸（普通+健康——准点下班的普通本科不再是兜底）
     else if (highRuns >= 2 || lifeScore >= 95) id = 'judge';
     else if ((uni.id === 'u_top' || uni.id === 'u_intl') && academic >= 72 && habitN >= 6 && stable) id = 'perfect';
@@ -3391,7 +3417,7 @@
     if (examType === 'makeup') {
       // V12 B20：补考只有过/不过两档。高考补考线 = 本科线 ×0.8（原 grades ×0.9 过松——1 回合增益即过，专科线结构性不可达），其余学段维持 grades pass ×0.9
       const isGaokaoMakeup = state.makeupFrom === 'gaokao';
-      const gaokaoLine = (((GAOKAO_TIERS.find(t => t.rank === 1) || {}).minRatio) || 0.16) * 0.85; // 本科线 85 折 = 0.136
+      const gaokaoLine = (((GAOKAO_TIERS.find(t => t.rank === 1) || {}).minRatio) || 0.16) * 0.95; // 本科线 95 折 = 0.152
       const gradeLine = r1((((TIERS.grades.find(t => t.rank === 1) || {}).minRatio) || 0.1) * 0.9); // 历史口径 0.1（保留 r1——学段补考从宽）
       const passLine = isGaokaoMakeup ? gaokaoLine : gradeLine; // V12 B20 修复：比率不做 r1 舍入（原 r1(0.12)→0.1 把乘数微调全部抹掉）
       table = TIERS.grades.map(t => t.rank === 1

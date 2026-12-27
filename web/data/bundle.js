@@ -1569,7 +1569,7 @@ window.FMR_DATA = {
       "rank": 1,
       "name": "普通本科",
       "icon": "🎓",
-      "minRatio": 0.16,
+      "minRatio": 0.18,
       "req": {},
       "bonus": {},
       "desc": "就业基础"
@@ -1579,7 +1579,7 @@ window.FMR_DATA = {
       "rank": 2,
       "name": "重点本科",
       "icon": "🎓",
-      "minRatio": 0.33,
+      "minRatio": 0.28,
       "req": {
         "subjectsOne": [
           {
@@ -1661,7 +1661,7 @@ window.FMR_DATA = {
       "rank": 2,
       "name": "艺术/体育院校",
       "icon": "🎭",
-      "minRatio": 0.23,
+      "minRatio": 0.26,
       "req": {
         "statsAny": [
           {
