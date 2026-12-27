@@ -348,7 +348,7 @@
         <div>
           <span class="menu-kicker">🎡 满分系统绑定 · 网页验证版 0.6 · 初一到高三</span>
           <h1 class="menu-title">重开人生：转盘逆袭<small>Life Rewind: Spin to Win</small></h1>
-          <p class="menu-tagline">「满分系统」绑定成功。每周摇一次 5×5 转盘：中央按<b>周课表</b>落课时、外圈落行为；<b>背包</b>里的装备触底边出口改写刷新与替换；行为邻接课时自动<b>点亮习惯</b>；完成<b>系统任务</b>拿奖励；负面行为纠缠会<b>固化负面习惯</b>。期末把知识等级、五维属性、思考与准备度兑现成<b>录取档</b>——不达标就重开一世，学段资产全部继承。</p>
+          <p class="menu-tagline">「满分系统」绑定成功。三步循环：<b>① 每周摇 5×5 转盘</b>——中央按课表落课时、外圈落行为牌；<b>② 邻接点亮习惯</b>——任务拿奖励、负向行为有代价、装备改写命运；<b>③ 期末兑现成录取档</b>——不达标就重开一世，学段资产全部继承。</p>
           <div class="menu-actions">
             <button class="btn primary big" data-act="start-new">系统绑定 · 开始新一世</button>
             ${saved ? `<button class="btn secondary" data-act="continue">继续本世进度<small style="font-weight:600;color:var(--muted);margin-left:6px">${esc(savedTxt)}</small></button>` : ''}
@@ -732,7 +732,9 @@
       const nextTxt = k.nextExp != null ? `${fmt1(k.exp)}/${k.nextExp}` : `${fmt1(k.exp)} 满级`;
       return `<div class="know-row" title="${s.name}：当前 ${k.key} 级（系数 ×${k.coeff.toFixed(2)}），累计经验 ${fmt1(k.exp)}"><span class="know-sub">${s.icon} ${s.name}</span><span class="lvl-badge" style="--lc:${lvl.color}">${k.key}</span><div class="know-bar"><i style="width:${(k.progress * 100).toFixed(0)}%;background:${s.color}"></i></div><span class="know-exp">${nextTxt}</span></div>`;
     }).join('');
-    return `<div class="panel"><div class="panel-title">知识等级 <span class="sub">经验 → 等级 → 考试系数</span></div>${rows}<div class="know-foot">等级系数：F 0.5 / E 0.8 / D 1.0 / C 1.3 / B 1.6 / A 2.0 / S 2.5</div></div>`;
+    // B24-A1：9 科长列表默认折叠，summary 带紧凑摘要（每科 等级 key）
+    const brief = know.map(k => `${F.SUBJECTS[k.subject].name} ${F.LEVELS[k.idx].key}`).join(' / ');
+    return `<div class="panel"><details class="panel-fold"><summary>知识等级 <span class="sub">点击展开 9 科</span><br><span style="font-weight:400;color:var(--muted);font-size:11.5px">${brief}</span></summary>${rows}<div class="know-foot">等级系数：F 0.5 / E 0.8 / D 1.0 / C 1.3 / B 1.6 / A 2.0 / S 2.5</div></details></div>`;
   }
 
   function renderOwnedPanel() {
@@ -946,7 +948,12 @@
     let body;
     if (!entries.length) body = '<div class="log-empty">本局日志会出现在这里：课表产出、装备替换、行为邻接、考试得分明细都会逐条列出。</div>';
     else {
-      body = entries.map(en => `<div class="log-entry"><div class="log-title">${esc(en.title)}</div>${(en.lines || []).map(l => `<div class="log-line ${l.tone || 'info'}">${esc(l.text)}</div>`).join('')}</div>`).join('');
+      // B24-A2：事件/任务/习惯/得失类行前置，课程明细（info/course/stat 等）靠后；同权重保持原顺序（稳定排序）
+      body = entries.map(en => {
+        const toneW = { event: 0, boss: 0, gain: 1, bad: 1, hobby: 2, quest: 2, warn: 2 };
+        const lines = (en.lines || []).slice().sort((a, b) => (toneW[a.tone] ?? 9) - (toneW[b.tone] ?? 9));
+        return `<div class="log-entry"><div class="log-title">${esc(en.title)}</div>${lines.map(l => `<div class="log-line ${l.tone || 'info'}">${esc(l.text)}</div>`).join('')}</div>`;
+      }).join('');
     }
     return `<section class="log-panel"><div class="log-head"><span>每周结算日志</span><span class="log-sub">${G.phase === 'daily' ? `${(F.STAGE_CONFIG[G.stageId] || {}).short || ''} · ${(stg.units[G.unitIndex || 0] || {}).label || '日常'}` : (stg.units[G.unitIndex || 0] || {}).label || '考试'} · 共 ${entries.length} 条</span></div><div class="log-list" id="log-list">${body}</div></section>`;
   }
@@ -1194,7 +1201,8 @@
       <p class="track-sub">3+1+2：物理/历史选 1 门，再从其余 4 门中选 2 门。选科科目课时刷新与考题权重 +30%，未选科 -30%，高考考语数英 + 选科 3 门。</p>
       <div class="track-grp"><div class="track-grp-title">首选（1 门）</div><div class="track-btns">${grp1}</div></div>
       <div class="track-grp"><div class="track-grp-title">再选（2 门）</div><div class="track-btns">${grp2}</div></div>
-      <div class="track-preview">当前组合：<b>${cur.map(s => SUBJ_NAMES[s]).join(' + ') || '未选'}</b>${valid ? ' ✓ 可确认' : ''}</div>
+      <div class="track-preview">当前组合（${cur.length}/3）：<b>${cur.map(s => SUBJ_NAMES[s]).join(' + ') || '未选'}</b>${valid ? ' ✓ 可确认' : ''}</div>
+      ${valid ? `<div class="track-preview">高考科目：语文 + 数学 + 英语 + ${cur.map(s => SUBJ_NAMES[s]).join(' + ')}</div>` : ''}
       <div class="track-actions">
         <button class="btn primary big" data-act="track-confirm" ${valid ? '' : 'disabled'}>确认选科 →</button>
         ${isAdjust ? '<button class="btn ghost" data-act="track-cancel">返回</button>' : ''}
@@ -1473,7 +1481,7 @@
         </div>
         <div class="stamp ${tier.id}"><div class="stamp-big">${esc(tier.stamp)}</div><div class="stamp-small">重开人生 · 满分系统</div></div>
       </div>
-      <div class="result-subjects">${subCards}</div>
+      <details class="res-fold"><summary>📊 展开本世复盘（各科成绩与知识等级）</summary><div class="result-subjects">${subCards}</div></details>
       <div class="result-mid">
         <div class="result-block"><h3>录取档阶梯</h3>${ladder}${hint}</div>
         <div class="result-block"><h3>本局快照</h3>
@@ -1563,7 +1571,22 @@
     </div>`;
   }
   function renderShopModal() {
-    const sections = F.SHOP_SECTIONS.map(sec => `<div class="shop-section"><div class="shop-section-title">${sec.name}</div><div class="shop-grid">${sec.ids.map(id => renderShopCard(id)).join('')}</div></div>`).join('');
+    // B24-B1：背包扩容只显示下一档；B24-B2：装备区已拥有的收成一行 chips（只动「背包装备」区）
+    const nextBag = 'bag' + Math.min(3, (G.bag.level || 0) + 1);
+    const ownedNames = [];
+    const sectionsFiltered = F.SHOP_SECTIONS.map(sec => {
+      if (sec.name === '背包扩容') return { ...sec, ids: sec.ids.filter(id => id === nextBag) };
+      if (sec.name === '背包装备') {
+        const ids = sec.ids.filter(id => {
+          if ((G.bag.placed || []).some(p => p.id === id) || (G.bagStash || []).includes(id)) { ownedNames.push(F.BAG_EQUIPS[id].name); return false; }
+          return true;
+        });
+        return { ...sec, ids };
+      }
+      return sec;
+    }).filter(sec => sec.ids.length);
+    const bagOwnedChips = ownedNames.length ? `<div class="shop-owned-chips">🎒 已拥有：${ownedNames.join('、')}</div>` : '';
+    const sections = sectionsFiltered.map(sec => `<div class="shop-section"><div class="shop-section-title">${sec.name}</div><div class="shop-grid">${sec.ids.map(id => renderShopCard(id)).join('')}</div>${sec.name === '背包装备' ? bagOwnedChips : ''}</div>`).join('');
     const bagSize = F.bagSize(G);
     const ownedRows = (G.items || []).map(it => {
       const d = F.ITEMS[it.id];
@@ -1574,7 +1597,7 @@
     const ownedSection = ownedRows ? `<div class="shop-section"><div class="shop-section-title">已拥有物品（卖出返还 50% 积分）</div><div class="shop-grid">${ownedRows}</div></div>` : '';
     return `<div class="modal-backdrop"><div class="modal shop-modal" role="dialog" aria-label="系统商城">
       <div class="shop-head"><button class="btn ghost shop-close" data-act="close-shop" aria-label="关闭商城">✕</button><div><div class="shop-kicker">满分系统商城 · 第 ${G.round} 周后可随时采购</div><h2>用积分强化你的系统</h2></div><div class="shop-wallet"><span>积分</span><b>${fmt1(G.sp)}</b></div></div>
-      <div class="shop-sub">背包 Lv${G.bag.level}（${bagSize.w}×${bagSize.h}）· 装备触底边出口才生效 · 第 4/8 周结算后推荐来采购。</div>
+      <div class="shop-sub">背包 Lv${G.bag.level}（${bagSize.w}×${bagSize.h}）· 装备触底边出口才生效 · 第 4/8 周结算后推荐来采购。购买装备后到左侧「背包」面板放置——触底边出口行才生效。</div>
       ${sections}
       ${ownedSection}
       <div class="shop-foot"><div class="shop-foot-note">装备跨学段保留；消耗品不跨局；卖出返还 50% 积分。</div><button class="btn primary" data-act="close-shop">关闭商城 →</button></div>

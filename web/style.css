@@ -957,3 +957,16 @@ button, [draggable="true"] { -webkit-user-drag: element; }
 @media (max-width: 640px) {
   #toast-root { top: auto; bottom: 78px; }
 }
+
+/* ============ B24 UI P1 修复批：折叠/摘要通用样式 ============ */
+/* B24-A1 知识等级面板折叠 */
+.panel-fold { }
+.panel-fold summary { cursor: pointer; font-weight: 700; padding: 6px 2px; }
+.panel-fold[open] summary { border-bottom: 1px dashed var(--line); margin-bottom: 8px; }
+/* B24-E 结局复盘折叠 */
+.res-fold { margin-top: 10px; }
+.res-fold summary { cursor: pointer; font-weight: 700; padding: 6px 2px; }
+/* B24-F 折叠指示箭头（▸/▾） */
+details.panel-fold > summary, details.res-fold > summary { list-style: none; }
+details.panel-fold > summary::before, details.res-fold > summary::before { content: '▸ '; color: var(--muted); }
+details[open] > summary::before { content: '▾ '; }
