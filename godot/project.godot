@@ -27,7 +27,7 @@ window/size/resizable=true
 window/size/mode=0
 window/vsync/vsync_mode=1
 window/stretch/mode="canvas_items"
-window/stretch/aspect="expand"
+window/stretch/aspect="keep"
 
 [rendering]
 

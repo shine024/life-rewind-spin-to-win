@@ -37,10 +37,10 @@ func _build_static_ui() -> void:
 	add_child(paper)
 	move_child(paper, 0)
 	# 分区容器
-	var top := _panel("TopBar", Vector2(0, 0), Vector2(1280, 76))
-	var board_wrap := _panel("BoardWrap", Vector2(24, 92), Vector2(516, 516))
-	var right := _panel("Supervision", Vector2(560, 96), Vector2(696, 500))
-	var bottom := _panel("BottomDock", Vector2(0, 616), Vector2(1280, 104))
+	var top := _panel("TopBar", Vector2(0, 0), Vector2(1280, 56))
+	var board_wrap := _panel("BoardWrap", Vector2(16, 64), Vector2(560, 552))
+	var right := _panel("Supervision", Vector2(584, 64), Vector2(680, 552))
+	var bottom := _panel("BottomDock", Vector2(0, 624), Vector2(1280, 96))
 	var prologue := _panel("PrologueLayer", Vector2(0, 0), Vector2(1280, 720))
 	prologue.mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_top(top)
@@ -140,16 +140,26 @@ func _button(parent: Control, text: String, font_size: int, bg: Color, fg: Color
 func _build_top(top: Control) -> void:
 	var hb := HBoxContainer.new()
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hb.add_theme_constant_override("separation", 18)
+	hb.add_theme_constant_override("separation", 10)
 	top.add_child(hb)
-	var stage_lbl := _label(hb, "初一·七年级\n第1周/12 · 第1世", 14)
+	var stage_lbl := _label(hb, "初一·七年级\n第1周/12 · 第1世", 13)
 	stage_lbl.custom_minimum_size = Vector2(150, 0)
-	var stats_lbl := _label(hb, "体 46  脑 52  情 61  压 38  效 55", 13)
+	stage_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var stats_lbl := _label(hb, "体 46  脑 52  情 61  压 38  效 55", 14)
 	stats_lbl.custom_minimum_size = Vector2(300, 0)
+	stats_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var res_lbl := _label(hb, "积分 126", 16, Color("9e711c"))
+	res_lbl.custom_minimum_size = Vector2(110, 0)
+	res_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var sub_lbl := _label(hb, "思考12 逻辑20 准备4/20", 12)
-	sub_lbl.custom_minimum_size = Vector2(170, 0)
-	var icons_lbl := _label(hb, "方法[错][阅][+][+]  习惯[听][作][笔][…]", 13, Color("223b5e"))
+	sub_lbl.custom_minimum_size = Vector2(185, 0)
+	sub_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var icons_lbl := _label(hb, "习惯 0 项 · 方法 0/11", 12, Color("223b5e"))
+	icons_lbl.custom_minimum_size = Vector2(170, 0)
+	icons_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(spacer)
 	var sys_btn := _button(hb, "系统", 13, Color("d2cdc0"), Color("25211a"))
 	sys_btn.pressed.connect(func(): pass)
 	var bag_btn := _button(hb, "🎒 背包", 13, Color("d2cdc0"), Color("25211a"))
@@ -294,10 +304,15 @@ func _show_cell_tooltip(idx: int, data: Dictionary) -> void:
 
 # ---- 右督导台 ----
 func _build_right(right: Control) -> void:
+	# B26b：VBox 包进 ScrollContainer——内容超 552 高时滚动兜底，不再溢出压底 dock
+	var sc := ScrollContainer.new()
+	sc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right.add_child(sc)
 	var vb := VBoxContainer.new()
-	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vb.add_theme_constant_override("separation", 10)
-	right.add_child(vb)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 8)
+	sc.add_child(vb)
 	var event_lbl := _label(vb, "📝 周事件：—", 13)
 	var quest_title := _label(vb, "【本周督导工单】", 15)
 	var quest_lbl := _label(vb, "（本周没有任务）", 13, Color("4b463c"))
@@ -331,7 +346,7 @@ func _build_right(right: Control) -> void:
 	right.set_meta("pool_flow", pool_flow)
 	right.set_meta("consume_hb", consume_hb)
 	right.set_meta("vb", vb)   # R9.1：演出带常驻卡挂这（VBox 流末尾）
-	quest_lbl.custom_minimum_size = Vector2(0, 60)
+	quest_lbl.custom_minimum_size = Vector2(0, 40)
 	var exam_lbl := _label(vb, "", 13, Color("9e711c"))
 	right.set_meta("exam_lbl", exam_lbl)
 	var log_lbl := _label(vb, "本周结算流水\n（结算后显示）", 13, Color("4b463c"))
@@ -501,14 +516,11 @@ func _consume_refresh(right: Control) -> void:
 
 # ---- 底部抽屉 ----
 func _build_bottom(bottom: Control) -> void:
-	# V11 R11-2：两行结构——上排手牌行（手牌制），下排原操作行
 	var vb := VBoxContainer.new()
 	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vb.add_theme_constant_override("separation", 4)
 	bottom.add_child(vb)
-	var hand_hb := HBoxContainer.new()
-	hand_hb.add_theme_constant_override("separation", 6)
-	vb.add_child(hand_hb)
+	# B27 随机落位制：无手牌 UI（行为由转盘随机落位）
 	var hb := HBoxContainer.new()
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_theme_constant_override("separation", 16)
@@ -547,53 +559,11 @@ func _build_bottom(bottom: Control) -> void:
 	bottom.set_meta("next_btn", next_btn)
 	bottom.set_meta("draw_btn", draw_btn)
 	bottom.set_meta("swap_btn", swap_btn)
-	bottom.set_meta("hand_hb", hand_hb)
 
 
-## V11 R11-2：底部手牌行刷新（点牌选中→点外圈空格放置；负向必放；弃正向 / 重抽）
-func _hand_refresh(bottom: Control) -> void:
-	if not bottom.has_meta("hand_hb"):
-		return
-	var hb: HBoxContainer = bottom.get_meta("hand_hb")
-	for c in hb.get_children():
-		hb.remove_child(c)
-		c.queue_free()
-	var s: Dictionary = Game.state
-	if s.get("settled") or (s.get("phase") != "daily" and s.get("phase") != "exam"):
-		return
-	var hand: Array = s.get("hand") if s.get("hand") is Array else []
-	if hand.is_empty():
-		return
-	_label(hb, "🖐 手牌", 12)
-	var is_exam: bool = s.get("phase") == "exam"
-	for c in hand:
-		var uid: String = str(c.get("uid"))
-		var def: Dictionary = Game.F.ANSWER_BEHAVIORS.get(str(c.get("id")), {}) if is_exam else Game.F.BEHAVIORS.get(str(c.get("id")), {})
-		var is_neg: bool = (def.get("kind") == "negative") if is_exam else not def.get("positive")
-		var sel: bool = str(Game.ui_flags.get("hand_sel")) == uid
-		var btn := _button(hb, "%s %s%s" % [str(def.get("icon", "")), str(def.get("name", "")), " ⚠" if is_neg else ""], 12,
-			Color("fbeeea") if is_neg else Color("f7f2e6"), Color("25211a"))
-		if sel:
-			btn.modulate = Color(1.0, 0.72, 0.5, 1.0)
-		btn.pressed.connect(func():
-			Game.ui_flags.hand_sel = (null if str(Game.ui_flags.get("hand_sel")) == uid else uid)
-			_refresh())
-	var discard_btn := _button(hb, "弃牌", 12, Color("d2cdc0"), Color("25211a"))
-	discard_btn.pressed.connect(func():
-		var uid2 = Game.ui_flags.get("hand_sel")
-		if uid2 == null:
-			Game.stage_event.emit("先点一张手牌（正向可弃，负向必须放置）", "info")
-			return
-		var r: Dictionary = Game.discard_hand(str(uid2))
-		if not r.get("ok"):
-			Game.stage_event.emit(str(r.get("error")), "bad"))
-	var free_n := int(float(s.get("rerollsThisWeek", 0)))
-	var ticket_n := int(float(s.get("consumables", {}).get("reroll", 0)))
-	var redraw_btn := _button(hb, "🔁 重抽（%s）" % ("免费×%d" % free_n if free_n > 0 else "券×%d" % ticket_n), 12, Color("223b5e"), Color("f7f2e6"))
-	redraw_btn.pressed.connect(func():
-		var r2: Dictionary = Game.redraw_hand()
-		if not r2.get("ok"):
-			Game.stage_event.emit(str(r2.get("error")), "bad"))
+## B27 随机落位制：无手牌 UI（行为由转盘随机落位；保留函数避免其他调用点报错）
+func _hand_refresh(_bottom: Control) -> void:
+	return
 
 
 ## R5：抽取按钮（免费次数在 UI 层扣——对齐 web case 'draw'；用尽走付费再抽）
@@ -2240,13 +2210,7 @@ func _refresh() -> void:
 	# 方法/习惯图标
 	var eqm: Array = s.get("equippedMethods", [])
 	var hab: Array = s.get("habits", [])
-	var eq_txt := ""
-	for i in range(4):
-		eq_txt += "[%s]" % (str(eqm[i]) if i < eqm.size() else "+")
-	var hb_txt := ""
-	for i in range(4):
-		hb_txt += "[%s]" % (str(hab[i]).substr(0, 1) if i < hab.size() else "…")
-	(top.get_meta("icons_lbl") as Label).text = "方法%s  习惯%s" % [eq_txt, hb_txt]
+	(top.get_meta("icons_lbl") as Label).text = "习惯 %d 项 · 方法 %d/%d 佩戴" % [hab.size(), eqm.size(), (s.get("methods") as Array).size()]
 	# 右栏
 	var right := $Supervision
 	var ev: Dictionary = s.get("weekEvent") if s.get("weekEvent") is Dictionary else {}
@@ -2339,7 +2303,7 @@ func _refresh() -> void:
 			track_layer.visible = true
 	elif trk_now.size() == 3 or not Game.F.stage_of(s).get("trackChoose"):
 		track_layer.visible = false
-	# 按钮（V11 R11-2：负向手牌未放完 → 结算钮锁死）
+	# B27 随机落位制：行为由转盘随机落位（neg_lock 恒 false，保留判定零风险）
 	var neg_lock := false
 	if not s.get("settled") and (s.get("phase") == "daily" or s.get("phase") == "exam"):
 		neg_lock = Game.F.has_unplaced_negative(s)
@@ -2370,7 +2334,7 @@ func _refresh() -> void:
 	# R5：行为池 chips + 消耗品使用条（右督导台动态区）
 	_pool_refresh($Supervision)
 	_consume_refresh($Supervision)
-	# V11 R11-2：底部手牌行
+	# B27 随机落位制：底部无手牌行（保留调用避免报错）
 	_hand_refresh($BottomDock)
 	# R3 面板开着时同步刷新（state_changed 全量刷新链）
 	if $ShopLayer.visible:

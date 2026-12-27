@@ -11,7 +11,7 @@ var neighbor_hl := false  # R3：8 邻域高亮（选中行为卡时）
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(88, 88)
+	custom_minimum_size = Vector2(100, 100)
 	focus_mode = Control.FOCUS_NONE
 
 
@@ -45,10 +45,12 @@ func _redraw() -> void:
 	add_theme_stylebox_override("panel", cell_style)
 	# 内容
 	var label := Label.new()
-	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_color_override("font_color", Color("25211a")) # B26b：深色墨字（原默认白压浅底不可读）
+	label.add_theme_font_size_override("font_size", 12)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.position = Vector2(4, 4)
+	label.size = Vector2(92, 92)   # B26b：定尺寸（原锚点在 cell 未入树时取 0 → 文字竖排溢出）
 	var txt := ""
 	var b = cell_data.get("behavior")
 	if kind == "course":
@@ -72,7 +74,6 @@ func _redraw() -> void:
 		txt = "·"
 	label.text = txt
 	add_child(label)
-	label.set_anchors_preset(Control.PRESET_FULL_RECT)
 
 
 static func subject_name(s: String) -> String:
