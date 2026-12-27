@@ -2765,12 +2765,14 @@
     if (!table) return [];
     const r = state.result || {};
     const total = r.total || 0, full = r.full || (r.examSubjects ? r.examSubjects.length * FULL_SCORE : 0);
+    const bailPutong = !!(state.makeupBail && state.makeupFrom === 'zhongkao'); // V12 B22：中考补考保底普高（startMakeupExam 设计意图落地——补考不过也有学上，防软锁）
     return table.map(t => {
       const need = r1((t.minRatio || 0) * full * (1 - (discount || 0)));
       const kIdx = {};
       getKnowledge(state).forEach(x => { kIdx[x.subject] = x.idx; });
       const reqOk = tierReqMet(state, t, kIdx);
-      return { id: t.id, name: t.name, icon: t.icon, rank: t.rank, need, total, meetScore: total >= need, meetReq: reqOk, eligible: total >= need && reqOk, bonus: t.bonus, feature: t.feature, gives: t.gives };
+      const bailed = bailPutong && t.id === 's_putong';
+      return { id: t.id, name: t.name, icon: t.icon, rank: t.rank, need, total, meetScore: total >= need || bailed, meetReq: reqOk, eligible: (total >= need || bailed) && reqOk, bonus: t.bonus, feature: t.feature, gives: t.gives };
     }).sort((a, b) => b.rank - a.rank);
   }
   function chooseSchool(state, schoolId, discount) {
