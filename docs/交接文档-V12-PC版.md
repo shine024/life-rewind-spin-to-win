@@ -34,6 +34,7 @@
 | B25 | 46f906e | UI P2 务实版：emoji 回退字体链 + prefers-reduced-motion |
 | B26/26b | 45f3174 + e544dfc | **PC 版首批**：轮盘三段式演出、F11/空格/Esc 键盘、选校镜像、hover、**单屏重排**（1280×720 网格：TopBar 56/Board 560×552/右栏 680×552/Dock 96；aspect=keep；格子 label 定尺寸墨字） |
 | B27 | 9710f8c | **随机落位制**（见 §四） |
+| B28 | 本批 | **结算逐格连锁演出**（幸运房东式）：引擎 `settleSteps`/`settle_steps` 双侧镜像纯读函数（`settle_round` 在 reclaim 前捕获 `state.lastSteps`）+ Godot 演出层 `settle_playback.gd`（点亮/弧线/飘字/进度角标/横幅，点击·空格跳过）+ 幽灵符号章（reclaim 清格后演出仍可见行为符号）；web UI 未接（后续镜像批次） |
 
 ## 四、随机落位制（B27 新核心机制）
 
@@ -46,6 +47,7 @@
 ## 五、Godot 端 PC 特性（B26 系列）
 
 - 轮盘三段式演出（`_board_spin_anim`）：乱序快闪 0.64s → 波浪 TRANS_BACK 弹回 1.49s 收
+- **结算连锁演出**（B28，`settle_playback.gd`）：结算后逐格点亮 0.42s/步——金/红描边+格子脉冲 → 行为→课时贝塞尔弧线（`_draw`+tween_method）→ 飘字（tone 配色）→ 习惯●x/4·负面💢角标 → 💡点亮/💢固化横幅；行为步带幽灵符号章（结算 reclaim 清格，steps 自带 icon/name 还原观感）；跳过=点击盘面/Space/Enter（子节点先收键，不误触主按钮）；数据链：引擎 `state.lastSteps` → main_ui `_refresh` pkey 去重 → 演出完接 `_play_stage` 流水。截图复检：`_pc_shot_play.gd`（密采样 16 帧）
 - 键盘（`_unhandled_input`）：F11 全屏 / 尾声 Esc 直通+Space·Enter 快进 / Esc 依层关弹层（**KeepLayer 特意剔除防跨世软锁**）/ Space·Enter 触发主按钮
 - 单屏 1280×720：TopBar 56（属性分段+spacer+系统/背包）/ Board 560×552 / 右栏 680×552（ScrollContainer 兜底）/ Dock 96
 - 截图工具：`godot/tools/_pc_shot.gd`（真实窗口渲染，产出 `godot/ui_review/pc_*.png`）——**布局迭代必用**

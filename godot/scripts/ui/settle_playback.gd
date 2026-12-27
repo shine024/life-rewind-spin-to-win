@@ -1,0 +1,397 @@
+class_name SettlePlayback
+extends Control
+## SettlePlayback — B28 结算逐格连锁演出层（幸运房东式 one-by-one）
+## main_ui 以代码实例化（无 .tscn），rect 覆盖棋盘区、置于 board_cells 之上（后 add_child 即在上层）。
+## 安全约束：全程不写 Game.state、不发 state_changed、不动 board_cell.gd；
+##   对格子本体只动 scale/pivot_offset（每步结束回 Vector2.ONE）；
+##   所有 overlay 节点挂本层不挂格子，_refresh 重建格子内容不炸（rect 每步实时取）。
+## headless 下 tween 正常跑不跳过（verify_ui_flow 靠它跑通不卡死；无 await 用户输入挂起点）。
+
+const GOLD := Color("d4b95e")   # 金描边（正向/收益步）
+const RED := Color("b83730")    # 红描边（负向步）
+const INK := Color("25211a")    # 墨底（stat/hobby 飘字、横幅底）
+const GREEN := Color("2b9367")  # 墨绿底（gain 飘字）
+const GREY := Color("8a7a5c")  # 灰底（info 飘字）
+const CREAM := Color("f5efdd")  # 米字
+const STEP_LEN := 0.42         # 每步基长
+const BANNER_LEN := 1.0        # 横幅步长
+
+var playing := false
+var _cells: Array = []          # main_ui.board_cells（25 个 BoardCell）
+var _on_done: Callable = Callable()
+var _fired := false            # on_done 只发一次
+var _master: Tween = null      # 步进节拍链
+var _spawned: Array = []        # 本场自建 tween（skip 时统一 kill；finish 后留残尾自清）
+var _arcs: Array = []          # _draw 用弧线状态：{from,to,color,progress,alpha}
+
+
+func _ready() -> void:
+	mouse_filter = MOUSE_FILTER_IGNORE
+	clip_contents = false
+
+
+# ============ API ============
+## steps = engine.settle_steps 产物；cells = main_ui.board_cells；on_done 全链跑完/跳过时回调一次
+func play(steps: Array, cells: Array, on_done: Callable) -> void:
+	if playing:
+		return
+	playing = true
+	_fired = false
+	mouse_filter = MOUSE_FILTER_STOP
+	_cells = cells
+	_on_done = on_done
+	_clear_overlays()
+	for c in _cells:
+		if c is Control:
+			(c as Control).scale = Vector2.ONE
+	if steps.is_empty():
+		_finish()
+		return
+	var tw := create_tween()
+	_master = tw
+	for step in steps:
+		if str(step.get("kind")) == "banner":
+			tw.tween_callback(_do_banner.bind(step))
+			tw.tween_interval(BANNER_LEN)
+		else:
+			tw.tween_callback(_do_step.bind(step))
+			tw.tween_interval(STEP_LEN)
+	tw.tween_callback(_finish)
+
+
+## 终止当前演出：杀 tween、清 overlay、复位格子 scale、playing=false、发 on_done（只发一次）
+func _skip() -> void:
+	if not playing:
+		return
+	if _master != null:
+		_master.kill()
+	_master = null
+	_clear_overlays()
+	for c in _cells:
+		if c is Control:
+			(c as Control).scale = Vector2.ONE
+	playing = false
+	mouse_filter = MOUSE_FILTER_IGNORE
+	_fire_done()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not playing:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_skip()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not playing:
+		return
+	if event is InputEventKey and event.pressed and not event.echo \
+			and (event.keycode == KEY_SPACE or event.keycode == KEY_ENTER):
+		_skip()
+		get_viewport().set_input_as_handled()
+
+
+# ============ 几何：格子 rect 实时换算到本层局部坐标 ============
+func _cell_rect(idx: int) -> Rect2:
+	if idx < 0 or idx >= _cells.size():
+		return Rect2()
+	var c := _cells[idx] as Control
+	if c == null:
+		return Rect2()
+	var gr := c.get_global_rect()
+	var inv := get_global_transform().affine_inverse()
+	return Rect2(inv * gr.position, gr.size)
+
+
+func _cell_center(idx: int) -> Vector2:
+	var r := _cell_rect(idx)
+	return r.position + r.size / 2.0
+
+
+# ============ 单步（course / behavior 共用：点亮 → 弧线 → 飘字 → 进度角标） ============
+func _do_step(step: Dictionary) -> void:
+	var kind := str(step.get("kind"))
+	var idx := int(step.get("idx", -1))
+	var rect := _cell_rect(idx)
+	if rect.size == Vector2.ZERO:
+		return   # 格子不在树/越界：跳过演出不炸
+	var is_neg: bool = (kind == "behavior" and not bool(step.get("positive"))) or str(step.get("tone", "")) == "bad"
+	var col := RED if is_neg else GOLD
+	# 1) 源格点亮：同 rect 描边 Panel + 源格本体 scale 脉冲（1.0→1.14→1.0，pivot 中心）
+	var panel := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0)
+	sb.border_color = col
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(10)
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.position = rect.position
+	panel.size = rect.size
+	panel.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(panel)
+	var ptw := create_tween()
+	_spawned.append(ptw)
+	ptw.tween_interval(STEP_LEN)
+	ptw.tween_property(panel, "modulate:a", 0.0, 0.15)
+	ptw.tween_callback(panel.queue_free)
+	var src := _cells[idx] as Control
+	if src != null:
+		src.pivot_offset = src.size / 2.0
+		var stw := create_tween()
+		_spawned.append(stw)
+		stw.tween_property(src, "scale", Vector2(1.14, 1.14), 0.18)
+		stw.tween_property(src, "scale", Vector2.ONE, 0.18)
+	# B28b 行为步幽灵符号章：结算时 reclaim 已把行为回池（源格盘上为空），
+	# 演出时叠一枚 icon+名 chip 在格内还原「符号在盘上触发→收走」的观感（纯显示，数据 steps 自带）
+	if kind == "behavior":
+		var chip := PanelContainer.new()
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color(1, 1, 1, 0.94)
+		csb.border_color = col
+		csb.set_border_width_all(2)
+		csb.set_corner_radius_all(8)
+		csb.set_content_margin_all(4)
+		chip.add_theme_stylebox_override("panel", csb)
+		var cl := Label.new()
+		cl.text = "%s %s" % [str(step.get("icon", "")), str(step.get("name", ""))]
+		cl.add_theme_font_size_override("font_size", 11)
+		cl.add_theme_color_override("font_color", INK)
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		chip.add_child(cl)
+		chip.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(chip)
+		chip.reset_size()
+		var csz := chip.size
+		chip.position = Vector2(rect.position.x + rect.size.x / 2.0 - csz.x / 2.0, rect.position.y + rect.size.y - csz.y - 6.0)
+		var ctw := create_tween()
+		_spawned.append(ctw)
+		ctw.tween_interval(STEP_LEN)
+		ctw.tween_property(chip, "modulate:a", 0.0, 0.15)
+		ctw.tween_callback(chip.queue_free)
+	# 2) 相互作用弧线（仅 behavior 步有 targets）：源中心→各目标中心二次贝塞尔，端点小圆点
+	var targets: Array = []
+	if kind == "behavior":
+		targets = step.get("targets") if step.get("targets") is Array else []
+		var entries: Array = []
+		for tgt in targets:
+			entries.append({
+				"from": _cell_center(idx),
+				"to": _cell_center(int(tgt.get("idx", -1))),
+				"color": col,
+				"progress": 0.0,
+				"alpha": 1.0,
+			})
+		if not entries.is_empty():
+			_arcs.append_array(entries)
+			var atw := create_tween()
+			_spawned.append(atw)
+			var set_progress := func(p: float) -> void:
+				for e in entries:
+					e["progress"] = p
+				queue_redraw()
+			var set_alpha := func(a: float) -> void:
+				for e in entries:
+					e["alpha"] = a
+				queue_redraw()
+			var drop_arcs := func() -> void:
+				for e in entries:
+					_arcs.erase(e)
+				queue_redraw()
+			atw.tween_method(set_progress, 0.0, 1.0, 0.22)
+			atw.tween_callback(_pulse_targets.bind(targets))
+			atw.tween_interval(0.2)
+			atw.tween_method(set_alpha, 1.0, 0.0, 0.15)
+			atw.tween_callback(drop_arcs)
+	# 3) 飘字（+进度角标）：行为步等弧线画出后再飘；无弧线课程步早飘
+	var delay := 0.22 if kind == "behavior" and not targets.is_empty() else 0.08
+	var ftw := create_tween()
+	_spawned.append(ftw)
+	ftw.tween_interval(delay)
+	ftw.tween_callback(_spawn_float.bind(step, rect))
+
+
+func _pulse_targets(targets: Array) -> void:
+	for tgt in targets:
+		var c := _cells[int(tgt.get("idx", -1))] as Control
+		if c == null:
+			continue
+		c.pivot_offset = c.size / 2.0
+		var tw := create_tween()
+		_spawned.append(tw)
+		tw.tween_property(c, "scale", Vector2(1.08, 1.08), 0.06)
+		tw.tween_property(c, "scale", Vector2.ONE, 0.06)
+
+
+func _spawn_float(step: Dictionary, rect: Rect2) -> void:
+	var kind := str(step.get("kind"))
+	var text := ""
+	var tone := ""
+	if kind == "course":
+		tone = str(step.get("tone", "info"))
+		text = str(step.get("label", ""))
+		if text.length() > 16:
+			text = text.substr(0, 16) + "…"
+	else:
+		tone = "gain" if bool(step.get("positive")) else "bad"
+		text = "%s %s" % [str(step.get("icon", "")), str(step.get("name", ""))]
+		var targets: Array = step.get("targets") if step.get("targets") is Array else []
+		if not targets.is_empty():
+			text += " ×%d" % targets.size()
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", 13)
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(6)
+	match tone:
+		"gain":
+			sb.bg_color = GREEN
+			lbl.add_theme_color_override("font_color", CREAM)
+		"bad":
+			sb.bg_color = RED
+			lbl.add_theme_color_override("font_color", CREAM)
+		"stat", "hobby":
+			sb.bg_color = INK
+			lbl.add_theme_color_override("font_color", CREAM)
+		_:
+			sb.bg_color = GREY
+			lbl.add_theme_color_override("font_color", CREAM)
+	lbl.add_theme_stylebox_override("normal", sb)
+	lbl.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(lbl)
+	lbl.reset_size()
+	var sz := lbl.size
+	lbl.position = Vector2(rect.position.x + rect.size.x / 2.0 - sz.x / 2.0, maxf(2.0, rect.position.y - sz.y - 8.0))
+	# 4) 进度角标：习惯 ●track/need（满格 💡已点亮！ 金底）；负面 💢track/need 红底
+	var badges: Array = []
+	var hab = step.get("habit")
+	if hab is Dictionary:
+		var track := float(hab.get("track", 0.0))
+		var need := float(hab.get("need", 0.0))
+		var full := need > 0.0 and track >= need
+		var bl := Label.new()
+		bl.text = "💡已点亮！" if full else "●%d/%d" % [int(track), int(need)]
+		bl.add_theme_font_size_override("font_size", 11)
+		var bsb := StyleBoxFlat.new()
+		bsb.set_corner_radius_all(8)
+		bsb.set_content_margin_all(4)
+		bsb.bg_color = GOLD if full else INK
+		bl.add_theme_color_override("font_color", INK if full else CREAM)
+		bl.add_theme_stylebox_override("normal", bsb)
+		bl.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(bl)
+		bl.reset_size()
+		bl.position = Vector2(lbl.position.x, lbl.position.y + sz.y + 2.0)
+		badges.append(bl)
+	var neg = step.get("negTrack")
+	if neg is Dictionary:
+		var bl2 := Label.new()
+		bl2.text = "💢%d/%d" % [int(float(neg.get("track", 0.0))), int(float(neg.get("need", 0.0)))]
+		bl2.add_theme_font_size_override("font_size", 11)
+		var bsb2 := StyleBoxFlat.new()
+		bsb2.set_corner_radius_all(8)
+		bsb2.set_content_margin_all(4)
+		bsb2.bg_color = RED
+		bl2.add_theme_color_override("font_color", CREAM)
+		bl2.add_theme_stylebox_override("normal", bsb2)
+		bl2.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(bl2)
+		bl2.reset_size()
+		bl2.position = Vector2(lbl.position.x, lbl.position.y + sz.y + 2.0)
+		badges.append(bl2)
+	# 上浮 20px + 淡出 0.7s 后 free（角标同批淡出）
+	var tw := create_tween()
+	_spawned.append(tw)
+	tw.tween_property(lbl, "position:y", -20.0, 0.7).as_relative()
+	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.7)
+	for b in badges:
+		tw.parallel().tween_property(b, "position:y", -20.0, 0.7).as_relative()
+		tw.parallel().tween_property(b, "modulate:a", 0.0, 0.7)
+	var free_float := func() -> void:
+		lbl.queue_free()
+		for b in badges:
+			b.queue_free()
+	tw.tween_callback(free_float)
+
+
+# ============ 横幅步（习惯点亮/负面固化） ============
+func _do_banner(step: Dictionary) -> void:
+	var bad := str(step.get("tone", "bad")) == "bad"
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = INK
+	sb.border_color = RED if bad else GOLD
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(12)
+	sb.set_content_margin_all(10)
+	p.add_theme_stylebox_override("panel", sb)
+	var l := Label.new()
+	l.text = str(step.get("text", ""))
+	l.add_theme_font_size_override("font_size", 16)
+	l.add_theme_color_override("font_color", CREAM)
+	p.add_child(l)
+	p.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(p)
+	p.reset_size()
+	var sz := p.size
+	p.position = Vector2(size.x / 2.0 - sz.x / 2.0, size.y / 2.0 - sz.y / 2.0)
+	p.pivot_offset = sz / 2.0
+	p.scale = Vector2(0.8, 0.8)
+	var tw := create_tween()
+	_spawned.append(tw)
+	tw.tween_property(p, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.6)
+	tw.tween_property(p, "modulate:a", 0.0, 0.15)
+	tw.tween_callback(p.queue_free)
+
+
+# ============ 收尾/清场 ============
+func _finish() -> void:
+	_master = null
+	_arcs = []
+	queue_redraw()
+	playing = false
+	mouse_filter = MOUSE_FILTER_IGNORE
+	_fire_done()
+
+
+func _fire_done() -> void:
+	if _fired:
+		return
+	_fired = true
+	if _on_done.is_valid():
+		_on_done.call()
+
+
+func _clear_overlays() -> void:
+	for t in _spawned:
+		if t is Tween:
+			(t as Tween).kill()
+	_spawned = []
+	for c in get_children():
+		c.queue_free()
+	_arcs = []
+	queue_redraw()
+
+
+# ============ 弧线绘制（overlay 自定义 _draw） ============
+func _draw() -> void:
+	for a in _arcs:
+		var p := float(a.get("progress", 0.0))
+		if p <= 0.0:
+			continue
+		var col: Color = a.get("color")
+		col.a *= float(a.get("alpha", 1.0))
+		var from: Vector2 = a.get("from")
+		var to: Vector2 = a.get("to")
+		var ctrl := (from + to) / 2.0 + Vector2(0, 22)   # 控制点=中点下坠 22px
+		var seg := 16
+		var n: int = maxi(1, int(round(float(seg) * p)))
+		var pts := PackedVector2Array()
+		pts.resize(n + 1)
+		for i in range(n + 1):
+			var t := p * float(i) / float(n)
+			var omt := 1.0 - t
+			pts[i] = omt * omt * from + 2.0 * omt * t * ctrl + t * t * to   # 二次贝塞尔
+		draw_polyline(pts, col, 3.0, true)
+		draw_circle(pts[n], 4.0, col)   # 端点小圆点

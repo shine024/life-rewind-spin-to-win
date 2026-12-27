@@ -1926,6 +1926,7 @@ func setup_daily_round(state: Dictionary, rng: Callable) -> Array:
 	var events := spin_daily_board(state, rng, [])
 	state.settled = false
 	state.lastSummary = null
+	state.lastSteps = null
 	state.energyUsedThisRound = false
 	var fx := bag_effects(state)
 	state.weeklyDraws = DRAW_FREE_PER_WEEK
@@ -2964,6 +2965,7 @@ func setup_exam_round(state: Dictionary, rng: Callable) -> Array:
 	spin_exam_board(state, rng, [])
 	state.settled = false
 	state.lastSummary = null
+	state.lastSteps = null
 	state.spin = _or0(state.get("spin")) + 1.0
 	return []
 
@@ -2991,6 +2993,7 @@ func start_exam(state: Dictionary, rng: Callable) -> Array:
 	state.awaitingHabitOffer = false
 	state.habitOffer = null
 	state.lastSummary = null
+	state.lastSteps = null
 	state.hand = []
 	state.examPrepUsed = false
 	state.sprintSubject = null
@@ -3410,6 +3413,81 @@ func advance(state: Dictionary, rng: Callable) -> Dictionary:
 	return {"ok": false, "error": "当前阶段无法推进"}
 
 
+# B28：结算逐格连锁演出数据（纯读：不改数值、不消耗 rng；settle_round 在 reclaim_hand 前调用并存 state.lastSteps）
+# web 侧锚点 = inspectDailyCell 定义之前（engine.js settleSteps 逐字镜像；GD 无 inspect_daily_cell，锚 settle_round 前）。
+# 步骤序 = 阅读序（左→右、上→下），空格跳过；末尾追加 点亮/固化 横幅步。
+func settle_steps(state: Dictionary, summary: Dictionary) -> Array:
+	var info: Dictionary = summary.get("cellInfo") if summary.get("cellInfo") is Dictionary else {}
+	var steps: Array = []
+	var exp_course := func(c) -> bool: return c == "chinese" or c == "math" or c == "english" or c == "self"
+	var pure_exp := func(c) -> bool: return c == "chinese" or c == "math" or c == "english"
+	var course_at := func(n) -> String:
+		var c: Dictionary = state.board[n]
+		return str(c.content) if c.kind == "course" else ""
+	for idx in range(25):
+		if idx >= (state.board as Array).size():
+			continue
+		var cell: Dictionary = state.board[idx]
+		var b = cell.get("behavior")
+		if b != null:
+			var bid := str(b.get("id"))
+			var def: Dictionary = BEHAVIORS.get(bid, {})
+			var t := float(b.get("tier", 1.0))
+			var targets: Array = []
+			for n in NEIGHBORS[idx]:
+				var c: String = str(course_at.call(n))
+				if c == "":
+					continue
+				if bid == "listen" and exp_course.call(c):
+					targets.append({"idx": n, "tag": "+%.1f/格" % (0.3 * t), "bad": false})
+				elif bid == "notes" and exp_course.call(c):
+					targets.append({"idx": n, "tag": "+%.2f/格" % (0.25 * t), "bad": false})
+				elif bid == "morning" and (c == "chinese" or c == "english"):
+					targets.append({"idx": n, "tag": "+%.1f/格" % (0.2 * t), "bad": false})
+				elif bid == "homework" and pure_exp.call(c):
+					targets.append({"idx": n, "tag": "+%d/格" % int(t), "bad": false})
+				elif bid == "handup" and c == "math":
+					targets.append({"idx": n, "tag": "思考+%d" % int(t), "bad": false})
+				elif bid == "daydream" and exp_course.call(c):
+					targets.append({"idx": n, "tag": "-0.5/格", "bad": true})
+				elif bid == "roughhouse" and pure_exp.call(c):
+					targets.append({"idx": n, "tag": "-1/格", "bad": true})
+				elif bid == "roughhouse" and c == "pe":
+					targets.append({"idx": n, "tag": "心情+1", "bad": false})
+			var step := {"kind": "behavior", "idx": idx, "id": bid, "icon": str(def.get("icon", "")), "name": str(def.get("name", bid)), "positive": bool(def.get("positive", false)), "targets": targets, "habit": null, "negTrack": null}
+			var habits: Array = state.get("habits") if state.get("habits") is Array else []
+			if bool(def.get("positive", false)) and not habits.has(bid):
+				var pts := behavior_interactions(state, idx, bid)
+				if pts > 0:
+					var htrk: Dictionary = state.get("habitTrack") if state.get("habitTrack") is Dictionary else {}
+					step.habit = {"gained": pts, "track": minf(float(HABIT_ROUND_CAP), float(htrk.get(bid, 0.0))), "need": HABIT_NEED}
+			if not bool(def.get("positive", false)):
+				var touches := false
+				for n in NEIGHBORS[idx]:
+					var cn: Dictionary = state.board[n]
+					if cn.zone == "course" and cn.kind == "course":
+						touches = true
+						break
+				var src2 = _neg_by_source(bid)
+				var neg_habits: Array = state.get("negativeHabits") if state.get("negativeHabits") is Array else []
+				if touches and src2 != null and not neg_habits.has(str(src2.get("id"))):
+					var ntrk: Dictionary = state.get("negativeTrack") if state.get("negativeTrack") is Dictionary else {}
+					step.negTrack = {"track": minf(float(HABIT_ROUND_CAP), float(ntrk.get(bid, 0.0))), "need": HABIT_NEED}
+			steps.append(step)
+		elif info.has(idx):
+			var ci: Dictionary = info[idx]
+			steps.append({"kind": "course", "idx": idx, "label": str(ci.get("title", "")), "value": float(ci.get("value", 0.0)), "tone": str(ci.get("tone", "info")), "subject": ci.get("subject")})
+	var slines: Array = summary.get("lines") if summary.get("lines") is Array else []
+	for line in slines:
+		var l: Dictionary = line if line is Dictionary else {}
+		var txt := str(l.get("text", ""))
+		if str(l.get("type", "")) == "habit" and txt.contains("习惯点亮"):
+			steps.append({"kind": "banner", "tone": "hobby", "text": txt})
+		elif str(l.get("type", "")) == "negative" and txt.contains("固化"):
+			steps.append({"kind": "banner", "tone": "bad", "text": txt})
+	return steps
+
+
 func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 	if state.settled:
 		return {"ok": false, "error": "本周已经结算过了"}
@@ -3425,6 +3503,7 @@ func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 		check_method_unlocks(state, rng, events)
 		check_logic_unlocks(state, events)
 		state.counters.weekClears = 0.0
+		state.lastSteps = settle_steps(state, summary) # B28：演出数据须在回池前捕获
 		state.lastSummary = summary
 		state.settled = true
 		reclaim_hand(state) # V11 R11-2：结算后手牌/盘上行为回池
@@ -3473,6 +3552,7 @@ func start_daily(state: Dictionary, rng: Callable) -> Array:
 	state.awaitingHabitOffer = false
 	state.habitOffer = null
 	state.lastSummary = null
+	state.lastSteps = null
 	state.hand = []
 	for e in setup_daily_round(state, rng):
 		events.append(e)
@@ -4514,6 +4594,7 @@ func start_makeup_exam(state: Dictionary, rng: Callable) -> Array:
 	state.awaitingHabitOffer = false
 	state.habitOffer = null
 	state.lastSummary = null
+	state.lastSteps = null
 	state.hand = []
 	state.examPrepUsed = false
 	state.sprintSubject = null
@@ -4747,6 +4828,7 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"spin": 0.0,
 		"settled": false,
 		"lastSummary": null,
+		"lastSteps": null,
 		"roundNotes": [],
 		"sessionLog": [],
 		"usedClearing": false,

@@ -1408,6 +1408,7 @@
     const events = spinDailyBoard(state, rng, []);
     state.settled = false;
     state.lastSummary = null;
+    state.lastSteps = null;
     state.energyUsedThisRound = false;
     const fx = bagEffects(state);
     state.weeklyDraws = DRAW_FREE_PER_WEEK;
@@ -2060,6 +2061,60 @@
     }
   }
 
+  // B28：结算逐格连锁演出数据（纯读：不改数值、不消耗 rng；settle_round 在 reclaim_hand 前调用并存 state.lastSteps）
+  // 步骤序 = 阅读序（左→右、上→下），空格跳过；末尾追加 点亮/固化 横幅步。
+  function settleSteps(state, summary) {
+    const info = summary && summary.cellInfo ? summary.cellInfo : {};
+    const steps = [];
+    const expCourse = (c) => c === 'chinese' || c === 'math' || c === 'english' || c === 'self';
+    const pureExp = (c) => c === 'chinese' || c === 'math' || c === 'english';
+    const courseAt = (n) => { const c = state.board[n]; return c && c.kind === 'course' ? c.content : null; };
+    for (let idx = 0; idx < 25; idx++) {
+      const cell = state.board[idx];
+      if (!cell) continue;
+      if (cell.behavior) {
+        const b = cell.behavior;
+        const def = BEHAVIORS[b.id] || {};
+        const t = b.tier || 1;
+        const targets = [];
+        for (const n of NEIGHBORS[idx]) {
+          const c = courseAt(n);
+          if (!c) continue;
+          if (b.id === 'listen' && expCourse(c)) targets.push({ idx: n, tag: `+${(0.3 * t).toFixed(1)}/格`, bad: false });
+          else if (b.id === 'notes' && expCourse(c)) targets.push({ idx: n, tag: `+${(0.25 * t).toFixed(2)}/格`, bad: false });
+          else if (b.id === 'morning' && (c === 'chinese' || c === 'english')) targets.push({ idx: n, tag: `+${(0.2 * t).toFixed(1)}/格`, bad: false });
+          else if (b.id === 'homework' && pureExp(c)) targets.push({ idx: n, tag: `+${t}/格`, bad: false });
+          else if (b.id === 'handup' && c === 'math') targets.push({ idx: n, tag: `思考+${t}`, bad: false });
+          else if (b.id === 'daydream' && expCourse(c)) targets.push({ idx: n, tag: `-0.5/格`, bad: true });
+          else if (b.id === 'roughhouse' && pureExp(c)) targets.push({ idx: n, tag: `-1/格`, bad: true });
+          else if (b.id === 'roughhouse' && c === 'pe') targets.push({ idx: n, tag: `心情+1`, bad: false });
+        }
+        const step = { kind: 'behavior', idx, id: b.id, icon: def.icon || '', name: def.name || b.id, positive: !!def.positive, targets, habit: null, negTrack: null };
+        if (def.positive && !(state.habits || []).includes(b.id)) {
+          const pts = behaviorInteractions(state, idx, b.id);
+          if (pts > 0) step.habit = { gained: pts, track: Math.min(HABIT_ROUND_CAP, ((state.habitTrack || {})[b.id]) || 0), need: HABIT_NEED };
+        }
+        if (!def.positive) {
+          const touches = NEIGHBORS[idx].some(n => { const c = state.board[n]; return c.zone === 'course' && c.kind === 'course'; });
+          const src2 = Object.values(NEG_HABITS).find(h => h.source === b.id);
+          if (touches && src2 && !(state.negativeHabits || []).includes(src2.id)) {
+            step.negTrack = { track: Math.min(HABIT_ROUND_CAP, ((state.negativeTrack || {})[b.id]) || 0), need: HABIT_NEED };
+          }
+        }
+        steps.push(step);
+      } else if (info[idx]) {
+        const ci = info[idx];
+        steps.push({ kind: 'course', idx, label: String(ci.title || ''), value: ci.value || 0, tone: ci.tone || 'info', subject: ci.subject || null });
+      }
+    }
+    for (const line of ((summary && summary.lines) || [])) {
+      const txt = String(line.text || '');
+      if (line.type === 'habit' && txt.indexOf('习惯点亮') >= 0) steps.push({ kind: 'banner', tone: 'hobby', text: txt });
+      else if (line.type === 'negative' && txt.indexOf('固化') >= 0) steps.push({ kind: 'banner', tone: 'bad', text: txt });
+    }
+    return steps;
+  }
+
   // 悬停查看某个格子的效果与邻接关系
   function inspectDailyCell(state, cellIdx) {
     const cell = state.board[cellIdx];
@@ -2138,6 +2193,7 @@
     spinExamBoard(state, rng, []);
     state.settled = false;
     state.lastSummary = null;
+    state.lastSteps = null;
     state.spin = (state.spin || 0) + 1;
     return [];
   }
@@ -2165,6 +2221,7 @@
     state.awaitingHabitOffer = false;
     state.habitOffer = null;
     state.lastSummary = null;
+    state.lastSteps = null;
     state.hand = [];
     state.examPrepUsed = false;
     state.sprintSubject = null;
@@ -2608,6 +2665,7 @@
       checkMethodUnlocks(state, rng, events);
       checkLogicUnlocks(state, events);
       state.counters.weekClears = 0;
+      state.lastSteps = settleSteps(state, summary); // B28：演出数据须在回池前捕获
       state.lastSummary = summary;
       state.settled = true;
       reclaimHand(state); // V11 R11-2：结算后手牌/盘上行为回池
@@ -2735,6 +2793,7 @@
     state.awaitingHabitOffer = false;
     state.habitOffer = null;
     state.lastSummary = null;
+    state.lastSteps = null;
     state.hand = [];
     events.push(...setupDailyRound(state, rng));
     return events;
@@ -3621,6 +3680,7 @@
     state.awaitingHabitOffer = false;
     state.habitOffer = null;
     state.lastSummary = null;
+    state.lastSteps = null;
     state.hand = [];
     state.examPrepUsed = false;
     state.sprintSubject = null;
@@ -3767,7 +3827,7 @@
     STAGE_CONFIG, STAGE_ID, STAGE, STAGE_ORDER, WEEK_SCHEDULE, WEEK_EVENTS, NEG_WEEK_EVENTS, WEEK_EVENT_RATE, NEG_EVENT_RATE,
     EXTRA_WEEK_EVENTS, EXTRA_NEG_EVENTS,
     stageOf, unitOf, scheduleOf, examSubjectsOf, nextStageId, rankByRatio, tierReqMet,
-    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates, yimoCardEvent, applyChoice, startMakeupExam, undoPlaceHandCard, bondMemoryLine, applyLegacy,
+    STORY, SYS_LINES, sysLine, beginLife, LOGICS, LOGIC_ORDER, checkLogicUnlocks, chooseSchool, schoolOptions, schoolFeature, schoolGateOf, setTrack, validateTrack, TRACK_POOL, computeAcademic, computeEnding, computeLifeScore, newLifeReset, applyKnowledgeCarry, knowledgeNormalize, knowledgeKeepCandidates, yimoCardEvent, applyChoice, startMakeupExam, undoPlaceHandCard, bondMemoryLine, applyLegacy, settleSteps,
     PREP_MAX, PREP_SPRINT_COST, DRAW_FREE_PER_WEEK, DRAW_PRICE,
     BEHAVIORS, BEHAVIOR_POOL, METHODS, STARTER_METHODS, ITEMS, SHOP_ORDER, SHOP_SECTIONS, BAG_LEVELS, BAG_EQUIP_ORDER, BAG_EQUIPS, HOBBIES, HOBBY_ORDER,
     PERSONALITIES, HABITS, HABIT_ORDER, GENERIC_HABIT_ORDER, HABIT_NEED, HABIT_ROUND_CAP, HABIT_MAX_OFFER,

@@ -4,8 +4,10 @@ extends Control
 ##       + 演出带 StageBand（Supervision 流内常驻卡） + 序章 PrologueLayer（覆盖层） + 毒舌气泡 SysBubble（顶部浮出）
 
 const BoardCellScript := preload("res://scripts/ui/board_cell.gd")
+const SettlePlaybackScript := preload("res://scripts/ui/settle_playback.gd")
 
 var board_cells: Array = []   # 25 个 Panel
+var settle_playback = null   # B28 结算连锁演出层（棋盘区 overlay；SettlePlaybackScript 实例。注：--script 模式 class_name 不入全局缓存，勿用类名注解）
 var cells_by_idx := {}
 var rng_ui := RandomNumberGenerator.new()
 var stage_band: Control   # R9.1 演出带常驻卡（Supervision 流内，非浮层）
@@ -45,6 +47,14 @@ func _build_static_ui() -> void:
 	prologue.mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_top(top)
 	_build_board(board_wrap)
+	# B28 结算连锁演出层：rect 覆盖棋盘区（与 BoardWrap 同位）、后 add_child 置于 board_cells 之上
+	var playback = SettlePlaybackScript.new()
+	playback.name = "SettlePlayback"
+	playback.position = board_wrap.position
+	playback.size = board_wrap.size
+	add_child(playback)
+	settle_playback = playback
+	set_meta("playback", playback)
 	_build_right(right)
 	_build_stage_band(right)   # R9.1：演出带 = Supervision 流内常驻卡（对齐 web 文档流模型）
 	_build_bottom(bottom)
@@ -2261,7 +2271,15 @@ func _refresh() -> void:
 			var pkey := "%s:%s" % [str(int(s.get("round", 0))), str(int(s.get("spin", 0)))]
 			if str(band.get_meta("played", "")) != pkey:
 				band.set_meta("played", pkey)
-				_play_stage(ls.lines)
+				var steps = s.get("lastSteps")
+				if steps is Array and not (steps as Array).is_empty():
+					# B28：逐格连锁演出跑完再接演算带流水；若期间已进未结算新周（headless verify 快进路径），
+					# 保持演出带稳态不补播旧流水（真实游玩中演出层挡输入，结算态不可能被推进）
+					settle_playback.play(steps, board_cells, func():
+						if Game.state.get("settled"):
+							_play_stage(ls.lines))
+				else:
+					_play_stage(ls.lines)   # exam 或无数据时原行为不变
 	# 序章层
 	var prologue := $PrologueLayer
 	if s.get("phase") == "story":
