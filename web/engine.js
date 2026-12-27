@@ -2772,7 +2772,7 @@
       getKnowledge(state).forEach(x => { kIdx[x.subject] = x.idx; });
       const reqOk = tierReqMet(state, t, kIdx);
       const bailed = bailPutong && t.id === 's_putong';
-      return { id: t.id, name: t.name, icon: t.icon, rank: t.rank, need, total, meetScore: total >= need || bailed, meetReq: reqOk, eligible: (total >= need || bailed) && reqOk, bonus: t.bonus, feature: t.feature, gives: t.gives };
+      return { id: t.id, name: t.name, icon: t.icon, rank: t.rank, need, total, meetScore: total >= need || bailed, meetReq: reqOk, eligible: (total >= need || bailed) && reqOk, bonus: t.bonus, feature: t.feature, gives: t.gives, bailed };
     }).sort((a, b) => b.rank - a.rank);
   }
   function chooseSchool(state, schoolId, discount) {

@@ -190,6 +190,8 @@
       } else if (ev.type === 'examFinished') {
         finalizeRun(ev.result || G.result);
       } else if (ev.type === 'choice') {
+        const tr = document.getElementById('toast-root');
+        if (tr) tr.innerHTML = '';
         ui.choiceCard = ev;
         renderModal();
       }
@@ -480,9 +482,10 @@
     const ex = G.exam;
     const rows = F.SUBJECT_IDS.map(s => {
       const sub = F.SUBJECTS[s];
-      const sc = ex.scores[s];
+      const has = ex.scores[s] != null;
+      const sc = has ? ex.scores[s] : 0;
       const full = ex.full[s];
-      return `<div class="subject-prog"><div class="sp-head"><span>${sub.icon} ${sub.name}${full ? '<span class="sp-full">满分</span>' : ''}</span><span class="sp-score">${fmt1(sc)} / ${F.FULL_SCORE}</span></div><div class="bar"><i style="width:${(sc / F.FULL_SCORE * 100).toFixed(1)}%;background:${sub.color}"></i></div></div>`;
+      return `<div class="subject-prog"><div class="sp-head"><span>${sub.icon} ${sub.name}${full ? '<span class="sp-full">满分</span>' : ''}</span><span class="sp-score">${has ? fmt1(sc) : '—'} / ${F.FULL_SCORE}</span></div><div class="bar"><i style="width:${has ? (sc / F.FULL_SCORE * 100).toFixed(1) : 0}%;background:${sub.color}"></i></div></div>`;
     }).join('');
     const dots = Array.from({ length: G.maxRound }, (_, i) => {
       const r = i + 1;
@@ -643,7 +646,7 @@
     }).join('');
 
     const legend = `<div class="zone-legend"><span><i class="z-course"></i>${isExam ? '题目区' : '课时区'}</span><span><i class="z-habit"></i>${isExam ? '答题位' : '习惯区'}</span><span><i class="z-method"></i>方法区</span></div>`;
-    const tip = isExam ? '题目与答题行为随机落位 · 邻接的答题行为影响题目 · 悬停查看' : '行为从习惯池随机落进外圈 · 邻接课时生效 · 悬停查看';
+    const tip = isExam ? '题目与答题行为随机落位 · 邻接的答题行为影响题目 · 点选查看' : '行为从习惯池随机落进外圈 · 邻接课时生效 · 点选查看';
     return `<div class="board-panel"><div class="board-head">${legend}<div class="board-tip">${tip}</div></div><div class="board" id="board">${cells}</div></div>`;
   }
 
@@ -1055,7 +1058,7 @@
         <aside class="sidebar right">
           ${isExam ? '' : renderBagPanel()}
           ${renderPoolSection()}
-          <div class="panel"><div class="panel-title">格子详情 <span class="sub">悬停查看效果与邻接</span></div><div class="preview-box" id="preview-box"></div></div>
+          <div class="panel"><div class="panel-title">格子详情 <span class="sub">点选查看效果与邻接</span></div><div class="preview-box" id="preview-box"></div></div>
           ${renderMethodsPanel()}
           ${renderHabitsPanel()}
           ${isExam ? `${renderExamModPanel()}${renderPoolPanel()}` : `${renderOwnedPanel()}${renderHobbiesPanel()}${renderPoolPanel()}`}
@@ -1080,9 +1083,9 @@
       return;
     }
     if (G.phase === 'daily') {
-      box.innerHTML = `<div class="preview-title">悬停格子查看邻接</div><div class="preview-hint">课时格显示邻接的行为和本格产出；行为格显示它影响了哪些课时。外圈 12 格落的是你的习惯池（最多 12 张），位置每回合随机滚动。</div>`;
+      box.innerHTML = `<div class="preview-title">点选格子查看邻接</div><div class="preview-hint">课时格显示邻接的行为和本格产出；行为格显示它影响了哪些课时。外圈 12 格落的是你的习惯池（最多 12 张），位置每回合随机滚动。</div>`;
     } else {
-      box.innerHTML = `<div class="preview-title">悬停题目查看预计得分</div><div class="preview-hint">题目格显示邻接的答题行为与预计得分（检查按期望折算）；外圈答题行为显示它影响了哪几道题。</div>`;
+      box.innerHTML = `<div class="preview-title">点选题目查看预计得分</div><div class="preview-hint">题目格显示邻接的答题行为与预计得分（检查按期望折算）；外圈答题行为显示它影响了哪几道题。</div>`;
     }
   }
   function updatePreviewForCell(cellIdx) {
@@ -1374,14 +1377,15 @@
     const stageName = gate === 'junior' ? '小升初 · 初中 5 档' : '中考 · 高中 6 档';
     const rows = opts.map(o => {
       const bonusTxt = Object.keys(o.bonus || {}).map(k => {
-        const map = { stress: '压力', brain: '脑力', mood: '心情', expMult: '经验', thinkMult: '思考', spMult: '积分', moodRecover: '心情恢复' };
+        const map = { stress: '压力', brain: '脑力', mood: '心情', stamina: '体力', efficiency: '效率', expMult: '经验', thinkMult: '思考', spMult: '积分', moodRecover: '心情恢复', subjectExp: '科目经验', statMult: '属性', special: '特长' };
         const v = o.bonus[k];
+        if (v != null && typeof v === 'object') return `${map[k] || k} ${Object.keys(v).map(kk => (F.SUBJECTS[kk] ? F.SUBJECTS[kk].name : kk) + ' ×' + v[kk]).join('、')}`;
         return `${map[k] || k} ${v > 0 && k !== 'stress' ? '+' : ''}${v}${typeof v === 'number' && v < 1 && v > 0 ? '' : ''}`.replace(/1\.0\d?$/, '×' + v);
       }).join('，') || '无';
       const subjTxt = (o.feature ? o.feature : '');
       return `<div class="school-card ${o.eligible ? 'ok' : 'no'}">
-        <div class="sc-head"><span class="sc-icon">${o.icon}</span><b>${esc(o.name)}</b><span class="sc-rank">T${o.rank}</span></div>
-        <div class="sc-req">总分门槛 ${o.need}（你：${fmt1(o.total)}）${discount ? ' · 学区房 -10%' : ''} → ${o.meetScore ? '<b class="ok">达标</b>' : '<b class="no">未达标</b>'}${o.meetReq ? '' : ' · 单科/属性未达'}</div>
+        <div class="sc-head"><span class="sc-icon">${o.icon}</span><b>${esc(o.name)}</b>${o.bailed ? '<span class="sc-bail">🛟 保底录取</span>' : ''}<span class="sc-rank">T${o.rank}</span></div>
+        <div class="sc-req">总分门槛 ${o.need}（你：${fmt1(o.total)}）${discount ? ' · 学区房 -10%' : ''} → ${o.meetScore ? '<b class="ok">达标</b>' : '<b class="no">未达标</b>'}${o.meetReq ? '' : ' · 单科/属性未达'}${o.bailed ? ' · <b class="ok">🛟 补考未达线，满分系统保底录取</b>' : ''}</div>
         <div class="sc-bonus">校风：${esc(bonusTxt)}${subjTxt ? ' · ' + esc(subjTxt) : ''}</div>
         <div class="sc-gives">可获得：${esc((o.gives || []).join('、') || '—')}</div>
         <button class="btn ${o.eligible ? 'primary' : 'ghost'}" data-act="school-pick" data-id="${o.id}" ${o.eligible ? '' : 'disabled'}>${o.eligible ? '报考此校' : '门槛未达'}</button>
@@ -1569,7 +1573,7 @@
     }).join('');
     const ownedSection = ownedRows ? `<div class="shop-section"><div class="shop-section-title">已拥有物品（卖出返还 50% 积分）</div><div class="shop-grid">${ownedRows}</div></div>` : '';
     return `<div class="modal-backdrop"><div class="modal shop-modal" role="dialog" aria-label="系统商城">
-      <div class="shop-head"><div><div class="shop-kicker">满分系统商城 · 第 ${G.round} 周后可随时采购</div><h2>用积分强化你的系统</h2></div><div class="shop-wallet"><span>积分</span><b>${fmt1(G.sp)}</b></div></div>
+      <div class="shop-head"><button class="btn ghost shop-close" data-act="close-shop" aria-label="关闭商城">✕</button><div><div class="shop-kicker">满分系统商城 · 第 ${G.round} 周后可随时采购</div><h2>用积分强化你的系统</h2></div><div class="shop-wallet"><span>积分</span><b>${fmt1(G.sp)}</b></div></div>
       <div class="shop-sub">背包 Lv${G.bag.level}（${bagSize.w}×${bagSize.h}）· 装备触底边出口才生效 · 第 4/8 周结算后推荐来采购。</div>
       ${sections}
       ${ownedSection}

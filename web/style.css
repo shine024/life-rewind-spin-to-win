@@ -455,7 +455,7 @@ button, [draggable="true"] { -webkit-user-drag: element; }
 .modal { background: var(--card); border: 1px solid #e7dcc8; border-radius: 22px; box-shadow: var(--shadow-lg); max-height: 92vh; overflow: auto; animation: modalPop 0.2s ease-out; width: min(100%, 920px); }
 .modal.rules-modal { width: min(100%, 880px); }
 .modal.confirm-modal { width: min(100%, 430px); padding: 22px 24px; }
-.shop-modal { padding: 20px 22px 16px; }
+.shop-modal { padding: 20px 22px 16px; max-height: 86vh; overflow-y: auto; }
 .shop-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
 .shop-kicker { font-size: 11px; font-weight: 800; color: var(--gold-dark); letter-spacing: 0.08em; }
 .shop-head h2 { margin: 2px 0 0; font-family: var(--serif); font-size: 24px; font-weight: 900; letter-spacing: 0.03em; }
@@ -747,7 +747,7 @@ button, [draggable="true"] { -webkit-user-drag: element; }
   .q-tags { display: none; }
   .answer-ribbon { font-size: 8px; }
   .tile-answer-ring .ar-sub { display: none; }
-  .action-bar { flex-direction: column; align-items: stretch; text-align: center; }
+  .action-bar { flex-direction: column; align-items: stretch; text-align: center; position: sticky; bottom: 0; z-index: 60; box-shadow: 0 -6px 18px rgba(0,0,0,0.12); }
   .shop-grid { grid-template-columns: 1fr; }
   .shop-head { flex-direction: column; }
   .shop-wallet { align-items: flex-start; }
@@ -875,7 +875,8 @@ button, [draggable="true"] { -webkit-user-drag: element; }
 .school-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
 .school-card { background: #26211a; border: 1.5px solid #453c2c; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .school-card.ok { border-color: #2b9367; }
-.school-card.no { opacity: 0.62; }
+.school-card.no { opacity: 1; }
+.school-card.no .sc-bonus, .school-card.no .sc-gives { opacity: 0.55; }
 .sc-head { display: flex; align-items: center; gap: 8px; font-size: 15px; }
 .sc-rank { margin-left: auto; font-size: 11px; color: #9c8f77; }
 .sc-req, .sc-bonus, .sc-gives { font-size: 12px; color: #c9bda1; line-height: 1.6; }
@@ -946,3 +947,13 @@ button, [draggable="true"] { -webkit-user-drag: element; }
 .cell.heatmap-pos { box-shadow: inset 0 0 0 3px rgba(43, 147, 103, 0.55); }
 .cell.heatmap-neg { box-shadow: inset 0 0 0 3px rgba(210, 74, 67, 0.55); }
 .cell.heatmap-none { box-shadow: inset 0 0 0 2px rgba(95, 85, 68, 0.25); }
+
+/* ============ B23 UI 修复批 ============ */
+.sc-bail { font-size: 11px; background: #2b9367; color: #fff; border-radius: 8px; padding: 2px 8px; font-weight: 700; }
+.shop-close { position: sticky; top: 0; float: right; margin: -6px -6px -10px 10px; font-weight: 700; }
+@media (max-width: 640px) {
+  .shop-modal { max-height: 92vh; }
+}
+@media (max-width: 640px) {
+  #toast-root { top: auto; bottom: 78px; }
+}

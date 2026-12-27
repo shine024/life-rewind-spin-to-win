@@ -4236,7 +4236,7 @@ func school_options(state: Dictionary, discount: float) -> Array:
 		# V12 B22：中考补考保底普高（startMakeupExam 设计意图落地——补考不过也有学上，防软锁；与 engine.js 同构）
 		var bail_putong: bool = (true if state.get("makeupBail") else false) and str(state.get("makeupFrom", "")) == "zhongkao"
 		var bailed: bool = bail_putong and str(t.get("id")) == "s_putong"
-		out.append({"id": t.id, "name": t.name, "icon": t.icon, "rank": t.rank, "need": need, "total": total, "meetScore": total >= need or bailed, "meetReq": req_ok, "eligible": (total >= need or bailed) and req_ok, "bonus": t.bonus, "feature": t.feature, "gives": t.gives})
+		out.append({"id": t.id, "name": t.name, "icon": t.icon, "rank": t.rank, "need": need, "total": total, "meetScore": total >= need or bailed, "meetReq": req_ok, "eligible": (total >= need or bailed) and req_ok, "bonus": t.bonus, "feature": t.feature, "gives": t.gives, "bailed": bailed})
 	return stable_sort_rank_desc(out)
 
 
