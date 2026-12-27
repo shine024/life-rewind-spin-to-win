@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dibr3oufwh358"
-path="res://.godot/imported/pc_play_15.png-2be1ba328562257f84564e4cd566fa27.ctex"
+uid="uid://dwp58nbstx8rm"
+path="res://.godot/imported/classroom_bg.png-4e798497af875f12a0d464a7532782ec.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui_review/pc_play_15.png"
-dest_files=["res://.godot/imported/pc_play_15.png-2be1ba328562257f84564e4cd566fa27.ctex"]
+source_file="res://assets/classroom_bg.png"
+dest_files=["res://.godot/imported/classroom_bg.png-4e798497af875f12a0d464a7532782ec.ctex"]
 
 [params]
 

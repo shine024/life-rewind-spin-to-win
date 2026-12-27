@@ -525,16 +525,7 @@ func _build_right(right: Control) -> void:
 	right.set_meta("consume_hb", consume_hb)
 	right.set_meta("vb", vb)   # R9.1：演出带常驻卡挂这（VBox 流末尾）
 	quest_lbl.custom_minimum_size = Vector2(0, 24)
-	# 结算流水卡
-	var l_body := _section_card(vb, "📖 结算流水")
-	var exam_lbl := _label(l_body, "", 13, Color("9e711c"))
-	exam_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	right.set_meta("exam_lbl", exam_lbl)
-	var log_lbl := _label(l_body, "本周结算流水\n（结算后显示）", 13, Color("4b463c"))
-	# R9.1：140→72（6 行→4 行摘要）——流水细目已由演出带小人飘字承担，为常驻演出卡腾位
-	log_lbl.custom_minimum_size = Vector2(0, 40)   # B29b：2 行摘要
-	log_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	right.set_meta("log_lbl", log_lbl)
+	# B32：结算流水卡退役——摘要职责并入宽幅小剧场（演出带逐条播 + 底行旁白）
 
 
 ## 池子条目定义（对齐 web poolDefOf/isNegDef：daily=BEHAVIORS，exam=ANSWER_POOL）
@@ -854,11 +845,11 @@ func _board_spin_anim() -> void:
 
 # ---- 演出带（R9.1 对齐 web 模型：Supervision 流内常驻卡，非浮层、无淡出）----
 func _build_stage_band(right: Control) -> void:
-	# web .stage 是督导区文档流内常驻卡——挂 right 的 VBox 流末尾，不再压 BottomDock
+	# B32：宽幅教室小剧场——长条演出带+流水卡退役，叙事职责并入此卡（满员教室背景+演出叠层）
 	var flow: VBoxContainer = right.get_meta("vb")
 	var band := PanelContainer.new()
 	band.name = "StageBand"
-	# B29：演出带 = 纸白主卡（金顶线强调——全督导台的视觉主角）
+	# 纸白主卡（金顶线强调——全督导台的视觉主角）
 	var band_sb := StyleBoxFlat.new()
 	band_sb.bg_color = Color("fffdf8")
 	band_sb.border_color = Color("25211a")
@@ -877,29 +868,44 @@ func _build_stage_band(right: Control) -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 4)
 	band.add_child(vb)
-	# R9 头行：左 🗓️ 课表计数 / 📝 期末作答；右 周事件 icon+名（单 Label「… ｜ …」拼）
-	var head := _label(vb, "🗓️ 本周课表", 12, Color("9e711c"))
-	# R3 队列单条文本（上区，保留——与 R9 演出体分区共存）
-	var text := _label(vb, "（结算后出现重要事件）", 13)
+	# 头行：🎬 课表计数 / 期末 + 周事件（_stage_head_refresh 写）
+	var head := _label(vb, "🎬 小剧场 · 🗓️ 本周课表", 12, Color("9e711c"))
+	# 宽幅舞台：满员教室背景（godot/assets/classroom_bg.png，B32 生图资产）+ 演出叠层
+	var stage := Control.new()
+	stage.custom_minimum_size = Vector2(0, 168)
+	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage.clip_contents = true
+	vb.add_child(stage)
+	if ResourceLoader.exists("res://assets/classroom_bg.png"):
+		var bg := TextureRect.new()
+		bg.texture = load("res://assets/classroom_bg.png")
+		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stage.add_child(bg)
+		var warm := ColorRect.new()   # 轻压暗+暖色调，保证叠层可读
+		warm.color = Color(0.55, 0.38, 0.15, 0.14)
+		warm.set_anchors_preset(Control.PRESET_FULL_RECT)
+		warm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stage.add_child(warm)
+	var body := Control.new()   # 演出叠层（小人/飘字/感叹号/横幅挂这）——verify_ui_flow 依赖此 meta
+	body.set_anchors_preset(Control.PRESET_FULL_RECT)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(body)
+	# 底行：R3 队列/旁白文本 + tip
+	var narr := HBoxContainer.new()
+	narr.add_theme_constant_override("separation", 10)
+	vb.add_child(narr)
+	var text := _label(narr, "（结算后出现重要事件）", 12)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# R9 演出体（下区全宽，小人/飘字/感叹号/横幅挂这）
-	var body := Control.new()
-	body.custom_minimum_size = Vector2(0, 64)   # B29 压缩 82→64（右栏高度预算）
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_child(body)
-	# R9 右下 tip（web .stage-tip）
-	var tip := _label(vb, "点击跳过", 10, Color("b0a486"))
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var tip := _label(narr, "点击跳过", 10, Color("b0a486"))
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	band.set_meta("head", head)
 	band.set_meta("text", text)
 	band.set_meta("body", body)
 	band.set_meta("playing", false)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("fbf4e3")   # web .stage 渐变 #fffdf6→#f7f0df 的近似纯色
-	sb.set_corner_radius_all(12)
-	sb.set_border_width_all(2)
-	sb.border_color = Color("e5dccb")
-	band.add_theme_stylebox_override("panel", sb)
 	# 共享 Timer：R3 队列条 / R9 整场演出的收尾节拍
 	# （超时 → 复位时长 + playing=false + 清队列文本 + stage_done 弹下一条；无面板淡出）
 	var t := Timer.new()
@@ -1113,6 +1119,9 @@ func _stage_head_refresh(s: Dictionary) -> void:
 	var head_left := ""
 	if str(s.get("phase")) == "exam":
 		head_left = "📝 期末作答"
+		if s.get("exam") is Dictionary:
+			var ex0: Dictionary = s.exam
+			head_left += " · 已答 %s 题 · 总分 %d/%d" % [str(int(ex0.get("answered", 0))), int(ex0.total), int(s.get("examFull", 0))]
 	else:
 		var counts := {}
 		var wc = s.get("weekCourses")
@@ -2620,26 +2629,7 @@ func _refresh() -> void:
 		quest_lbl.text = "✅ 进行中：%s" % str(q.get("name", ""))
 	else:
 		quest_lbl.text = "（本周没有待选任务）"
-	# 考试进度（T6）
-	var exam_lbl: Label = right.get_meta("exam_lbl")
-	if s.get("phase") == "exam" and s.get("exam") is Dictionary:
-		var ex: Dictionary = s.exam
-		var parts: Array = []
-		var subs2: Array = s.get("examSubjects", [])
-		for sub_id in subs2:
-			var sc := float(ex.scores.get(sub_id, 0))
-			var full_flag: String = " ✓" if ex.full.get(sub_id) else ""
-			parts.append("%s %d/1000%s" % [BoardCellScript.subject_name(str(sub_id)).substr(0, 1), int(sc), full_flag])
-		exam_lbl.text = "期末 %s 题 | %s | 总分 %d/%d" % [str(int(ex.get("answered", 0))), " · ".join(parts), int(ex.total), int(s.get("examFull", 0))]
-	else:
-		exam_lbl.text = ""
-	# 日志
-	var log_lines: Array = []
-	var last = s.get("lastSummary")
-	if last is Dictionary and last.get("lines") is Array:
-		for line in last.lines.slice(0, 2):   # B29b：3→2 行（单屏纪律；细目由演出带承担）
-			log_lines.append(str(line.get("text", "")))
-	(right.get_meta("log_lbl") as Label).text = "\n".join(log_lines) if not log_lines.is_empty() else "本周结算流水\n（结算后显示）"
+	# B32：考试进度并入小剧场头行（_stage_head_refresh），流水卡退役
 	# 棋盘
 	var board: Array = s.get("board", [])
 	for i in range(25):
