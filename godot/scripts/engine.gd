@@ -1572,6 +1572,78 @@ func has_unplaced_negative(state: Dictionary) -> bool:
 	return false
 
 
+## B27 随机落位制 v2：转盘旋转后行为从池子落进外圈——系统落位辅助（负向落「邻接课时最少」格、
+## 正向/答题牌落「邻接最多」格；同类格内用随机键排序保持随机感）；玩家不摆放，影响力=经营池子
+## （与 engine.js landBehaviors 逐字镜像）
+func land_behaviors(state: Dictionary, rng: Callable) -> void:
+	var pool := pool_of(state)
+	var empties: Array = []
+	for i in HABIT_IDX:
+		if not (state.board[i].get("behavior") != null):
+			empties.append(i)
+	var keys := {}
+	var adj := {}
+	var sched: Dictionary = schedule_of(state) if state.phase != "exam" else {}
+	for i in empties:
+		keys[i] = rng.call()
+		var a := 0
+		for n in NEIGHBORS[i]:
+			var c: Dictionary = state.board[n]
+			if state.phase == "exam":
+				if str(c.get("kind")) == "question":
+					a += 1
+			elif str(c.get("kind")) == "course" and sched.has(str(c.get("content"))):
+				a += 1
+		adj[i] = a
+	var negs: Array = []
+	var poss: Array = []
+	for card in pool:
+		var def: Dictionary = ANSWER_BEHAVIORS.get(str(card.id), {}) if state.phase == "exam" else BEHAVIORS.get(str(card.id), {})
+		var is_neg: bool = (str(def.get("kind")) == "negative") if state.phase == "exam" else (not def.get("positive", false))
+		if is_neg:
+			negs.append(card)
+		else:
+			poss.append(card)
+	var by_neg: Array = empties.duplicate()
+	by_neg.sort_custom(func(a, b):
+		if int(adj[a]) != int(adj[b]):
+			return int(adj[a]) < int(adj[b])
+		return float(keys[a]) < float(keys[b]))
+	var by_pos: Array = empties.duplicate()
+	by_pos.sort_custom(func(a, b):
+		if int(adj[a]) != int(adj[b]):
+			return int(adj[b]) < int(adj[a])
+		return float(keys[a]) < float(keys[b]))
+	var taken := {}
+	var ni := 0
+	var pi := 0
+	var neg_landed := 0 # B27 平衡旋钮：负向每周最多落 2 张，多出的留在池里（可被订正贴/错题本清除）
+	for card in pool:
+		var def2: Dictionary = ANSWER_BEHAVIORS.get(str(card.id), {}) if state.phase == "exam" else BEHAVIORS.get(str(card.id), {})
+		var is_neg2: bool = (str(def2.get("kind")) == "negative") if state.phase == "exam" else (not def2.get("positive", false))
+		if is_neg2:
+			if neg_landed >= 2:
+				continue
+			neg_landed += 1
+		var idx = null
+		if is_neg2:
+			while ni < by_neg.size() and taken.has(by_neg[ni]):
+				ni += 1
+			if ni < by_neg.size():
+				idx = by_neg[ni]
+				ni += 1
+		else:
+			while pi < by_pos.size() and taken.has(by_pos[pi]):
+				pi += 1
+			if pi < by_pos.size():
+				idx = by_pos[pi]
+				pi += 1
+		if idx == null:
+			break
+		taken[idx] = true
+		state.board[idx].behavior = {"uid": card.uid, "id": card.id, "tier": _or(card.get("tier"), 1.0)}
+	state.behaviorLanding = []
+
 func draw_hand(state: Dictionary, rng: Callable) -> Array:
 	var pool := pool_of(state)
 	var n := int(min(3.0, float(pool.size())))
@@ -1845,8 +1917,8 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 		state.roundNotes.append({"type": "replace", "text": "%s 爱好·%s：%s → %s" % [str(HOBBIES[hid].icon), str(HOBBIES[hid].name), str(PLAY_SYMBOLS[from].name), str(PLAY_SYMBOLS[to].name)], "tone": "hobby", "cellIdx": idx})
 		events.append({"type": "hobbyConvert", "hobby": hid, "from": from, "to": to})
 
-	# V11 R11-2 手牌制：不再自动落位，抽 3 张手牌由玩家放置
-	draw_hand(state, rng)
+	# B27 随机落位制：外圈行为由转盘随机落进外圈空格
+	land_behaviors(state, rng)
 	return events
 
 
@@ -2884,7 +2956,7 @@ func spin_exam_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 		cell.kind = "question"
 		cell.content = subject
 		cell.question = {"id": qt.id, "subject": qt.subject, "name": qt.name, "base": r1(float(qt.base) * week_base), "simple": (true if qt.get("simple") else false), "hard": (true if qt.get("hard") else false), "calc": (true if qt.get("calc") else false), "icon": str(SUBJECTS[qt.subject].icon)}
-	draw_hand(state, rng) # V11 R11-2：考试局同构——3 张答题牌由玩家放置
+	land_behaviors(state, rng) # B27 随机落位制
 	return events
 
 
@@ -4330,7 +4402,7 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 	var pers: Array = get_personalities(state).map(func(p): return p.id)
 	var stable: bool = float(state.stats.stress) < 55.0 and float(state.stats.mood) >= 55.0
 	# V12 R12-2 结局矩阵：身心态三档（透支/健康/勉强）
-	var burnout_ever: bool = float(_or0(state.get("burnout"))) >= 3.0 or neg_n >= 2.0 # V12 平衡微调：阈值 4→3
+	var burnout_ever: bool = float(_or0(state.get("burnout"))) >= 3.0 or neg_n >= 3.0 # V12 平衡微调：阈值 4→3
 	var state_counters: Dictionary = state.get("counters") if state.get("counters") is Dictionary else {}
 	var healthy: bool = float(state.stats.stress) <= 50.0 and float(state.stats.mood) >= 55.0 and (not state.get("hobbies", []).is_empty() or float(_or0(state_counters.get("classBond"))) >= 3.0)
 	var mindset: String = "burnout" if burnout_ever else ("healthy" if healthy else "struggle")

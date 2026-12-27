@@ -183,50 +183,7 @@ func settle_step(state: Dictionary, rng: Callable, smart: bool) -> void:
 				push_error("quest: " + err)
 		return
 	if not state.settled:
-		# V11 R11-2：手牌放置（smart=贪心：正向放课时邻接最多格/负向放最少格；random=随机空格；rng 消费与 sim_v9.js 同构）
-		var hand_arr: Array = state.get("hand") if state.get("hand") is Array else []
-		if not hand_arr.is_empty():
-			var neg_arr: Array = []
-			var pos_arr: Array = []
-			for c in hand_arr:
-				var h_def: Dictionary = F.ANSWER_BEHAVIORS.get(str(c.get("id")), {}) if state.phase == "exam" else F.BEHAVIORS.get(str(c.get("id")), {})
-				var h_neg: bool = (h_def.get("kind") == "negative") if state.phase == "exam" else not h_def.get("positive")
-				if h_neg:
-					neg_arr.append(c)
-				else:
-					pos_arr.append(c)
-			var course_set := {}
-			if state.phase != "exam":
-				var sch_d: Dictionary = F.schedule_of(state)
-				for k in sch_d:
-					course_set[k] = true
-			var ordered: Array = neg_arr.duplicate()
-			ordered.append_array(pos_arr)
-			for c in ordered:
-				var empties: Array = F.empty_habit_slots(state)
-				if empties.is_empty():
-					break
-				var pick_idx = null
-				if smart:
-					var is_neg2: bool = neg_arr.has(c)
-					var best = empties[0]
-					var best_v := INF if is_neg2 else -INF
-					for e in empties:
-						var v := 0.0
-						for n in F.NEIGHBORS[e]:
-							var nb: Dictionary = state.board[n]
-							if nb.get("content") != null and course_set.has(str(nb.get("content"))):
-								v += 1.0
-						if (is_neg2 and v < best_v) or (not is_neg2 and v > best_v):
-							best_v = v
-							best = e
-					pick_idx = best
-				else:
-					pick_idx = empties[int(floor(rng.call() * float(empties.size())))]
-				var pr: Dictionary = F.place_hand_card(state, c.get("uid"), pick_idx)
-				if not pr.get("ok"):
-					push_error("place: " + str(pr.get("error")))
-			state.hand = []
+		# B27 随机落位制：行为在 spin 时随机落位，无手牌放置
 		if state.phase == "exam" and smart and not state.examPrepUsed and float(state.prep) >= F.PREP_SPRINT_COST:
 			F.use_prep_sprint(state, "math")
 		if smart:

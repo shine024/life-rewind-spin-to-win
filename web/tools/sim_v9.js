@@ -14,36 +14,8 @@ function settleStep(state, rng, smart, grind, workaholic, mid) { // V12 B13：mi
     return;
   }
   if (!state.settled) {
-    // V11 R11-2：手牌放置（smart=贪心：正向放课时邻接最多格/负向放最少格；random=随机空格；每张牌放完为止）
-    if (state.hand && state.hand.length) {
-      const neg = [], pos = [];
-      for (const c of state.hand) {
-        const def = state.phase === 'exam' ? F.ANSWER_BEHAVIORS[c.id] : F.BEHAVIORS[c.id];
-        const isNeg = state.phase === 'exam' ? (def && def.kind === 'negative') : (def && !def.positive);
-        (isNeg ? neg : pos).push(c);
-      }
-      const courseSet = new Set(Object.keys(state.phase === 'exam' ? {} : (F.scheduleOf(state) || {})));
-      const slotScore = (i) => F.NEIGHBORS[i].filter(n => state.board[n] && state.board[n].content && courseSet.has(state.board[n].content)).length;
-      for (const c of neg.concat(pos)) {
-        const empties = F.emptyHabitSlots(state);
-        if (!empties.length) break;
-        let pick;
-        if (smart || workaholic || grind) { // V12 B20：workaholic/grind 智能放置（原接线丢失= random 克隆）；workaholic 留 sleep（B13 定案）
-          const isNeg2 = neg.includes(c);
-          let best = empties[0], bestV = isNeg2 ? Infinity : -Infinity;
-          for (const e of empties) {
-            const v = slotScore(e);
-            if (isNeg2 ? v < bestV : v > bestV) { bestV = v; best = e; }
-          }
-          pick = best;
-        } else {
-          pick = empties[Math.floor(rng() * empties.length)];
-        }
-        const pr = F.placeHandCard(state, c.uid, pick);
-        if (!pr.ok) throw new Error('place: ' + pr.error);
-      }
-      state.hand = [];
-    }
+    // B27 随机落位制：行为在 spin 时随机落位，无手牌放置
+
     if (state.phase === 'exam' && smart && !state.examPrepUsed && state.prep >= F.PREP_SPRINT_COST) F.usePrepSprint(state, 'math');
     if (smart && !mid) sim.useRemovalsSmart(state, rng); // V12 B20：workaholic 透支型不清负向；grind 刷题型随机清
     else if (!mid && !workaholic) sim.useRemovalsRandom(state, rng);

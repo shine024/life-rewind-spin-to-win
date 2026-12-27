@@ -1080,6 +1080,45 @@
       return def && state.phase === 'exam' ? def.kind === 'negative' : !def.positive;
     });
   }
+  // B27 随机落位制 v2：转盘旋转后行为从池子落进外圈——系统落位辅助（负向落「邻接课时最少」格、
+  // 正向/答题牌落「邻接最多」格；同类格内用随机键排序保持随机感）；玩家不摆放，影响力=经营池子
+  function landBehaviors(state, rng) {
+    const pool = poolOf(state);
+    const empties = HABIT_IDX.filter(i => !(state.board[i] && state.board[i].behavior));
+    const keys = {}, adj = {};
+    const sched = state.phase === 'exam' ? null : new Set(Object.keys(scheduleOf(state) || {}));
+    for (const i of empties) {
+      keys[i] = rng();
+      let a = 0;
+      for (const n of NEIGHBORS[i]) {
+        const c = state.board[n];
+        if (state.phase === 'exam' ? (c.kind === 'question') : (c.kind === 'course' && sched.has(c.content))) a++;
+      }
+      adj[i] = a;
+    }
+    const isNegCard = (card) => {
+      const def = state.phase === 'exam' ? ANSWER_BEHAVIORS[card.id] : BEHAVIORS[card.id];
+      return state.phase === 'exam' ? !!(def && def.kind === 'negative') : !!(def && !def.positive);
+    };
+    const byNeg = empties.slice().sort((a, b) => (adj[a] - adj[b]) || (keys[a] - keys[b]));
+    const byPos = empties.slice().sort((a, b) => (adj[b] - adj[a]) || (keys[a] - keys[b]));
+    const taken = {};
+    const ni = { i: 0 }, pi = { i: 0 };
+    const nextEmpty = (arr, p) => { while (p.i < arr.length && taken[arr[p.i]]) p.i++; return p.i < arr.length ? arr[p.i++] : null; };
+    let negLanded = 0; // B27 平衡旋钮：负向每周最多落 2 张，多出的留在池里（可被订正贴/错题本清除）
+    for (const card of pool) {
+      if (isNegCard(card)) {
+        if (negLanded >= 2) continue;
+        negLanded++;
+      }
+      const idx = isNegCard(card) ? nextEmpty(byNeg, ni) : nextEmpty(byPos, pi);
+      if (idx == null) break;
+      taken[idx] = true;
+      state.board[idx].behavior = { uid: card.uid, id: card.id, tier: card.tier || 1 };
+    }
+    state.behaviorLanding = [];
+  }
+
   function drawHand(state, rng) {
     const pool = state.phase === 'exam' ? state.exam.pool : state.habitPool;
     const n = Math.min(3, pool.length);
@@ -1360,8 +1399,8 @@
       events.push({ type: 'hobbyConvert', hobby: hid, from, to });
     }
 
-    // V11 R11-2 手牌制：不再自动落位，抽 3 张手牌由玩家放置
-    drawHand(state, rng);
+    // B27 随机落位制：外圈行为由转盘随机落进外圈空格
+    landBehaviors(state, rng);
     return events;
   }
 
@@ -2091,7 +2130,7 @@
       cell.content = subject;
       cell.question = { id: qt.id, subject: qt.subject, name: qt.name, base: r1(qt.base * weekBase), simple: !!qt.simple, hard: !!qt.hard, calc: !!qt.calc, icon: SUBJECTS[qt.subject].icon };
     }
-    drawHand(state, rng); // V11 R11-2：考试局同构——3 张答题牌由玩家放置
+    landBehaviors(state, rng); // B27 随机落位制
     return events;
   }
 
@@ -2845,7 +2884,7 @@
     const pers = getPersonalities(state).map(p => p.id);
     const stable = state.stats.stress < 55 && state.stats.mood >= 55;
     // V12 R12-2 结局矩阵：身心态三档（透支/健康/勉强）——透支=burnout 曾达 4 或负面 ≥2；健康=压力≤50 且心情≥55 且有爱好或同学羁绊
-    const burnoutEver = (state.burnout || 0) >= 3 || negN >= 2; // V12 平衡微调：阈值 4→3
+    const burnoutEver = (state.burnout || 0) >= 3 || negN >= 3; // B27 平衡：随机落位下负向累积加快，阈值 2→3 // V12 平衡微调：阈值 4→3
     const healthy = state.stats.stress <= 50 && state.stats.mood >= 55 && ((state.hobbies || []).length > 0 || (state.counters.classBond || 0) >= 3);
     const mindset = burnoutEver ? 'burnout' : (healthy ? 'healthy' : 'struggle');
     let lifeScore = computeLifeScore(state, uni.rank);

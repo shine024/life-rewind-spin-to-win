@@ -719,7 +719,7 @@
         ${hasKey('clearing') ? lockBtn : ''}
         ${hasKey('clearing') ? `<div class="pool-actions-row">${stickerBtn}${clearBtn}</div>` : ''}
       </div>` : ''}
-      <div class="side-note">${esc(hasKey('draw') ? hint : '🃏 手牌制：每周从池抽 3 张手牌放置；牌库工程（抽取/清除）随章节解锁。')}</div>
+      <div class="side-note">${esc(hasKey('draw') ? hint : '🎰 转盘随机落位：行为由转盘旋转随机落进外圈；定向抽取往池子塞牌、清除负向净化池子。')}</div>
     </div>`;
   }
 
@@ -920,7 +920,7 @@
       label = '结算本周';
       disabled = negLock;
       hint = negLock
-        ? '⚠ 负向手牌必须放置后才能结算（正向可弃回牌库）。'
+        ? '⚠ 负向行为必须全部落位后才能结算（B27 后由转盘自动落位）。'
         : G.phase === 'daily'
           ? '落位已定：可先抽取行为 / 重摇 / 订正贴 / 错题本 / 背包调整，或直接结算。'
           : '落位已定：邻接题目的答题行为会在结算时生效；可先重摇 / 订正贴调整。';
@@ -937,7 +937,7 @@
     }
     const shopBtn = (G.phase !== 'result' && hasKey('shop')) ? `<button class="btn secondary" data-act="open-shop">🏪 系统商城</button>` : ''; // V11 R11-5
     const heatBtn = `<button class="btn ghost" data-act="toggle-heatmap">🗺 热图：${ui.heatmap ? '开' : '关'}</button>`;
-    const negNote = negLock ? '<div class="side-note">⚠ 负向手牌必须放置后才能结算</div>' : '';
+    const negNote = negLock ? '<div class="side-note">⚠ 负向行为必须全部落位后才能结算</div>' : '';
     return `<div class="action-bar"><div class="action-hint">${hint}</div><div class="action-btns">${shopBtn}${heatBtn}<button class="btn primary big" data-act="primary" ${disabled ? 'disabled' : ''}>${label}</button></div>${negNote}</div>`;
   }
 
@@ -1061,7 +1061,7 @@
     return `${renderStatsBar()}
       <div class="game-grid">
         <aside class="sidebar left">${isExam ? renderExamLeft() : renderDailyLeft()}${renderKnowledgePanel()}</aside>
-        <section class="board-col">${renderBoard()}${renderHandRow()}${renderSwapRow()}${renderStageShell()}${renderActionBar()}${renderLogPanel()}</section>
+        <section class="board-col">${renderBoard()}${renderSwapRow()}${renderStageShell()}${renderActionBar()}${renderLogPanel()}</section>
         <aside class="sidebar right">
           ${isExam ? '' : renderBagPanel()}
           ${renderPoolSection()}
