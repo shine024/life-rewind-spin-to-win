@@ -1,4 +1,4 @@
-// V12 R12-2 结局可达性矩阵验收：12 结局逐个构造最小 state，断言 computeEnding 返回对应 id
+// V12 R12-2 结局可达性矩阵验收：13 结局逐个构造最小 state，断言 computeEnding 返回对应 id
 // 用法：node web/tools/probe_matrix.js（「18 格可达」门的实质验收：矩阵结构 + 判定链全路径覆盖）
 const path = require('path');
 const PROJ = path.join(__dirname, '..', '..');
@@ -32,9 +32,10 @@ function expect(id, over, note) {
   else { fail++; console.log(`FAIL  ${id} 期望但得 ${e.id}（lifeScore=${e.lifeScore}）${note ? ' ' + note : ''}`); }
 }
 
-// 12 结局逐一构造
+// 13 结局逐一构造
 expect('burnoutTop', { over: { burnout: 4, negativeHabits: ['chatter', 'doubt'], stats: { stamina: 30, brain: 80, mood: 40, stress: 80, efficiency: 60 } }, result: { tier: { id: 'u_top', rank: 4, name: '顶尖名校' } } }, '顶尖+透支（功成身病）');
 expect('layoff', { over: { burnout: 4, negativeHabits: ['chatter', 'doubt'], stats: { stamina: 30, brain: 80, mood: 40, stress: 80, efficiency: 60 } }, result: { tier: { id: 'u_985', rank: 3, name: '985/211' } } }, '985+透支（裁员信）');
+expect('layoff', { over: { burnout: 4, negativeHabits: ['chatter', 'doubt'], stats: { stamina: 30, brain: 80, mood: 40, stress: 80, efficiency: 60 } }, result: { tier: { id: 'u_zhongdian', rank: 2, name: '重点本科' } } }, '重点+透支（B34 新路径）');
 expect('smallJoy', { over: { stats: { stamina: 80, brain: 70, mood: 70, stress: 30, efficiency: 60 }, habits: ['sleep', 'notes', 'morning', 'listen'] } }, '普通+健康+4 习惯');
 expect('relapse', { over: { retainedThisLife: 2 } }, '留级 ≥2（肄业档）');
 expect('burnoutDead', { over: { burnout: 4, negativeHabits: ['chatter', 'doubt'], stats: { stamina: 30, brain: 70, mood: 45, stress: 70, efficiency: 50 } } }, '透支+普本（普通社畜版）——B15 平衡微调新增');
@@ -47,5 +48,5 @@ expect('comeback', { over: { result: { tier: { id: 'u_985', rank: 3, name: '985/
 expect('balanced', { over: { result: { tier: { id: 'u_zhongdian', rank: 2, name: '重点本科' } }, hobbies: ['reading', 'sports'], habits: ['sleep', 'notes', 'morning', 'listen'] } }, '重点+平衡性格（reading+sports 组合推导）');
 expect('ordinary', { over: {} }, '普通本科基线');
 
-console.log(`\n==== R12-2 结局可达性矩阵（13 结局）: ${pass} PASS / ${fail} FAIL ====`);
+console.log(`\n==== R12-2 结局可达性矩阵（13 结局 / ${pass + fail} 用例）: ${pass} PASS / ${fail} FAIL ====`);
 process.exit(fail ? 1 : 0);

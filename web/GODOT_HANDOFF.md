@@ -31,7 +31,7 @@
 随机：Mulberry32 可播种（sim 复现），网页与 Godot 对照必须同种子同结果
 
 流程核心：
-  createRun(meta, rng) → state（phase='story'）
+  createRun(meta, rng) → state（phase：仅初一起局='story'，学段切换/复读='daily'——B34 序章每世一次）
   beginLife(state, rng)              序章结束 → 第一个 unit
   setupDailyRound / spinDailyBoard   周盘面（课表权重抽 6 课时 + 玩耍、装备替换、行为落位）
   settleRound → computeDaily/applyDaily + evaluateQuest + accumulateHabits/Negative + checkMethodUnlocks + checkLogicUnlocks
