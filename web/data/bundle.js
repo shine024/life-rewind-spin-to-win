@@ -927,7 +927,7 @@ window.FMR_DATA = {
   {
     "id": "wanzheng",
     "subject": "english",
-    "name": "完形题",
+    "name": "完形填空题",
     "base": 21.0,
     "simple": false,
     "hard": true,
@@ -1114,18 +1114,18 @@ window.FMR_DATA = {
     "calc": false
   },
   {
-    "id": "hormone",
+    "id": "jibing",
     "subject": "biology",
-    "name": "激素题",
+    "name": "疾病题",
     "base": 19.2,
     "simple": false,
     "hard": false,
     "calc": false
   },
   {
-    "id": "jibing",
+    "id": "jisu",
     "subject": "biology",
-    "name": "疾病题",
+    "name": "激素题",
     "base": 19.2,
     "simple": false,
     "hard": false,
@@ -1152,7 +1152,7 @@ window.FMR_DATA = {
   {
     "id": "shiYan",
     "subject": "biology",
-    "name": "实验题",
+    "name": "实验设计题",
     "base": 17.5,
     "simple": true,
     "hard": false,
@@ -1204,16 +1204,16 @@ window.FMR_DATA = {
     "calc": false
   },
   {
-    "id": "gongZhi",
+    "id": "faZhi",
     "subject": "politics",
-    "name": "公治题",
+    "name": "法治题",
     "base": 17.5,
     "simple": true,
     "hard": false,
     "calc": false
   },
   {
-    "id": "jingsji",
+    "id": "jingji",
     "subject": "politics",
     "name": "经济题",
     "base": 21.0,
@@ -1330,7 +1330,7 @@ window.FMR_DATA = {
     "calc": false
   },
   {
-    "id": "dixin",
+    "id": "dixing",
     "subject": "geography",
     "name": "地形题",
     "base": 21.0,

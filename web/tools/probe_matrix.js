@@ -33,7 +33,7 @@ function expect(id, over, note) {
 }
 
 // 12 结局逐一构造
-expect('burnoutTop', { over: { burnout: 4, negativeHabits: ['chatter', 'doubt'], stats: { stamina: 30, brain: 80, mood: 40, stress: 80, efficiency: 60 } }, result: { tier: { id: 'u_top', rank: 4, name: '顶尖名校' } } }, '顶尖+透支（又倒在工位）');
+expect('burnoutTop', { over: { burnout: 4, negativeHabits: ['chatter', 'doubt'], stats: { stamina: 30, brain: 80, mood: 40, stress: 80, efficiency: 60 } }, result: { tier: { id: 'u_top', rank: 4, name: '顶尖名校' } } }, '顶尖+透支（功成身病）');
 expect('layoff', { over: { burnout: 4, negativeHabits: ['chatter', 'doubt'], stats: { stamina: 30, brain: 80, mood: 40, stress: 80, efficiency: 60 } }, result: { tier: { id: 'u_985', rank: 3, name: '985/211' } } }, '985+透支（裁员信）');
 expect('smallJoy', { over: { stats: { stamina: 80, brain: 70, mood: 70, stress: 30, efficiency: 60 }, habits: ['sleep', 'notes', 'morning', 'listen'] } }, '普通+健康+4 习惯');
 expect('relapse', { over: { retainedThisLife: 2 } }, '留级 ≥2（肄业档）');

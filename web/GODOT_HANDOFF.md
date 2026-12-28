@@ -11,7 +11,7 @@
 | `knowledge.json` | 等级表 F-S（coeff 考试系数）+ `levelExp` 累计经验阈值 [0,60,150,260,390,550,730] | 常量表 |
 | `stages.json` | 8 学段 × units 序列（daily/exam、周数、examType、计分科目）+ 周课表 schedule + scheduleTrackEach + after（stage/school gate/ending） | 学段状态机配置 |
 | `tiers.json` | grades 评价档 / junior 选校 5 档 / senior 6 档 / gaokao 6 档；门槛 minRatio×满分 + req（单科等级/思考/属性/爱好） | 选校与录取判定 |
-| `questions.json` | 27 题型（subject/base/simple/hard/calc） | 考试题池 |
+| `questions.json` | 72 题型（subject/base/simple/hard/calc） | 考试题池 |
 | `behaviors.json`（内嵌 engine，见 BEHAVIORS） | 9 日常行为（正向 6/负向 3）邻接效果 | 行为定义 |
 | `methods.json` | 10 学习方法：order/starters/maxLv/unlock（声明式 cond）/desc | 方法系统 |
 | `habits.json` | 9 习惯（fx 日常效果 + examFx 考试效果 + 点亮条件） | 习惯系统 |
@@ -107,7 +107,7 @@ state（局内）：见 `createRun`（stageId/unitIndex/phase story|daily|exam|r
 | --- | --- | --- | --- |
 | courseBase | `subjects.json` | 语数 4.8 / 英 4.2 / 理化生 3.3 / 政史地 2.4 | 日常课时产出 |
 | EXAM_WEEK_BASE | engine | 0.5 → 1.0（6 周爬坡） | 考试难度节奏 |
-| questions.base | `questions.json` | 27 题型 6-36 | 单题基础分 |
+| questions.base | `questions.json` | 72 题型 14.0-26.2 | 单题基础分 |
 | tiers.minRatio | `tiers.json` | grades 0.22-0.72 / gaokao 0.44-0.87 | 录取与大学档门槛 |
 | scheduleTrackEach | `stages.json` | 4（选科每科课时 +4） | 选科科目经验速率 |
 | SP_PER_EXP | engine | 2.0 | 商城货币速率 |

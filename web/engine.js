@@ -590,7 +590,7 @@
     return { mult, notes };
   }
 
-  const QUESTION_TYPES = D.questions; // web/data/questions.json（27 题型，base 已按等级链路调平）
+  const QUESTION_TYPES = D.questions; // web/data/questions.json（72 题型，base 已按等级链路调平）
 
   const ANSWER_BEHAVIORS = {
     review: { id: 'review', name: '审题', icon: '🔍', kind: 'positive', desc: '邻接题目 ×1.2（应用题再 ×1.1）；触发消耗 1 体力' },
