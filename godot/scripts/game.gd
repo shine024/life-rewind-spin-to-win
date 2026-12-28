@@ -55,6 +55,7 @@ func start_new_life(seed_value: int = -1) -> void:
 	SV.save_run(state)
 	ui_flags.story_act = 0
 	ui_flags.story_beat = 0
+	ui_flags.choice_pending = null   # B34.1：跨世残留防护——上一世未答弹卡不得泄入新世
 	if not meta.get("storySeen"):
 		state.phase = "story"
 	state_changed.emit()
@@ -68,8 +69,39 @@ func continue_run() -> bool:
 	seed_rng(int(Time.get_unix_time_from_system() * 1000.0))
 	meta = SV.load_meta()
 	state = loaded
+	_resume_pending_choice()
 	state_changed.emit()
 	return true
+
+
+## B34.1 续档补弹：弹卡未答时退出，choice_pending（易失 UI 态）丢失但 pendingChoiceOptions 在档里——
+## 从档内重建弹卡（title/text 从事件表查，flashback 固定文案），否则玩家永久失去该周选择权
+func _resume_pending_choice() -> void:
+	ui_flags.choice_pending = null
+	var wco: Dictionary = state.get("pendingChoiceOptions") if state.get("pendingChoiceOptions") is Dictionary else {}
+	if wco.is_empty() or not wco.get("options") is Array:
+		return
+	var ev_id := str(wco.get("id", ""))
+	var title := ""
+	var text := ""
+	if ev_id == "flashback":
+		title = "23:47 的工位"
+		text = "你伏在工位上，忽而回到前世的深夜。屏幕的光照着体检报告。"
+	else:
+		for ev in F.WEEK_EVENTS:
+			if str(ev.get("id")) == ev_id:
+				title = str(ev.get("name", ev_id))
+				text = str(ev.get("desc", "")) + "（本周内选择；未选默认第一项）"
+				break
+		if title.is_empty():
+			for ev in F.EXTRA_WEEK_EVENTS:
+				if str(ev.get("id")) == ev_id:
+					title = str(ev.get("name", ev_id))
+					text = str(ev.get("desc", "")) + "（本周内选择；未选默认第一项）"
+					break
+	if title.is_empty():
+		title = ev_id   # 兜底：表里查不到也照样弹（选项数据在档内）
+	ui_flags.choice_pending = {"type": "choice", "id": ev_id, "title": title, "text": text, "options": wco.get("options")}
 
 
 # ============ 序章 ============
@@ -648,6 +680,7 @@ func start_next_run(seed_value: int = -1) -> void:
 	var cr: Dictionary = F.create_run(meta, rng)
 	state = cr.state
 	SV.save_run(state)
+	ui_flags.choice_pending = null   # B34.1：学段切换换 state，上一学段未答弹卡不得泄入新学段
 	state_changed.emit()
 
 

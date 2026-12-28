@@ -79,7 +79,7 @@
     return null;
   }
   function resetUi() {
-    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false, handSel: null, swapFrom: null };
+    ui = { rulesOpen: false, methodsOpen: false, confirm: null, resultFinalized: false, rolling: false, shownSpin: null, removeMode: null, offerPick: null, hoverIdx: null, bagPlacing: null, bagRot: 0, stagePlayed: null, storyAct: 0, storyBeat: 0, trackSel: [], trackOpen: false, trackDone: false, epilogue: { shown: false, beatIdx: 0 }, choiceCard: null, storyAuto: false, handSel: null, swapFrom: null, selIdx: null, heatmap: false };  // B34.1：对齐 L15 全字段（曾漏 trackSel/trackOpen/trackDone/selIdx/heatmap → 下世 undefined）
     const keepLayer = document.getElementById('keep-layer');
     if (keepLayer) keepLayer.remove();
     clearTimeout(rollTimer); rollTimer = null;
@@ -269,7 +269,25 @@
     if (!s) { toast('没有可继续的存档', 'error'); render(); return; }
     G = s;
     resetUi();
+    resumePendingChoice();   // B34.1 续档补弹：弹卡未答时退出，choiceCard（易失）丢失但 pendingChoiceOptions 在档里
     render();
+  }
+  // B34.1：从档内 pendingChoiceOptions 重建弹卡（title/text 从事件表查，flashback 固定文案）
+  function resumePendingChoice() {
+    ui.choiceCard = null;
+    const wco = (G && G.pendingChoiceOptions) || null;
+    if (!wco || !Array.isArray(wco.options)) return;
+    const evId = String(wco.id || '');
+    let title = '', text = '';
+    if (evId === 'flashback') {
+      title = '23:47 的工位';
+      text = '你伏在工位上，忽而回到前世的深夜。屏幕的光照着体检报告。';
+    } else {
+      const ev = F.WEEK_EVENTS.concat(F.EXTRA_WEEK_EVENTS).find(e => e.id === evId);
+      if (ev) { title = ev.name || evId; text = (ev.desc || '') + '（本周内选择；未选默认第一项）'; }
+    }
+    if (!title) title = evId;   // 兜底：表里查不到也照样弹（选项数据在档内）
+    ui.choiceCard = { type: 'choice', id: evId, title, text, options: wco.options };
   }
   // ============ 0.6：盘外资产快照回 meta ============
   function syncMetaFromState() {
