@@ -573,8 +573,8 @@
     const sch = F.scheduleOf(G) || {};
     const subjects = Object.keys(sch).filter(k => sch[k] > 0);
     const other = F.SUBJECT_IDS.filter(s => !subjects.includes(s));
-    const fromChips = subjects.map(s => `<button class="hand-card ${ui.swapFrom === s ? 'sel' : ''}" data-act="swap-from" data-id="${s}">${F.SUBJ_NAMES[s] || s}×${sch[s]}</button>`).join('');
-    const toChips = ui.swapFrom ? other.map(s => `<button class="hand-card pos" data-act="swap-to" data-id="${s}">→ ${F.SUBJ_NAMES[s] || s}</button>`).join('') : '<span class="muted" style="font-size:11.5px">先点要换掉的课</span>';
+    const fromChips = subjects.map(s => `<button class="hand-card ${ui.swapFrom === s ? 'sel' : ''}" data-act="swap-from" data-id="${s}">${SUBJ_NAMES[s] || s}×${sch[s]}</button>`).join('');
+    const toChips = ui.swapFrom ? other.map(s => `<button class="hand-card pos" data-act="swap-to" data-id="${s}">→ ${SUBJ_NAMES[s] || s}</button>`).join('') : '<span class="muted" style="font-size:11.5px">先点要换掉的课</span>';
     return `<div class="hand-row"><span class="hand-label">🗓 换课（每周 1 次免费）</span>${fromChips}${toChips}</div>`;
   }
 
@@ -2245,7 +2245,7 @@
         const r = F.buyItem(G, id);
         if (r.ok) {
           handleEvents(r.events);
-          const def = F.ITEMS[id];
+          const def = F.ITEMS[id] || F.BAG_EQUIPS[id];   // P0-2 修：装备类在 BAG_EQUIPS（商店两表混卖，此前买装备 def.name 必抛断链）
           if (id === 'spring') toast('🚌 春游：心情 +20，压力 -10；本日常局课时产出 -10%', 'success', 3000);
           else if (id === 'energy') toast('🥤 能量饮料：效率 +10，持续 2 回合', 'success', 2200);
           else if (id === 'sticker') toast('🩹 错题订正贴 +1', 'success', 1800);

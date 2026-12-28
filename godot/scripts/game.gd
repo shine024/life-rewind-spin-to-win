@@ -407,6 +407,10 @@ func finalize_stage() -> String:
 	var result: Dictionary = state.get("result") if state.get("result") is Dictionary else {}
 	if result.is_empty():
 		return ""
+	# P2-1 修：幂等挡（对齐 web ui.resultFinalized）——选校流对同学段收尾曾调两次，meta.runs 多计 1
+	if state.get("_finalized") == true:
+		return str(state.get("stageAfter", "stage"))
+	state._finalized = true
 	var after: String = str(state.get("stageAfter", "stage"))
 	var failed: bool = result.get("tier") is Dictionary and float(result.tier.get("rank", 0)) == 0.0 and not state.get("makeupBail") # V11 R11-3：补考保底不算失败
 	# hobbies 去重并入
@@ -474,6 +478,27 @@ func finalize_stage() -> String:
 		sys_line_shown.emit(F.sys_line("retained", rng))
 	elif result.get("tier") is Dictionary and float(result.tier.get("rank", 0)) >= 2.0:
 		sys_line_shown.emit(F.sys_line("highScore", rng))
+	return after
+
+
+## T-1 补：工具层 API——结果页「继续」等效（--script 截图/试玩工具用；UI 层走各按钮既有路径不变）
+func result_next() -> String:
+	var kind := str(state.get("resultKind", ""))
+	if kind == "makeup-offer":
+		start_makeup()
+		state_changed.emit()
+		return "makeup"
+	if kind == "gaokao-fail":
+		# 工具口径：高考补考未过直接复读（UI 层保留确认弹窗路径）
+		gaokao_retry()
+		state_changed.emit()
+		return "retry"
+	var after: String = finalize_stage()
+	if after == "school":
+		var opts: Array = school_options()   # 工具口径：自动选第一所（UI 层玩家手选）
+		if not opts.is_empty():
+			choose_school(opts[0])
+	state_changed.emit()
 	return after
 
 

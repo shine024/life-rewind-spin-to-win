@@ -2075,8 +2075,7 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 # ---- 科目选取层（R5：冲刺卡/准备冲刺共用，对齐 web exam 左栏三科按钮）----
 # ---- 规则与系统说明（B33 上线收口：web 规则页镜像精简版；数据表从引擎表直读，零硬编码数值） ----
 func _rules_section(vb: VBoxContainer, title: String) -> VBoxContainer:
-	var h := _label(vb, title, 15, Color("b83730"))
-	vb.add_child(h)
+	var h := _label(vb, title, 15, Color("b83730"))   # P1-1 修：_label 内部已 add_child，此前手动再挂一次 → 引擎 ERROR 刷 11 行/启动
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 3)
 	vb.add_child(body)

@@ -1,40 +1,42 @@
 ; Engine configuration file.
-; 《重开人生：转盘逆袭》Godot 正式版 — T1 工程骨架
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
 [application]
 
 config/name="重开人生：转盘逆袭"
-run/main_scene="res://scenes/main.tscn"
 config/description="Life Rewind: Spin to Win — 社畜重开人生，从小学卷到高考。网页母版 V9 冻结数值的 Godot 表现层重写。"
 config/version="1.0.0"
+run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.5")
 config/icon="res://icon.png"
-
-[boot_splash]
-
-bg_color=Color(0.952941, 0.933333, 0.886275, 1)
-show_image=false
 
 [autoload]
 
 Config="*res://scripts/config_autoload.gd"
 Game="*res://scripts/game.gd"
 
-[internationalization]
+[boot_splash]
 
-locale/translation="*res://i18n/translations.csv"
-locales=true
+bg_color=Color(0.952941, 0.933333, 0.886275, 1)
+show_image=false
 
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
-window/size/resizable=true
-window/size/mode=0
-window/vsync/vsync_mode=1
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
+
+[internationalization]
+
+locale/translation="*res://i18n/translations.csv"
+locales=true
 
 [rendering]
 
