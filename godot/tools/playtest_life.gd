@@ -81,6 +81,8 @@ func _play_one_life(seed_v: int) -> void:
 	var rounds := 0
 	var gaokao_retries := 0
 	var finalize_calls := 0
+	var effective_finalizes := 0
+	var idempotent_blocks := 0
 	var stage_nodes := 0
 	var ending_name := ""
 	var life_score := ""
@@ -136,8 +138,11 @@ func _play_one_life(seed_v: int) -> void:
 						await process_frame
 					continue
 				# 二次仍未过 → 接受专科结局（等效 dialog confirmed 分支）
+			var _pre_finalized: bool = G.state.get("_finalized") == true
 			var after: String = G.finalize_stage()
 			finalize_calls += 1
+			if not _pre_finalized and G.state.get("_finalized") == true:
+				effective_finalizes += 1   # 本次调用执行了真实收尾（false→true 跃迁）
 			if after == "ending":
 				var e: Dictionary = G.last_ending()
 				ending_name = str(e.get("name", ""))
@@ -158,8 +163,11 @@ func _play_one_life(seed_v: int) -> void:
 						logs.append("P1 选校失败：%s" % str(elig[0].get("id")))
 				else:
 					logs.append("P2 中考选校节点无任何可报学校（保底也未开）")
-				var after2: String = G.finalize_stage()   # UI 真实路径的第二次 finalize（观察 meta.runs 多计风险）
+				var _pre2: bool = G.state.get("_finalized") == true
+				var after2: String = G.finalize_stage()   # UI 真实路径的第二次 finalize（幂等挡生效性观察）
 				finalize_calls += 1
+				if _pre2:
+					idempotent_blocks += 1   # 调用前已置位 → 本次被幂等挡吞掉（正确行为）
 				if after2 == "ending":
 					var e2: Dictionary = G.last_ending()
 					ending_name = str(e2.get("name", ""))
@@ -220,9 +228,11 @@ func _play_one_life(seed_v: int) -> void:
 	if ending_name.is_empty() and not p0_happened:
 		logs.append("P0 循环耗尽未到结局（最后 phase=%s round=%s steps=%d）" % [str(G.state.get("phase")), str(G.state.get("round")), steps])
 		p0_happened = true
-	# 附加观察：UI 真实路径选校流会二次 finalize_stage——非幂等（web 侧 finalizeRun 有 resultFinalized 幏等挡）
-	if finalize_calls > stage_nodes:
-		logs.append("P2 观察：finalize_stage 调用 %d 次 > 学段节点 %d 次（选校流双 finalize，meta.runs 每次多计 1）" % [finalize_calls, stage_nodes])
+	# 附加观察（P2-1 修复后口径）：幂等挡应吞掉选校流的二次 finalize——真实收尾数须等于学段节点数
+	if effective_finalizes > stage_nodes:
+		logs.append("P2 幂等挡失效：真实收尾 %d 次 > 学段节点 %d 次（meta.runs 仍会多计）" % [effective_finalizes, stage_nodes])
+	if finalize_calls > effective_finalizes and idempotent_blocks == 0:
+		logs.append("P2 幂等挡失效：二次调用 %d 次全未被挡（_finalized 未生效）" % [finalize_calls - effective_finalizes])
 	for x in logs:
 		print("ANOM|%d|%s" % [seed_v, x])
 	print("LIFE|%d|%s|%s|%d|%d" % [seed_v, ending_name, life_score, rounds, logs.size()])
