@@ -2954,12 +2954,12 @@
     let id;
     if (state.makeupBail && (uni.rank || 0) === 0) id = 'zhuanke'; // V11 R11-3：高考补考不过 → 保底专科
     else if (mindset === 'burnout' && (uni.id === 'u_top' || uni.id === 'u_intl')) id = 'burnoutTop'; // 功成身病（顶尖+透支——题材真正的重蹈覆辙）
-    else if (mindset === 'burnout' && uni.id === 'u_985') id = 'layoff'; // 优等生的裁员信（985+透支）
+    else if (mindset === 'burnout' && (uni.id === 'u_985' || uni.id === 'u_zhongdian')) id = 'layoff'; // 优等生的裁员信（B34：985 或重点 + 透支）
     else if (mindset === 'burnout') id = 'burnoutDead'; // V12 平衡微调：又倒在工位·普通社畜版（题材本义：前世即普通社畜猝死）
     else if (retainedN >= 2 || academic < 16 || negN >= 3) id = 'relapse'; // 肄业档（留级过多/学力过低/负面过重）
     else if (mindset === 'healthy' && uni.id === 'u_putong' && habitN >= 4) id = 'smallJoy'; // 小确幸（普通+健康——准点下班的普通本科不再是兜底）
     else if (highRuns >= 2 || lifeScore >= 95) id = 'judge';
-    else if ((uni.id === 'u_top' || uni.id === 'u_intl') && academic >= 72 && habitN >= 6 && stable) id = 'perfect';
+    else if ((uni.id === 'u_top' || uni.id === 'u_intl') && academic >= 66 && habitN >= 5 && state.stats.stress < 60 && state.stats.mood >= 50) id = 'perfect'; // B34 调宽：72/6/55/55 → 66/5/60/50
     else if (uni.id === 'u_intl' && levelOfExp(state.exp.english) >= 3 && (state.hobbies || []).length) id = 'intl'; // V12 B20：英语降 C 档(3)——对齐 s_guoji/intl 档位 req（B 档 sim 边缘不可达）
     else if (uni.id === 'u_teyi' && ((state.hobbies || []).length || state.stats.stamina >= 70)) id = 'specialty';
     else if ((uni.id === 'u_985' || uni.id === 'u_zhongdian') && habitN >= 4 && ((m.schoolJump || false) || retainedN === 1)) id = 'comeback'; // V12 B20：+留级 1 次仍上重点=单世逆袭（schoolJump=多世跳校）

@@ -4495,8 +4495,8 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 		id = "zhuanke" # V11 R11-3：高考补考不过 → 保底专科
 	elif mindset == "burnout" and (uni.get("id") == "u_top" or uni.get("id") == "u_intl"):
 		id = "burnoutTop" # 功成身病（顶尖+透支——压过肄业）
-	elif mindset == "burnout" and uni.get("id") == "u_985":
-		id = "layoff" # 优等生的裁员信（前置同上）
+	elif mindset == "burnout" and (uni.get("id") == "u_985" or uni.get("id") == "u_zhongdian"):
+		id = "layoff" # 优等生的裁员信（B34：985 或重点 + 透支——从 burnoutDead 划入）
 	elif mindset == "burnout":
 		id = "burnoutDead" # V12 平衡微调：又倒在工位·普通社畜版（题材本义）
 	elif retained_n >= 2.0 or academic < 16.0 or neg_n >= 3.0: # 肄业档
@@ -4505,8 +4505,8 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 		id = "smallJoy" # 小确幸（普通+健康）
 	elif high_runs >= 2.0 or life_score >= 95.0:
 		id = "judge"
-	elif (uni.get("id") == "u_top" or uni.get("id") == "u_intl") and academic >= 72.0 and habit_n >= 6.0 and stable:
-		id = "perfect"
+	elif (uni.get("id") == "u_top" or uni.get("id") == "u_intl") and academic >= 66.0 and habit_n >= 5.0 and float(state.stats.stress) < 60.0 and float(state.stats.mood) >= 50.0:
+		id = "perfect" # B34 调宽：72/6/55/55 → 66/5/60/50
 	elif uni.get("id") == "u_intl" and level_of_exp(state.exp.get("english")) >= 3 and not state.get("hobbies", []).is_empty(): # V12 B20：英语降 C 档(3)——对齐档位 req
 		id = "intl"
 	elif uni.get("id") == "u_teyi" and (not state.get("hobbies", []).is_empty() or float(state.stats.stamina) >= 70.0):
