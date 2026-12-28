@@ -763,6 +763,42 @@ window.FMR_DATA = {
     "calc": false
   },
   {
+    "id": "sucai",
+    "subject": "chinese",
+    "name": "作文素材题",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "wenyan",
+    "subject": "chinese",
+    "name": "文言文题",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "xiuci",
+    "subject": "chinese",
+    "name": "修辞题",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "zaoju",
+    "subject": "chinese",
+    "name": "造句题",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
     "id": "jiajian",
     "subject": "math",
     "name": "加减法题",
@@ -790,6 +826,51 @@ window.FMR_DATA = {
     "calc": false
   },
   {
+    "id": "fangcheng",
+    "subject": "math",
+    "name": "方程题",
+    "base": 21.0,
+    "simple": false,
+    "hard": true,
+    "calc": true
+  },
+  {
+    "id": "hanshu",
+    "subject": "math",
+    "name": "函数题",
+    "base": 21.0,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "jihe",
+    "subject": "math",
+    "name": "几何题",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "suanSHI",
+    "subject": "math",
+    "name": "算式题",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": true
+  },
+  {
+    "id": "tongji",
+    "subject": "math",
+    "name": "统计题",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": true
+  },
+  {
     "id": "zimu",
     "subject": "english",
     "name": "字母题",
@@ -811,6 +892,51 @@ window.FMR_DATA = {
     "id": "juxing",
     "subject": "english",
     "name": "句型题",
+    "base": 21.0,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "fanYi",
+    "subject": "english",
+    "name": "翻译题",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "kouyu",
+    "subject": "english",
+    "name": "口语题",
+    "base": 14.0,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "tingli",
+    "subject": "english",
+    "name": "听力题",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "wanzheng",
+    "subject": "english",
+    "name": "完形题",
+    "base": 21.0,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "yufa",
+    "subject": "english",
+    "name": "语法题",
     "base": 21.0,
     "simple": false,
     "hard": true,
@@ -844,6 +970,51 @@ window.FMR_DATA = {
     "calc": false
   },
   {
+    "id": "dianCi",
+    "subject": "physics",
+    "name": "电磁题",
+    "base": 24.5,
+    "simple": false,
+    "hard": true,
+    "calc": true
+  },
+  {
+    "id": "guangxue",
+    "subject": "physics",
+    "name": "光学题",
+    "base": 21.0,
+    "simple": false,
+    "hard": true,
+    "calc": true
+  },
+  {
+    "id": "liXue",
+    "subject": "physics",
+    "name": "力学题",
+    "base": 21.0,
+    "simple": false,
+    "hard": true,
+    "calc": true
+  },
+  {
+    "id": "nengLiang",
+    "subject": "physics",
+    "name": "能量题",
+    "base": 15.7,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "redao",
+    "subject": "physics",
+    "name": "热学题",
+    "base": 24.5,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
     "id": "fanying",
     "subject": "chemistry",
     "name": "反应题",
@@ -871,6 +1042,51 @@ window.FMR_DATA = {
     "calc": false
   },
   {
+    "id": "gongye",
+    "subject": "chemistry",
+    "name": "工艺题",
+    "base": 19.2,
+    "simple": false,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "jiazi",
+    "subject": "chemistry",
+    "name": "价态题",
+    "base": 15.7,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "jisuan",
+    "subject": "chemistry",
+    "name": "计算题",
+    "base": 21.0,
+    "simple": false,
+    "hard": true,
+    "calc": true
+  },
+  {
+    "id": "rongye",
+    "subject": "chemistry",
+    "name": "溶液题",
+    "base": 21.0,
+    "simple": false,
+    "hard": true,
+    "calc": true
+  },
+  {
+    "id": "youji",
+    "subject": "chemistry",
+    "name": "有机题",
+    "base": 21.0,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
     "id": "yichuan",
     "subject": "biology",
     "name": "遗传题",
@@ -894,6 +1110,51 @@ window.FMR_DATA = {
     "name": "生态题",
     "base": 19.2,
     "simple": false,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "hormone",
+    "subject": "biology",
+    "name": "激素题",
+    "base": 19.2,
+    "simple": false,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "jibing",
+    "subject": "biology",
+    "name": "疾病题",
+    "base": 19.2,
+    "simple": false,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "shengWu",
+    "subject": "biology",
+    "name": "生物技术题",
+    "base": 22.8,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "shenjing",
+    "subject": "biology",
+    "name": "神经题",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "shiYan",
+    "subject": "biology",
+    "name": "实验题",
+    "base": 17.5,
+    "simple": true,
     "hard": false,
     "calc": false
   },
@@ -925,6 +1186,51 @@ window.FMR_DATA = {
     "calc": false
   },
   {
+    "id": "anli",
+    "subject": "politics",
+    "name": "案例题",
+    "base": 21.0,
+    "simple": false,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "daode",
+    "subject": "politics",
+    "name": "道德题",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "gongZhi",
+    "subject": "politics",
+    "name": "公治题",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "jingsji",
+    "subject": "politics",
+    "name": "经济题",
+    "base": 21.0,
+    "simple": false,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "zhexue",
+    "subject": "politics",
+    "name": "哲学题",
+    "base": 24.5,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
     "id": "shiNian",
     "subject": "history",
     "name": "史年题",
@@ -937,6 +1243,60 @@ window.FMR_DATA = {
     "id": "shiLiao",
     "subject": "history",
     "name": "史料题",
+    "base": 22.8,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "bianQian",
+    "subject": "history",
+    "name": "变迁题",
+    "base": 15.7,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "chaodai",
+    "subject": "history",
+    "name": "朝代题",
+    "base": 15.7,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "diLi",
+    "subject": "history",
+    "name": "史地题",
+    "base": 22.8,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "renWu",
+    "subject": "history",
+    "name": "人物题",
+    "base": 15.7,
+    "simple": true,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "wenHua",
+    "subject": "history",
+    "name": "文化题",
+    "base": 22.8,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "zhanZheng",
+    "subject": "history",
+    "name": "战争题",
     "base": 22.8,
     "simple": false,
     "hard": true,
@@ -964,6 +1324,51 @@ window.FMR_DATA = {
     "id": "quyu",
     "subject": "geography",
     "name": "区域题",
+    "base": 22.8,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "dixin",
+    "subject": "geography",
+    "name": "地形题",
+    "base": 21.0,
+    "simple": false,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "renWen",
+    "subject": "geography",
+    "name": "人文题",
+    "base": 19.2,
+    "simple": false,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "shuiWen",
+    "subject": "geography",
+    "name": "水文题",
+    "base": 22.8,
+    "simple": false,
+    "hard": true,
+    "calc": false
+  },
+  {
+    "id": "ziran",
+    "subject": "geography",
+    "name": "自然题",
+    "base": 19.2,
+    "simple": false,
+    "hard": false,
+    "calc": false
+  },
+  {
+    "id": "ziyuan",
+    "subject": "geography",
+    "name": "资源题",
     "base": 22.8,
     "simple": false,
     "hard": true,
