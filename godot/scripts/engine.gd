@@ -4771,7 +4771,7 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"trackChanged": false,
 		"retainedThisLife": clamp(_num(m.get("retainedThisLife")), 0.0, 9.0),
 		"dailyIndex": 0.0,
-		"phase": "daily" if roundf(_num(m.get("stageResumeUnit"))) > 0.0 else "story", # V11 R11-3：复读跳过序章
+		"phase": "daily" if (roundf(_num(m.get("stageResumeUnit"))) > 0.0 or stage_id != STAGE_ORDER[0]) else "story", # B34：序章每世一次（仅初一起局）；V11 R11-3 复读跳过
 		"round": 0.0,
 		"maxRound": _or(STAGE_CONFIG[stage_id].units[int(clampf(roundf(_num(m.get("stageResumeUnit"))), 0.0, float(STAGE_CONFIG[stage_id].units.size() - 1)))].get("weeks"), 8.0),
 		"equipSlots": clamp(_num(m.get("equipSlots")) if m.get("equipSlots") != null else 2.0, 2.0, 4.0),

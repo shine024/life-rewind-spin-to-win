@@ -3583,7 +3583,7 @@
       trackChanged: false,
       retainedThisLife: clamp(Number(meta.retainedThisLife) || 0, 0, 9),
       dailyIndex: 0,
-      phase: (Math.round(Number(meta.stageResumeUnit) || 0) > 0) ? 'daily' : 'story', // V11 R11-3：复读跳过序章直接日常
+      phase: (Math.round(Number(meta.stageResumeUnit) || 0) > 0 || stageId !== STAGE_ORDER[0]) ? 'daily' : 'story', // B34：序章每世一次（仅初一起局）；V11 R11-3 复读跳过
       round: 0,
       maxRound: (STAGE_CONFIG[stageId].units[clamp(Math.round(Number(meta.stageResumeUnit) || 0), 0, STAGE_CONFIG[stageId].units.length - 1)].weeks) || 8,
       equipSlots: clamp(Number(meta.equipSlots) || 2, 2, 4),
