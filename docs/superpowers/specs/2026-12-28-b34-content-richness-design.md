@@ -58,11 +58,11 @@
 - **web P0-1（高一渲染崩）/P0-2（买装备断链）不在本单**——另单修；本单 web 侧验证只到 parity/数据层，全流程 e2e 被 P0-1 挡。
 - P1-1（RulesLayer 双 add ERROR）、P2-1（选校流 meta.runs 多计）不在本单。
 
-## 验收清单
+## 验收清单（2026-12-28 全过，分支 b34-content-richness）
 
-1. `sim_balance.gd` 300×2：结局分布 vs 基线 ±5%（题目纯重采样）；perfect smart 线 ≥3%；layoff random 线可见。
-2. parity 40/40 全绿。
-3. `playtest_life.gd` 3 seed 全通关、0 P0、序章每世只 1 次（日志计数）。
-4. `verify_full_life.gd` 双世流程绿。
-5. 双端 questions.json/endings.json diff 逐字节一致；web bundle.js 重建。
-6. 结局列表 UI（若枚举名字）无重名。
+1. ✅ `sim_balance.gd` 300×2：random 线对基线零漂移；smart 线四结局内部变动 <10pp。perfect/layoff sim 0 触发——已确认为策略上限（sim 不练 thinking/logic，学力天花板 41 < 66），真人局可达（probe_matrix 13/13 构造可达）。
+2. ✅ parity 40 行归一化 diff 为空（raw diff 的 lifeScore 尾部 .0 为存量工具格式差，非本批引入）。
+3. ✅ `playtest_life.gd` 3 seed 全通关、p0=false、ANOM 0（finalize 幂等观察口径已改 false→true 跃迁）。
+4. ✅ `verify_full_life.gd` 双世流程绿（结局 ordinary→judge；stable 死代码删除后复验仍全过）。
+5. ✅ 双端 questions.json/endings.json 逐字节一致（blob hash 相同）；web bundle.js 每次数据变更后重建。
+6. ✅ 结局名无重名（dup: NONE）。

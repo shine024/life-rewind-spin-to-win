@@ -2941,7 +2941,6 @@
     const habitN = (state.habits || []).length;
     const negN = (state.negativeHabits || []).length;
     const pers = getPersonalities(state).map(p => p.id);
-    const stable = state.stats.stress < 55 && state.stats.mood >= 55;
     // V12 R12-2 结局矩阵：身心态三档（透支/健康/勉强）——透支=burnout 曾达 4 或负面 ≥2；健康=压力≤50 且心情≥55 且有爱好或同学羁绊
     const burnoutEver = (state.burnout || 0) >= 3 || negN >= 3; // B27 平衡：随机落位下负向累积加快，阈值 2→3 // V12 平衡微调：阈值 4→3
     const healthy = state.stats.stress <= 50 && state.stats.mood >= 55 && ((state.hobbies || []).length > 0 || (state.counters.classBond || 0) >= 3);

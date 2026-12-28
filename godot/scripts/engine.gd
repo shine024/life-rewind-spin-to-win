@@ -4480,7 +4480,6 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 	var habit_n: float = float(state.get("habits", []).size())
 	var neg_n: float = float(state.get("negativeHabits", []).size())
 	var pers: Array = get_personalities(state).map(func(p): return p.id)
-	var stable: bool = float(state.stats.stress) < 55.0 and float(state.stats.mood) >= 55.0
 	# V12 R12-2 结局矩阵：身心态三档（透支/健康/勉强）
 	var burnout_ever: bool = float(_or0(state.get("burnout"))) >= 3.0 or neg_n >= 3.0 # V12 平衡微调：阈值 4→3
 	var state_counters: Dictionary = state.get("counters") if state.get("counters") is Dictionary else {}

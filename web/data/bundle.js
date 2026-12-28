@@ -925,7 +925,7 @@ window.FMR_DATA = {
     "calc": false
   },
   {
-    "id": "wanzheng",
+    "id": "wanxing",
     "subject": "english",
     "name": "完形填空题",
     "base": 21.0,
