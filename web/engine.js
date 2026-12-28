@@ -2953,7 +2953,7 @@
     lifeScore = clamp(lifeScore + (mindset === 'healthy' ? 8 : mindset === 'burnout' ? -8 : 0), 0, 100);
     let id;
     if (state.makeupBail && (uni.rank || 0) === 0) id = 'zhuanke'; // V11 R11-3：高考补考不过 → 保底专科
-    else if (mindset === 'burnout' && (uni.id === 'u_top' || uni.id === 'u_intl')) id = 'burnoutTop'; // 又倒在工位（顶尖+透支——题材真正的重蹈覆辙）
+    else if (mindset === 'burnout' && (uni.id === 'u_top' || uni.id === 'u_intl')) id = 'burnoutTop'; // 功成身病（顶尖+透支——题材真正的重蹈覆辙）
     else if (mindset === 'burnout' && uni.id === 'u_985') id = 'layoff'; // 优等生的裁员信（985+透支）
     else if (mindset === 'burnout') id = 'burnoutDead'; // V12 平衡微调：又倒在工位·普通社畜版（题材本义：前世即普通社畜猝死）
     else if (retainedN >= 2 || academic < 16 || negN >= 3) id = 'relapse'; // 肄业档（留级过多/学力过低/负面过重）

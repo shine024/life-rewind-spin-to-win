@@ -4494,7 +4494,7 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 	if state.get("makeupBail") and float(uni.get("rank", 0.0)) == 0.0:
 		id = "zhuanke" # V11 R11-3：高考补考不过 → 保底专科
 	elif mindset == "burnout" and (uni.get("id") == "u_top" or uni.get("id") == "u_intl"):
-		id = "burnoutTop" # 又倒在工位（顶尖+透支——压过肄业）
+		id = "burnoutTop" # 功成身病（顶尖+透支——压过肄业）
 	elif mindset == "burnout" and uni.get("id") == "u_985":
 		id = "layoff" # 优等生的裁员信（前置同上）
 	elif mindset == "burnout":
