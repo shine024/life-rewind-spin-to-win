@@ -449,8 +449,9 @@ func _on_cell_clicked(idx: int) -> void:
 			selected_cell = -1
 			return
 		var sel_data: Dictionary = board[selected_cell]
-		if sel_data.get("behavior") != null and (data.zone == "habit" or data.get("behavior") != null):
-			# 交换两格 behavior（外圈↔外圈；外圈→空位）
+		var tgt_kind := str(data.get("kind", ""))
+		if sel_data.get("behavior") != null and (data.get("behavior") != null or tgt_kind == "behavior" or tgt_kind == "empty"):
+			# 交换两格 behavior（V14 v2：全盘行为格↔行为格；行为格→空位）
 			var tmp = sel_data.behavior
 			sel_data.behavior = data.get("behavior")
 			data.behavior = tmp
@@ -475,10 +476,11 @@ func _clear_neighbor_hl() -> void:
 func _show_cell_tooltip(idx: int, data: Dictionary) -> void:
 	## 单格说明（对齐 engine inspectDailyCell 语义的轻量版）
 	var txt := ""
-	if data.zone == "habit":
+	var cell_kind := str(data.get("kind", ""))
+	if cell_kind == "behavior" or data.get("behavior") != null:
 		var b = data.get("behavior")
 		if b == null:
-			txt = "外圈空位：行为池里的行为卡会随机落进外圈 16 位（本周 12 张）"
+			txt = "行为格：行为池里的行为卡会随机落进全盘空位"
 		else:
 			var def: Dictionary = BoardCellScript.behaviors_cache.get(str(b.get("id")), {})
 			txt = "%s %s（%s）：%s" % [str(def.get("icon", "")), str(def.get("name", "")), ("正向" if def.get("positive") else "负向"), str(def.get("desc", ""))]
@@ -3012,7 +3014,7 @@ func _refresh() -> void:
 					# 保持演出带稳态不补播旧流水（真实游玩中演出层挡输入，结算态不可能被推进）
 					settle_playback.play(steps, board_cells, func():
 						if Game.state.get("settled"):
-							_play_stage(ls.lines))
+							_play_stage(ls.lines), ls)   # V14 v2：summary 传第 4 参——收尾盘中央金色汇总飘字（totalExp/spGain）
 				else:
 					_play_stage(ls.lines)   # exam 或无数据时原行为不变
 	# 序章层

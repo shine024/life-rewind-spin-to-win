@@ -1,4 +1,6 @@
 // V10.2 Task 8 parity 归一化 diff（清 CRLF + 数字 .0 尾归一化 + 逐行全等）
+// [V10 起冻结] web V9 语义冻结：V10 全随机盘面为 Godot 独占语义，两侧输出不再要求相等；
+// 本文件保留仅供 V9 历史对照，不作验收门（见 docs/v10_parity_baseline.md）。
 // 用法：node parity_diff.js node.txt godot.txt
 const fs = require('fs');
 const [,, nodePath, godotPath] = process.argv;

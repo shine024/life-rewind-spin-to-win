@@ -406,3 +406,13 @@ parity 40/40 全等（V10.2 重跑，parity_diff.js 归一化：CRLF + .0 尾）
 - 坑：模型无视 3×3 指令画成 4×2——按图标实际紧凑带重切（行间串色需带状裁切避开相邻行 bleed）
 - **验收**：verify_ui_flow 全绿 0 err；实机帧目视——子胶囊四枚全图标化、负面红章 per-id 可辨、盘面 behavior/play 全像素
 - 图标覆盖终态：有显示面的面全纹理化；pers 6 枚仍待显示面（新功能，制作人定夺）
+
+### V14 v13 · V10 全随机盘面语义移植批（2026-12-29，firefish worktree）
+
+- 源：学习转盘 worktree 未提交 engine.gd(+205/-98)/save_manager.gd——owner 拍板后正式移植进 main（V14 定稿版之上逐块移植，非整文件拷贝）
+- **引擎语义块（engine.gd，VERSION 9→10）**：①盘结构 5×5 全随机（废三区：中央课节/四角方法槽/外圈习惯区；make_board 25 格统一 {kind,bclass,…}，zone_of 退役）②新增 v2_* 盘外驱动族（v2_method_equipped 佩戴即全局生效 / V2_METHOD_SPAWN+V2_ITEM_SPAWN 生成权重表 / v2_spawn_weights·v2_pick_behavior_class 加权抽 gen1.0/long0.7/play0.65 / v2_behavior_cells·v2_course_cells·v2_empty_behavior_slots 遍历替代 HABIT_IDX/CENTER_IDX / v2_pick_behavior_id gen 全表含负向·long 习惯源 / v2_is_system_copy uid"s"前缀）③spin_daily_board 25 格统一 shuffle：前 course_n 落课节，余格按盘外驱动落 play/gen/long，gen/long 格内联系统行为副本（s 前缀，结算即弃不回池）④装备常驻：摆放即生效（废触底边门槛）⑤习惯/负面行为落盘即点亮/累计（废邻接课时触发）⑥place_hand_card 放行为格（废外圈限制）⑦redraw/reclaim 系统副本不回池⑧方法加成（cuotiben/pomodoro 自习×）全局生效。**保留 main B34 内容**（题库 72/结局调宽 66/5/60/50）与 B34 序章门（每世初一重播可跳过，源 v7 storySeen create_run 版不移植）
+- **存档（save_manager.gd）**：版本单一来源=F.VERSION（删本地 VERSION 常量）；load_run 版本不符拒载返回 null；verify_legacy_save.gd（新增）3 PASS——V9 旧档拒载/V10 读回/拒载后「开始新一世」正常开新世
+- **UI 接线（最小适配，不动 V14 结构）**：board_cell 底色按 kind/bclass（course 亮纸/play 浅砖/behavior gen 淡暖·long 淡绿/empty 暗纸）；main_ui 交换目标与 tooltip 去 zone 化；结算 summary 传 settle_playback.play() 第 4 参激活中央金色汇总飘字（totalExp/spGain）；引擎步进无弧线 tag 输出，不传
+- **parity 处置（owner 已解除约束）**：parity_dump.gd 改口径为 V10 基线 dump；parity_dump.js/parity_diff.js 加「web V9 冻结、仅供历史对照」声明，不再是验收门；跑 20 run×双策略生成 docs/v10_parity_baseline.md（40 行：结局 ordinary 20/layoff 16/burnoutTop 2/intl 2；高三终档 985/211 21·重点 15·国际 4；lifeScore 52-76）
+- **probe_matrix_v10.gd（新增）**：13 结局构造可达矩阵 Godot 版（移植 web 版判定链构造思路）——14/14 PASS
+- **回归全绿**：verify_config（题库 72/结局 13 保留）/ verify_save / verify_title 10/10 / verify_main_v14 18 / verify_ui_flow（盘面断言 V10 化：课时 4-10 界 + gen/long≥3）/ verify_full_life / playtest 3 seed p0=false 全到结局（V9 基线 31337 曾空结局异常，V10 顺带修复）；视觉核对：_pc_shot_vfx 重抓 4 帧 1280×720 目视——全随机盘面四色格渲染正确、中央金色汇总「经验 +23 ✩ 积分 +12」、弧线+加成标注正常，与 V14 设计稿一致

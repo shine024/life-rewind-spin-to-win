@@ -1,7 +1,8 @@
 /* T2 parity 对照 oracle（Node 侧，读冻结的 web/ 引擎，不改动 web/ 任何文件）
+ * [V10 起冻结] web V9 语义冻结：V10 全随机盘面为 Godot 独占语义（owner 已解除 parity 约束），
+ * Godot 侧不再与本工具输出断言相等；本文件保留仅供 V9 历史对照，不作验收门。
  * 用法：node godot/tools/parity_dump.js [runs]
  * 输出格式：seed|policy|stageId:tier,...|endingId|lifeScore
- * 与 Godot `--script res://tools/parity_dump.gd` 输出逐行 diff 必须为空。
  */
 const path = require('path');
 const root = path.resolve(__dirname, '..', '..');

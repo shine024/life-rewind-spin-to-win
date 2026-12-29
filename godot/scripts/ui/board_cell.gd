@@ -27,22 +27,19 @@ func setup(p_idx: int, data: Dictionary) -> void:
 func _redraw() -> void:
 	for c in get_children():
 		c.queue_free()
-	var zone: String = str(cell_data.get("zone", ""))
 	var kind: String = str(cell_data.get("kind", ""))
-	# 底色（V14 reel 纸卷轴：课时亮纸 / 玩耍浅砖 / 外圈行为中纸 / 空槽暗纸）
+	var bclass: String = str(cell_data.get("bclass", ""))
+	# 底色（V14 v2 全随机盘：课节亮纸 / 玩耍浅砖 / 行为格中纸[gen/long 分色] / 空槽暗纸——zone 分区已废）
 	var bg := Color("eee1bf")
 	var dot := Color("b7a98a")   # 空点默认色
-	if zone == "course":
-		if kind == "play":
-			bg = Color("f7e0cd")
-		elif kind == "question":
-			bg = Color("fff5db")
-		else:
-			bg = Color("fff5db")
-	elif zone == "habit":
-		bg = Color("e4d5b4")
-	elif zone == "method":
-		bg = Color("f5edd9")
+	if kind == "play":
+		bg = Color("f7e0cd")
+	elif kind == "question":
+		bg = Color("fff5db")
+	elif kind == "course":
+		bg = Color("fff5db")
+	elif kind == "behavior":
+		bg = Color("efe7d6") if bclass == "gen" else Color("e3e8d9")   # gen 淡暖 / long 淡绿（长期行为）
 	cell_style.bg_color = bg
 	cell_style.border_color = Color("a86b18") if neighbor_hl else Color("9b8460")
 	cell_style.set_border_width_all(3 if neighbor_hl else 1)

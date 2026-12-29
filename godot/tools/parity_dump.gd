@@ -1,8 +1,10 @@
 extends SceneTree
-## T2 parity 验收（headless）：
+## T2 parity dump（headless）：
 ##   Godot_v4.5.1-stable_win64_console.exe --headless --path godot --script res://tools/parity_dump.gd -- [runs]
 ## 输出格式：seed|policy|stageId:tier,...|endingId|lifeScore
-## 与 node godot/tools/parity_dump.js runs 的输出逐行 diff 必须为空。
+## V10 全随机盘面起（owner 已解除 parity 约束）：引擎语义 Godot 独占、与 web V9 分叉——
+## 本工具只产出 Godot V10 基线记录（见 docs/v10_parity_baseline.md），
+## 不再与 parity_dump.js（web V9 冻结 oracle）断言相等；parity_diff.js 保留仅供历史对照。
 
 const RUNS_DEFAULT := 20
 

@@ -47,22 +47,30 @@ func _initialize() -> void:
 	else:
 		print("PASS  序章 %d beats 推进 → 进入 %s 第 %s 周" % [beats_total, G.F.stage_of(G.state).get("name"), str(int(G.state.round))])
 
-	# ---- 2) 盘面结构 ----
+	# ---- 2) 盘面结构（V14 v2 全随机：全盘散布断言，无固定分区） ----
 	var board: Array = G.state.board
 	if board.size() != 25:
 		fails.append("board 不是 25 格: %d" % board.size())
 	var course_n := 0
 	var play_n := 0
-	for idx in [6, 7, 8, 11, 12, 13, 16, 17, 18]:
-		var c: Dictionary = board[idx]
+	var gen_n := 0
+	var long_n := 0
+	for c in board:
 		if c.kind == "course":
 			course_n += 1
 		elif c.kind == "play":
 			play_n += 1
-	if course_n + play_n != 9:
-		fails.append("中央 3×3 应 9 格，实际课时 %d + 玩耍 %d" % [course_n, play_n])
+		elif c.kind == "behavior":
+			if c.bclass == "gen":
+				gen_n += 1
+			elif c.bclass == "long":
+				long_n += 1
+	if course_n < 4 or course_n > 10:
+		fails.append("v2 课时数越界: %d" % course_n)
+	elif gen_n + long_n < 3:
+		fails.append("v2 行为格过少: gen %d + long %d" % [gen_n, long_n])
 	else:
-		print("PASS  中央 3×3：%d 课时 + %d 玩耍" % [course_n, play_n])
+		print("PASS  v2 全随机盘面：%d 课时 + %d 玩耍 + gen %d / long %d（全盘散布）" % [course_n, play_n, gen_n, long_n])
 
 	# ---- 3) 周流程 ----
 	var stage_events := {"n": 0}
