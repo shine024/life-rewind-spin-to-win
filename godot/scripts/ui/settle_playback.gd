@@ -7,12 +7,20 @@ extends Control
 ##   所有 overlay 节点挂本层不挂格子，_refresh 重建格子内容不炸（rect 每步实时取）。
 ## headless 下 tween 正常跑不跳过（verify_ui_flow 靠它跑通不卡死；无 await 用户输入挂起点）。
 
-const GOLD := Color("d4b95e")   # 金描边（正向/收益步）
-const RED := Color("b83730")    # 红描边（负向步）
-const INK := Color("25211a")    # 墨底（stat/hobby 飘字、横幅底）
-const GREEN := Color("2b9367")  # 墨绿底（gain 飘字）
+# P2 token 收敛：与 UiKit 色板同值的硬编码色改走常量（等价重构，零视觉变化；非色板色保留字面量）
+const UiKit := preload("res://scripts/ui/ui_kit.gd")
+const C_INK := UiKit.C_INK
+const C_RED := UiKit.C_RED
+const C_GREEN := UiKit.C_GREEN
+const C_GOLD_HI := UiKit.C_GOLD_HI
+const C_FG_LIGHT := UiKit.C_FG_LIGHT
+
+const GOLD := C_GOLD_HI   # 金描边（正向/收益步）
+const RED := C_RED    # 红描边（负向步）
+const INK := C_INK    # 墨底（stat/hobby 飘字、横幅底）
+const GREEN := C_GREEN  # 墨绿底（gain 飘字）
 const GREY := Color("8a7a5c")  # 灰底（info 飘字）
-const CREAM := Color("f5efdd")  # 米字
+const CREAM := C_FG_LIGHT  # 米字
 const STEP_LEN := 0.42         # 每步基长
 const BANNER_LEN := 1.0        # 横幅步长
 

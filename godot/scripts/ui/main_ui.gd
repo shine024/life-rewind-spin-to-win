@@ -11,6 +11,25 @@ const SettlePlaybackScript := preload("res://scripts/ui/settle_playback.gd")
 const UiKit := preload("res://scripts/ui/ui_kit.gd")
 const RulesBuilder := preload("res://scripts/ui/rules_builder.gd")
 
+# P2 token 收敛：与 UiKit 色板（:root 对应物·单一来源）同值的硬编码色改走常量——
+# 纯等价重构（字面量→常量，值不变零视觉差异）；非色板色（一次性调色 tint）保留字面量
+const C_INK := UiKit.C_INK
+const C_INK_BG := UiKit.C_INK_BG
+const C_BADGE_BG := UiKit.C_BADGE_BG
+const C_BTN_DARK := UiKit.C_BTN_DARK
+const C_PAPER := UiKit.C_PAPER
+const C_FG_LIGHT := UiKit.C_FG_LIGHT
+const C_RED := UiKit.C_RED
+const C_NAVY := UiKit.C_NAVY
+const C_GREEN := UiKit.C_GREEN
+const C_GOLD_TX := UiKit.C_GOLD_TX
+const C_GOLD := UiKit.C_GOLD
+const C_GOLD_HI := UiKit.C_GOLD_HI
+const C_GRAY := UiKit.C_GRAY
+const C_DIM_FG := UiKit.C_DIM_FG
+const C_NOTE := UiKit.C_NOTE
+const C_NOTE_EDGE := UiKit.C_NOTE_EDGE
+
 var board_cells: Array = []   # 25 个 Panel
 var settle_playback = null   # B28 结算连锁演出层（棋盘区 overlay；SettlePlaybackScript 实例。注：--script 模式 class_name 不入全局缓存，勿用类名注解）
 var sfx_streams := {}   # B33 最简音效（godot/assets/sfx/ 程序生成 wav）
@@ -59,7 +78,7 @@ func _build_static_ui() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	# 纸底
 	var paper := ColorRect.new()
-	paper.color = Color("f3eee2")
+	paper.color = C_PAPER
 	paper.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(paper)
 	move_child(paper, 0)
@@ -150,7 +169,7 @@ func _panel(node_name: String, pos: Vector2, size: Vector2, variant: String = "c
 	return UiKit.panel(self, node_name, pos, size, variant)
 
 
-func _label(parent: Control, text: String, size: int, color: Color = Color("25211a")) -> Label:
+func _label(parent: Control, text: String, size: int, color: Color = C_INK) -> Label:
 	# B35b：委托 UiKit
 	return UiKit.label(parent, text, size, color)
 
@@ -181,8 +200,8 @@ func _icon_tex_any(dir_a: String, dir_b: String, id: String) -> Texture2D:
 func _pill(parent: Control, icon: String, gold: bool = false, tex: Texture2D = null) -> Dictionary:
 	var pill := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("f3eee2")
-	sb.border_color = Color("25211a")
+	sb.bg_color = C_PAPER
+	sb.border_color = C_INK
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(4)
 	sb.content_margin_left = 8
@@ -204,8 +223,8 @@ func _pill(parent: Control, icon: String, gold: bool = false, tex: Texture2D = n
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(tr)
 	else:
-		_label(hb, icon, 12, Color("25211a"))
-	var num := _label(hb, "0", 13, Color("25211a"))
+		_label(hb, icon, 12, C_INK)
+	var num := _label(hb, "0", 13, C_INK)
 	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return {"root": pill, "panel": pill, "num": num}
 
@@ -215,7 +234,7 @@ func _build_top(top: Control) -> void:
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hb.add_theme_constant_override("separation", 6)
 	top.add_child(hb)
-	var stage_lbl := _label(hb, "初一·七年级\n第1周/12 · 第1世", 12, Color("f5efdd"))
+	var stage_lbl := _label(hb, "初一·七年级\n第1周/12 · 第1世", 12, C_FG_LIGHT)
 	stage_lbl.custom_minimum_size = Vector2(112, 0)
 	stage_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# 五属性胶囊（stats 像素贴图 v9；越阈数值砖红见 _refresh）
@@ -242,10 +261,10 @@ func _build_top(top: Control) -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(spacer)
-	var sys_btn := _button(hb, "🔍 系统", 13, Color("4b4437"), Color("f5efdd"))
+	var sys_btn := _button(hb, "🔍 系统", 13, C_BTN_DARK, C_FG_LIGHT)
 	sys_btn.pressed.connect(func():
 		$RulesLayer.visible = not $RulesLayer.visible)   # B33：规则与系统说明（原死占位）
-	var bag_btn := _button(hb, "🎒 背包", 13, Color("4b4437"), Color("f5efdd"))
+	var bag_btn := _button(hb, "🎒 背包", 13, C_BTN_DARK, C_FG_LIGHT)
 	bag_btn.pressed.connect(func():
 		Game.ui_flags.bag_open = true
 		$BagLayer.visible = true
@@ -428,7 +447,7 @@ func _draw_lever_pixels(lever: Button) -> void:
 	lever.draw_rect(Rect2(x - 5, y + 1, 4, 3), Color("e18961"))
 	# 「重摇」墨牌金字（评审：文字不得裸放无装饰框）
 	lever.draw_rect(Rect2(x - 17, 118, 34, 22), Color("191410"))
-	lever.draw_rect(Rect2(x - 15, 120, 30, 18), Color("3d372d"))
+	lever.draw_rect(Rect2(x - 15, 120, 30, 18), C_BADGE_BG)
 	lever.draw_string(get_theme_default_font(), Vector2(x - 15, 133), "重摇", HORIZONTAL_ALIGNMENT_CENTER, 30, 13, Color("e8c96a"))
 
 
@@ -544,7 +563,7 @@ func _section_card(parent: Control, title: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 5)
 	card.add_child(v)
-	_label(v, title, 12, Color("9e711c"))
+	_label(v, title, 12, C_GOLD_TX)
 	# v8：羊皮纸卡角铆钉（重设计稿手账夹页感；draw 零素材，加在内容之上）
 	var rivets := Control.new()
 	rivets.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -564,7 +583,7 @@ func _build_right(right: Control) -> void:
 	# V14 右栏单面板（纸面质感：米色 + 墨边 3px）
 	var drive_sb := StyleBoxFlat.new()
 	drive_sb.bg_color = Color("f4eedd")
-	drive_sb.border_color = Color("25211a")
+	drive_sb.border_color = C_INK
 	drive_sb.set_border_width_all(3)
 	drive_sb.set_corner_radius_all(14)
 	drive_sb.shadow_color = Color(0.098, 0.071, 0.055, 0.45)
@@ -580,7 +599,7 @@ func _build_right(right: Control) -> void:
 	vb.add_theme_constant_override("separation", 4)
 	sc.add_child(vb)
 	# 面板标题（楷体感居中 + 双侧引线）
-	var title := _label(vb, "───  盘外驱动 · 方法 / 习惯 / 物品  ───", 15, Color("25211a"))
+	var title := _label(vb, "───  盘外驱动 · 方法 / 习惯 / 物品  ───", 15, C_INK)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# 段1【学习方法 · 习惯槽】chips（V14 chiprow）+ 管理 ▸
 	var seg1 := _seg_head(vb, "【学习方法 · 习惯槽】", "管理 ▸")
@@ -615,22 +634,22 @@ func _build_right(right: Control) -> void:
 	var q_body := _duo_box(duo, "📋 督导工单", 62)
 	q_body.add_theme_constant_override("separation", 6)   # v4 改4':行间距放宽,三级层级可扫读
 	var quest_title := _label(q_body, "", 13, Color("c9403a"))   # v4 改4':章目标砖红加粗级
-	var quest_lbl := _label(q_body, "（本周没有任务）", 12, Color("25211a"))   # 条件正文墨色级
+	var quest_lbl := _label(q_body, "（本周没有任务）", 12, C_INK)   # 条件正文墨色级
 	quest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	quest_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var quest_reward := _label(q_body, "", 13, Color("b9831f"))   # 奖励金色级（扫视 3 秒定位）
+	var quest_reward := _label(q_body, "", 13, C_GOLD)   # 奖励金色级（扫视 3 秒定位）
 	var quest_hb := HBoxContainer.new()
 	quest_hb.alignment = BoxContainer.ALIGNMENT_END
 	q_body.add_child(quest_hb)
-	var accept_btn := _button(quest_hb, "接取", 12, Color("b83730"), Color("fffdf8"))
-	var reject_btn := _button(quest_hb, "跳过", 12, Color("f3eee2"), Color("25211a"))
+	var accept_btn := _button(quest_hb, "接取", 12, C_RED, Color("fffdf8"))
+	var reject_btn := _button(quest_hb, "跳过", 12, C_PAPER, C_INK)
 	accept_btn.pressed.connect(func():
 		if Game.state.get("questOffer") != null:
 			Game.accept_quest(Game.state.questOffer))
 	reject_btn.pressed.connect(func(): Game.reject_quest())
 	# 行为池卡（R5 chips：neg 红样式；消耗品点选模式时可点负向）
 	var p_body := _section_card(vb, "🎴 行为池")
-	var pool_lbl := _label(p_body, "", 11, Color("857c6d"))
+	var pool_lbl := _label(p_body, "", 11, C_GRAY)
 	pool_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var pool_flow := FlowContainer.new()
 	pool_flow.add_theme_constant_override("h_separation", 4)
@@ -642,7 +661,7 @@ func _build_right(right: Control) -> void:
 	p_body.add_child(consume_hb)
 	var bubble := _panel("SysBubble", Vector2.ZERO, Vector2.ZERO, "ink")
 	bubble.visible = false
-	var bubble_lbl := _label(bubble, "", 13, Color("f5efdd"))
+	var bubble_lbl := _label(bubble, "", 13, C_FG_LIGHT)
 	bubble.set_meta("lbl", bubble_lbl)
 	right.set_meta("event_lbl", event_lbl)
 	right.set_meta("quest_lbl", quest_lbl)
@@ -673,7 +692,7 @@ func _seg_head(parent: Control, title: String, action_text: String) -> Button:
 	b.text = action_text
 	b.flat = true
 	b.add_theme_font_size_override("font_size", 11)
-	b.add_theme_color_override("font_color", Color("b9831f"))
+	b.add_theme_color_override("font_color", C_GOLD)
 	b.add_theme_color_override("font_hover_color", Color("8a5a12"))
 	b.add_theme_color_override("font_pressed_color", Color("8a5a12"))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -760,7 +779,7 @@ func _driver_chips_refresh(right: Control) -> void:
 		var lv := int(float(m.get("lv", 1)))
 		var max_lv := int(float(md.get("maxLv", 3)))
 		var chip := _chip_btn("%s %s Lv%d %s%s" % [str(md.get("icon", "")), str(md.get("name", mid)), lv, _dots(lv, max_lv), " ★" if worn else ""],
-			Color("e3e9f5") if worn else Color("f5edd9"), Color("5a8ab4") if worn else Color("b9831f"),
+			Color("e3e9f5") if worn else Color("f5edd9"), Color("5a8ab4") if worn else C_GOLD,
 			Color("2c4a68") if worn else Color("6b4e0e"), str(md.get("desc", "")))
 		chip.disabled = false   # 点击开方法面板
 		chip.pressed.connect(func():
@@ -773,7 +792,7 @@ func _driver_chips_refresh(right: Control) -> void:
 	for hid in habits:
 		var hd: Dictionary = Game.F.HABITS.get(str(hid), {})
 		var chip2 := _chip_btn("%s %s %s" % [str(hd.get("icon", "💡")), str(hd.get("name", hid)), _dots(4, 4)],
-			Color("e8f0e4"), Color("2b9367"), Color("1e5b3f"), str(hd.get("desc", "")))
+			Color("e8f0e4"), C_GREEN, Color("1e5b3f"), str(hd.get("desc", "")))
 		chiprow.add_child(chip2)
 		n += 1
 	for bid in Game.F.HABIT_SOURCE_ORDER:
@@ -797,7 +816,7 @@ func _driver_chips_refresh(right: Control) -> void:
 		n += 1
 	chiprow.set_meta("chip_n", n)
 	if n == 0:
-		_label(chiprow, "（暂无方法/习惯）", 11, Color("857c6d"))
+		_label(chiprow, "（暂无方法/习惯）", 11, C_GRAY)
 
 
 ## 常驻物品档 itemrow（V14：活动抽取大卡 = 抽取入口 + 装备/物品卡点击开背包）
@@ -875,7 +894,7 @@ func _itemrow_refresh(right: Control) -> void:
 	for uid in shown:
 		var d: Dictionary = F.BAG_EQUIPS.get(str(uid), {})
 		var it := _chip_btn("%s %s" % [str(d.get("icon", "📦")), str(d.get("name", uid))],
-			Color("e8f0e4"), Color("2b9367"), Color("1e5b3f"), "%s（点开背包查看/摆放）" % str(d.get("desc", "")))
+			Color("e8f0e4"), C_GREEN, Color("1e5b3f"), "%s（点开背包查看/摆放）" % str(d.get("desc", "")))
 		it.disabled = false
 		it.pressed.connect(func():
 			Game.ui_flags.bag_open = true
@@ -883,7 +902,7 @@ func _itemrow_refresh(right: Control) -> void:
 			_bag_refresh($BagLayer))
 		row.add_child(it)
 	if extra > 0:
-		var more := _chip_btn("…+%d" % extra, Color("efe9d8"), Color("c9c0aa"), Color("857c6d"), "更多装备在背包")
+		var more := _chip_btn("…+%d" % extra, Color("efe9d8"), Color("c9c0aa"), C_GRAY, "更多装备在背包")
 		more.disabled = false
 		more.pressed.connect(func():
 			Game.ui_flags.bag_open = true
@@ -891,7 +910,7 @@ func _itemrow_refresh(right: Control) -> void:
 			_bag_refresh($BagLayer))
 		row.add_child(more)
 	if shown.is_empty():
-		_label(row, "（背包空——商城购买装备后在此常驻）", 11, Color("857c6d"))
+		_label(row, "（背包空——商城购买装备后在此常驻）", 11, C_GRAY)
 
 
 ## 池子条目定义（对齐 web poolDefOf/isNegDef：daily=BEHAVIORS，exam=ANSWER_POOL）
@@ -959,11 +978,11 @@ func _pool_refresh(right: Control) -> void:
 		sb.set_border_width_all(1)
 		if neg:
 			sb.bg_color = Color("f6e0dc")
-			sb.border_color = Color("b83730")
+			sb.border_color = C_RED
 			chip.add_theme_color_override("font_color", Color("8c2a24"))
 		else:
 			sb.bg_color = Color("e8f0e4")
-			sb.border_color = Color("2b9367")
+			sb.border_color = C_GREEN
 			chip.add_theme_color_override("font_color", Color("1e5b3f"))
 		chip.add_theme_stylebox_override("normal", sb)
 		chip.add_theme_stylebox_override("hover", sb)
@@ -983,8 +1002,8 @@ func _pool_refresh(right: Control) -> void:
 		var more := Button.new()
 		more.text = "…+%d" % tail
 		more.add_theme_font_size_override("font_size", 11)
-		more.add_theme_color_override("font_color", Color("857c6d"))
-		more.add_theme_color_override("font_disabled_color", Color("857c6d"))
+		more.add_theme_color_override("font_color", C_GRAY)
+		more.add_theme_color_override("font_disabled_color", C_GRAY)
 		var msb := StyleBoxFlat.new()
 		msb.set_corner_radius_all(6)
 		msb.set_border_width_all(1)
@@ -1038,12 +1057,12 @@ func _consume_refresh(right: Control) -> void:
 			neg_cnt += 1
 	# 锁定券（web lockBtn：daily 且有券 且未生效 未结算）
 	if not is_exam and float(cons.get("lockticket", 0)) > 0 and not settled and not s.get("lockTicketActive"):
-		var b1 := _button(hb, "🔒 锁定券 ×%d" % int(cons.get("lockticket", 0)), 12, Color("223b5e"), Color("f7f2e6"))
+		var b1 := _button(hb, "🔒 锁定券 ×%d" % int(cons.get("lockticket", 0)), 12, C_NAVY, Color("f7f2e6"))
 		b1.pressed.connect(func(): Game.use_lock_ticket())
 	# 订正贴（有负向 且未结算）
 	if float(cons.get("sticker", 0)) > 0 and neg_cnt > 0:
 		var b2 := _button(hb, "🩹 订正贴 ×%d%s" % [int(cons.get("sticker", 0)), " ✕点负向" if Game.ui_flags.get("sticker_pick") else ""],
-			12, Color("fbf0d4"), Color("25211a"))
+			12, C_NOTE, C_INK)
 		b2.disabled = settled
 		b2.pressed.connect(func():
 			Game.ui_flags.sticker_pick = not Game.ui_flags.sticker_pick
@@ -1054,7 +1073,7 @@ func _consume_refresh(right: Control) -> void:
 	# 吞噬卡（有负向 且未结算）
 	if float(cons.get("mindcard", 0)) > 0 and neg_cnt > 0:
 		var b3 := _button(hb, "🌀 吞噬卡 ×%d%s" % [int(cons.get("mindcard", 0)), " ✕点负向" if Game.ui_flags.get("mindcard_pick") else ""],
-			12, Color("fbf0d4"), Color("25211a"))
+			12, C_NOTE, C_INK)
 		b3.disabled = settled
 		b3.pressed.connect(func():
 			Game.ui_flags.mindcard_pick = not Game.ui_flags.mindcard_pick
@@ -1064,15 +1083,15 @@ func _consume_refresh(right: Control) -> void:
 			_refresh())
 	# 冲刺卡（考试中 且有券 未结算）
 	if is_exam and float(cons.get("sprint", 0)) > 0 and not settled:
-		var b4 := _button(hb, "🎯 冲刺卡 ×%d" % int(cons.get("sprint", 0)), 12, Color("b83730"), Color("fffdf8"))
+		var b4 := _button(hb, "🎯 冲刺卡 ×%d" % int(cons.get("sprint", 0)), 12, C_RED, Color("fffdf8"))
 		b4.pressed.connect(func(): _subject_pick_open("sprint", "🎯 考前冲刺卡：指定单科基础分 ×1.2（选科目）"))
 	# 准备度冲刺（考试中 未用 准备度够 未结算——对齐 web sprintAvail）
 	if is_exam and not settled and not s.get("examPrepUsed") and float(s.get("prep", 0)) >= F.PREP_SPRINT_COST:
-		var b5 := _button(hb, "🎒 准备冲刺（%d 准备度）" % int(float(s.get("prep", 0))), 12, Color("b83730"), Color("fffdf8"))
+		var b5 := _button(hb, "🎒 准备冲刺（%d 准备度）" % int(float(s.get("prep", 0))), 12, C_RED, Color("fffdf8"))
 		b5.pressed.connect(func(): _subject_pick_open("prep", "🎒 学习准备度冲刺：消耗 3 点，指定单科基础分 ×1.1（每场 1 次）"))
 	# 谈心（有券 未结算）
 	if float(cons.get("talk", 0)) > 0:
-		var b6 := _button(hb, "💬 谈心 ×%d" % int(cons.get("talk", 0)), 12, Color("d2cdc0"), Color("25211a"))
+		var b6 := _button(hb, "💬 谈心 ×%d" % int(cons.get("talk", 0)), 12, C_DIM_FG, C_INK)
 		b6.disabled = settled
 		b6.pressed.connect(func():
 			var r: Dictionary = Game.use_talk()
@@ -1097,24 +1116,24 @@ func _build_narrbar(bar: Control) -> void:
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hb.add_theme_constant_override("separation", 8)
 	bar.add_child(hb)
-	var text := _label(hb, "阳光洒进教室……", 13, Color("f3eee2"))
+	var text := _label(hb, "阳光洒进教室……", 13, C_PAPER)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var tip := _label(hb, "点击跳过", 11, Color("e8c96a"))
 	tip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# V11 R11-1/B6：高一换课按钮（系统建议：最多课时科 → 最少科平衡化）
-	var swap_btn := _button(hb, "🗓 换课", 12, Color("2b9367"), Color("f7fff9"))
+	var swap_btn := _button(hb, "🗓 换课", 12, C_GREEN, Color("f7fff9"))
 	swap_btn.visible = false
 	swap_btn.pressed.connect(func():
 		var r: Dictionary = Game.swap_course_auto()
 		Game.sys_line_shown.emit("🗓 " + (str(r.get("error", "换课成功")) if not r.get("ok") else "🗓 换课成功：课表已平衡")))
-	var guide_btn := _button(hb, "📖 指南", 12, Color("f5efdd"), Color("25211a"))
+	var guide_btn := _button(hb, "📖 指南", 12, C_FG_LIGHT, C_INK)
 	guide_btn.pressed.connect(func():
 		$RulesLayer.visible = true)
-	var settle_btn := _button(hb, "结算本周", 13, Color("b83730"), Color("fffdf8"))
+	var settle_btn := _button(hb, "结算本周", 13, C_RED, Color("fffdf8"))
 	settle_btn.pressed.connect(_on_settle)
-	var next_btn := _button(hb, "下一周 →", 13, Color("2b9367"), Color("f7fff9"))
+	var next_btn := _button(hb, "下一周 →", 13, C_GREEN, Color("f7fff9"))
 	next_btn.pressed.connect(_on_next)
 	bar.set_meta("text", text)
 	bar.set_meta("settle_btn", settle_btn)
@@ -1221,7 +1240,7 @@ func _build_theater(box: Control) -> void:
 	# 剧场外框（墨边 3px 圆角 14 + 阴影）
 	var th_sb := StyleBoxFlat.new()
 	th_sb.bg_color = Color("1a140e")
-	th_sb.border_color = Color("25211a")
+	th_sb.border_color = C_INK
 	th_sb.set_border_width_all(3)
 	th_sb.set_corner_radius_all(14)
 	th_sb.shadow_color = Color(0.098, 0.071, 0.055, 0.5)
@@ -1539,7 +1558,7 @@ func _build_prologue(layer: Control) -> void:
 	sb.bg_color = Color("faf6ec")
 	sb.set_corner_radius_all(18)
 	sb.set_border_width_all(3)
-	sb.border_color = Color("25211a")
+	sb.border_color = C_INK
 	sb.content_margin_left = 34
 	sb.content_margin_right = 34
 	sb.content_margin_top = 26
@@ -1549,14 +1568,14 @@ func _build_prologue(layer: Control) -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
-	var overline := _label(vb, "· 序　章 ·", 13, Color("9e711c"))
+	var overline := _label(vb, "· 序　章 ·", 13, C_GOLD_TX)
 	overline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var title := _label(vb, "", 24)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var scene_lbl := _label(vb, "", 13, Color("857c6d"))
+	var scene_lbl := _label(vb, "", 13, C_GRAY)
 	scene_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var rule := ColorRect.new()
-	rule.color = Color("d4b95e")
+	rule.color = C_GOLD_HI
 	rule.custom_minimum_size = Vector2(0, 2)
 	vb.add_child(rule)
 	var beats := RichTextLabel.new()
@@ -1570,8 +1589,8 @@ func _build_prologue(layer: Control) -> void:
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_END
 	vb.add_child(hb)
-	var skip_btn := _button(hb, "跳过序章 ≫", 13, Color("f3eee2"), Color("25211a"))
-	var adv_btn := _button(hb, "继续 ▸", 16, Color("b83730"), Color("fffdf8"))
+	var skip_btn := _button(hb, "跳过序章 ≫", 13, C_PAPER, C_INK)
+	var adv_btn := _button(hb, "继续 ▸", 16, C_RED, Color("fffdf8"))
 	adv_btn.pressed.connect(Game.story_advance)
 	skip_btn.pressed.connect(Game.story_skip)
 	layer.set_meta("title", title)
@@ -1588,7 +1607,7 @@ func _build_school(layer: Control) -> void:
 	sb.bg_color = Color("faf6ec")
 	sb.set_corner_radius_all(16)
 	sb.set_border_width_all(3)
-	sb.border_color = Color("25211a")
+	sb.border_color = C_INK
 	card.add_theme_stylebox_override("panel", sb)
 	layer.add_child(card)
 	var vb := VBoxContainer.new()
@@ -1598,7 +1617,7 @@ func _build_school(layer: Control) -> void:
 	pad_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(pad_top)
 	_label(vb, "🏫 升学选校", 22)
-	_label(vb, "按总分与单科门槛报考；校风加成将影响下一学段", 12, Color("857c6d"))
+	_label(vb, "按总分与单科门槛报考；校风加成将影响下一学段", 12, C_GRAY)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 6)
 	vb.add_child(list)
@@ -1608,7 +1627,7 @@ func _build_school(layer: Control) -> void:
 	vb.add_child(pad_mid)
 	var confirm_row := HBoxContainer.new()
 	vb.add_child(confirm_row)
-	var confirm_btn := _button(confirm_row, "确认报考 →", 15, Color("b83730"), Color("fffdf8"))
+	var confirm_btn := _button(confirm_row, "确认报考 →", 15, C_RED, Color("fffdf8"))
 	confirm_btn.disabled = true
 	layer.set_meta("confirm", confirm_btn)
 	confirm_btn.pressed.connect(func():
@@ -1655,14 +1674,14 @@ func _school_refresh(layer: Control) -> void:
 		var bailed: bool = bool(o.get("bailed", false))   # B26：中考补考保底徽章镜像
 		var bail_txt: String = "🛟 保底录取 · " if bailed else ""
 		var tag := "✓ 达标" if o.eligible else "✗ 未达"
-		var col := Color("2b9367") if o.eligible else Color("b83730")
+		var col := C_GREEN if o.eligible else C_RED
 		var bonus: Dictionary = o.get("bonus") if o.get("bonus") is Dictionary else {}
 		var info := _label(row, "%s%s %s %s（需 %s 分 / 总分 %s）· %s%s" % [
 			bail_txt, str(o.icon), str(o.name), tag, str(int(o.need)), str(int(o.total)), str(o.feature), _bonus_readable(bonus)], 13, col)
 		info.custom_minimum_size = Vector2(880, 0)
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var btn_t: String = "🛟 保底报考" if bailed else "报考"
-		var btn := _button(row, btn_t, 12, Color("223b5e"), Color("f7f2e6"))
+		var btn := _button(row, btn_t, 12, C_NAVY, Color("f7f2e6"))
 		btn.disabled = not o.eligible
 		btn.pressed.connect(func():
 			layer.set_meta("pick", o.id)
@@ -1670,6 +1689,9 @@ func _school_refresh(layer: Control) -> void:
 			confirm_btn.text = "确认报考：%s →" % str(o.name))
 
 # ---- 选科页（高二 trackChoose） ----
+## B24-C 镜像：科目 id → 中文名（预览行用）
+const TRACK_SUBJ_NAMES := {"physics": "物理", "history": "历史", "chemistry": "化学", "politics": "政治", "biology": "生物", "geography": "地理"}
+
 func _build_track(layer: Control) -> void:
 	var card := PanelContainer.new()
 	card.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1677,7 +1699,7 @@ func _build_track(layer: Control) -> void:
 	sb.bg_color = Color("faf6ec")
 	sb.set_corner_radius_all(16)
 	sb.set_border_width_all(3)
-	sb.border_color = Color("25211a")
+	sb.border_color = C_INK
 	card.add_theme_stylebox_override("panel", sb)
 	layer.add_child(card)
 	var vb := VBoxContainer.new()
@@ -1687,7 +1709,7 @@ func _build_track(layer: Control) -> void:
 	pad_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(pad_top)
 	_label(vb, "🧭 高二选科 · 3+1+2", 22)
-	_label(vb, "物/史二选一（首选）+ 再选两门；影响课表与高考计分；高二内可改 1 次（20 积分）", 12, Color("857c6d"))
+	_label(vb, "物/史二选一（首选）+ 再选两门；影响课表与高考计分；高二内可改 1 次（20 积分）", 12, C_GRAY)
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 10)
@@ -1698,7 +1720,7 @@ func _build_track(layer: Control) -> void:
 	var sel_store: Array = []
 	layer.set_meta("sel", sel_store)
 	for sid in ["physics", "history", "chemistry", "politics", "biology", "geography"]:
-		var btn := _button(grid, str(icons[sid]), 15, Color("e7edf6"), Color("25211a"))
+		var btn := _button(grid, str(icons[sid]), 15, Color("e7edf6"), C_INK)
 		btn.toggle_mode = true
 		btn.pressed.connect(func():
 			if btn.button_pressed:
@@ -1707,10 +1729,16 @@ func _build_track(layer: Control) -> void:
 				sel_store.erase(sid)
 			_refresh_track_btns(layer))
 	layer.set_meta("grid", grid)
+	# B24-C 镜像（web renderTrackPicker track-preview）：当前组合（n/3）+ valid 时列高考科目
+	var prev1 := _label(vb, "", 13, C_INK)
+	var prev2 := _label(vb, "", 13, C_GREEN)
+	prev2.visible = false
+	layer.set_meta("prev1", prev1)
+	layer.set_meta("prev2", prev2)
 	var pad_mid := Control.new()
 	pad_mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(pad_mid)
-	var confirm_btn := _button(vb, "确认选科 →", 15, Color("b83730"), Color("fffdf8"))
+	var confirm_btn := _button(vb, "确认选科 →", 15, C_RED, Color("fffdf8"))
 	confirm_btn.pressed.connect(func():
 		var r: Dictionary = Game.set_track((layer.get_meta("sel") as Array).duplicate())
 		if r.ok:
@@ -1719,6 +1747,7 @@ func _build_track(layer: Control) -> void:
 		else:
 			Game.stage_event.emit(str(r.get("error")), "bad"))
 	layer.set_meta("confirm", confirm_btn)
+	_refresh_track_btns(layer)   # B24-C：初始预览行（confirm meta 就绪后调）
 
 func _refresh_track_btns(layer: Control) -> void:
 	var sel: Array = layer.get_meta("sel")
@@ -1727,8 +1756,19 @@ func _refresh_track_btns(layer: Control) -> void:
 	for s in sel:
 		if s == "physics" or s == "history":
 			has_first = true
-	confirm_btn.disabled = not (sel.size() == 3 and has_first)
+	var valid := sel.size() == 3 and has_first
+	confirm_btn.disabled = not valid
 	confirm_btn.text = "确认选科 →" if sel.size() == 3 else "已选 %d/3（须含物理或历史）" % sel.size()
+	# B24-C 镜像：预览行——当前组合（n/3）<names>（✓ 可确认）；valid 时第二行列「高考科目」全 6 门
+	var parts: Array = []
+	for s in sel:
+		parts.append(str(TRACK_SUBJ_NAMES.get(str(s), str(s))))
+	var prev1: Label = layer.get_meta("prev1")
+	prev1.text = "当前组合（%d/3）：%s%s" % [sel.size(), " + ".join(parts) if not parts.is_empty() else "未选", " ✓ 可确认" if valid else ""]
+	var prev2: Label = layer.get_meta("prev2")
+	prev2.visible = valid
+	if valid:
+		prev2.text = "高考科目：语文 + 数学 + 英语 + " + " + ".join(parts)
 
 # ---- 结局页（R7 对齐 web renderEndingPage：art 场景 / 六行统计 / 知识 chips / 毒舌台词 / 历世） ----
 const ART_MAP := {
@@ -1750,21 +1790,21 @@ func _build_ending(layer: Control) -> void:
 	sb.bg_color = Color("faf6ec")
 	sb.set_corner_radius_all(16)
 	sb.set_border_width_all(3)
-	sb.border_color = Color("b9831f")
+	sb.border_color = C_GOLD
 	card.add_theme_stylebox_override("panel", sb)
 	layer.add_child(card)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 5)
 	card.add_child(vb)
-	var icon_title := _label(vb, "", 24, Color("b9831f"))
-	var cond_lbl := _label(vb, "", 12, Color("857c6d"))
+	var icon_title := _label(vb, "", 24, C_GOLD)
+	var cond_lbl := _label(vb, "", 12, C_GRAY)
 	var art_lbl := _label(vb, "", 28)
 	art_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var body := _label(vb, "", 14)
 	body.custom_minimum_size = Vector2(840, 122)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var sys_lbl := _label(vb, "", 13, Color("b83730"))
-	var past_lbl := _label(vb, "", 13, Color("223b5e"))
+	var sys_lbl := _label(vb, "", 13, C_RED)
+	var past_lbl := _label(vb, "", 13, C_NAVY)
 	past_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# 六行统计：2×3 网格（对齐 web ending-stats 六行）
 	var grid := GridContainer.new()
@@ -1775,9 +1815,9 @@ func _build_ending(layer: Control) -> void:
 	var stat_lbls: Array = []
 	for i in range(6):
 		stat_lbls.append(_label(grid, "", 13, Color("4b463c")))
-	var know_lbl := _label(vb, "", 13, Color("223b5e"))
-	var hist_lbl := _label(vb, "", 12, Color("857c6d"))
-	var next_btn := _button(vb, "判官合上卷宗 · 开启下一世 →", 15, Color("b83730"), Color("fffdf8"))
+	var know_lbl := _label(vb, "", 13, C_NAVY)
+	var hist_lbl := _label(vb, "", 12, C_GRAY)
+	var next_btn := _button(vb, "判官合上卷宗 · 开启下一世 →", 15, C_RED, Color("fffdf8"))
 	# R7：首次点击不立即开新世——先播 epilogue 尾声幕（beats 空则直通）
 	next_btn.pressed.connect(_epilogue_start)
 	layer.set_meta("icon_title", icon_title)
@@ -2132,7 +2172,7 @@ func _build_result(layer: Control) -> void:
 	sb.bg_color = Color("faf6ec")
 	sb.set_corner_radius_all(16)
 	sb.set_border_width_all(3)
-	sb.border_color = Color("25211a")
+	sb.border_color = C_INK
 	card.add_theme_stylebox_override("panel", sb)
 	layer.add_child(card)
 	var vb := VBoxContainer.new()
@@ -2147,7 +2187,7 @@ func _build_result(layer: Control) -> void:
 	var pad_mid := Control.new()
 	pad_mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(pad_mid)
-	var after_btn := _button(vb, "继续 →", 16, Color("b83730"), Color("fffdf8"))
+	var after_btn := _button(vb, "继续 →", 16, C_RED, Color("fffdf8"))
 	layer.set_meta("title", title)
 	layer.set_meta("detail", detail)
 	layer.set_meta("after", after_btn)
@@ -2252,7 +2292,7 @@ func _build_methods(layer: Control) -> void:
 	sb.bg_color = Color("faf6ec")
 	sb.set_corner_radius_all(16)
 	sb.set_border_width_all(3)
-	sb.border_color = Color("25211a")
+	sb.border_color = C_INK
 	card.add_theme_stylebox_override("panel", sb)
 	layer.add_child(card)
 	var vb := VBoxContainer.new()
@@ -2262,9 +2302,9 @@ func _build_methods(layer: Control) -> void:
 	head.add_theme_constant_override("separation", 24)
 	vb.add_child(head)
 	_label(head, "🧭 方法 · 习惯", 22)
-	var slots_lbl := _label(head, "", 14, Color("9e711c"))
+	var slots_lbl := _label(head, "", 14, C_GOLD_TX)
 	slots_lbl.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_label(vb, "方法位于盘外技能树：满足组合条件自动解锁；佩戴后全局生效（无盘内落位门槛）。", 12, Color("857c6d"))
+	_label(vb, "方法位于盘外技能树：满足组合条件自动解锁；佩戴后全局生效（无盘内落位门槛）。", 12, C_GRAY)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(scroll)
@@ -2289,7 +2329,7 @@ func _build_methods(layer: Control) -> void:
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 4)
 	habit_card.add_child(hv)
-	var habit_head := _label(hv, "💡 习惯栏", 12, Color("9e711c"))
+	var habit_head := _label(hv, "💡 习惯栏", 12, C_GOLD_TX)
 	var habit_flow := FlowContainer.new()
 	habit_flow.add_theme_constant_override("h_separation", 4)
 	habit_flow.add_theme_constant_override("v_separation", 4)
@@ -2297,7 +2337,7 @@ func _build_methods(layer: Control) -> void:
 	layer.set_meta("habit_head", habit_head)
 	layer.set_meta("habit_flow", habit_flow)
 	vb.add_child(foot)
-	var close_btn := _button(foot, "✕ 关闭", 14, Color("b83730"), Color("fffdf8"))
+	var close_btn := _button(foot, "✕ 关闭", 14, C_RED, Color("fffdf8"))
 	close_btn.pressed.connect(func():
 		layer.visible = false)
 	layer.set_meta("slots_lbl", slots_lbl)
@@ -2330,7 +2370,7 @@ func _methods_refresh(layer: Control) -> void:
 	for nid in negs:
 		habit_flow.add_child(_habit_chip(str(nid), false))
 	if habits.is_empty() and negs.is_empty():
-		_label(habit_flow, "（还没有习惯——长期行为落盘即累计点亮）", 12, Color("857c6d"))
+		_label(habit_flow, "（还没有习惯——长期行为落盘即累计点亮）", 12, C_GRAY)
 
 
 ## 习惯 chip（对齐池子 chips 样式；正向绿/负向红，悬停出描述）
@@ -2342,7 +2382,7 @@ func _habit_chip(id: String, positive: bool) -> Control:
 	sb.set_corner_radius_all(6)
 	sb.set_border_width_all(1)
 	sb.bg_color = Color("e8f0e4") if positive else Color("f6e0dc")
-	sb.border_color = Color("2b9367") if positive else Color("b83730")
+	sb.border_color = C_GREEN if positive else C_RED
 	sb.content_margin_left = 7
 	sb.content_margin_right = 7
 	sb.content_margin_top = 2
@@ -2378,7 +2418,7 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 		sb.bg_color = Color("e8f0e4") if worn else Color("fffdf8")
 	sb.set_corner_radius_all(10)
 	sb.set_border_width_all(2)
-	sb.border_color = Color("2b9367") if worn else Color("d2cdc0")
+	sb.border_color = C_GREEN if worn else C_DIM_FG
 	row.add_theme_stylebox_override("panel", sb)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
@@ -2401,11 +2441,11 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 	# B29c 修：cur==null（未解锁）时旧代码直接 cur.get → Nil 报错整行渲染中断（老 bug，全锁列表首次开出必炸）
 	var lv_txt: String = "1" if cur == null else str(int(float(cur.get("lv", 1))))
 	var name_txt: String = "%s Lv%s%s" % [str(m.get("name", id)), lv_txt, "  ●佩戴中" if worn else " 🔒" if cur == null else ""]
-	var name_col := Color("25211a") if cur != null else Color("857c6d")
+	var name_col := C_INK if cur != null else C_GRAY
 	_label(mid, name_txt, 15, name_col)
 	if cur == null:
 		var cond: Dictionary = F.METHOD_UNLOCK.get(id, {})
-		_label(mid, str(cond.get("desc", "尚未解锁")), 12, Color("857c6d"))
+		_label(mid, str(cond.get("desc", "尚未解锁")), 12, C_GRAY)
 		var c: Dictionary = Game.meta.get("counters", {})
 		var prog_txt: String = ""
 		if id == "mindmap":
@@ -2416,13 +2456,13 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 			prog_txt = "佩戴竞赛结算周 %d/2" % int(float(c.get("contestEvents", 0)))
 		else:
 			prog_txt = "晨读落位 %d/6" % int(float(c.get("morningPlaced", 0)))
-		_label(mid, prog_txt, 11, Color("9e711c"))
+		_label(mid, prog_txt, 11, C_GOLD_TX)
 	else:
 		var prog_txt2: String = "满级" if float(cur.get("lv")) >= float(m.get("maxLv", 3)) else "顿悟进度 %d/%d" % [int(float(cur.get("progress", 0))), int(F.method_up_need(float(cur.get("lv", 1))))]
 		_label(mid, "%s · 佩戴考试效果随等级提升" % [str(m.get("desc", ""))], 12, Color("4b463c"))
-		_label(mid, prog_txt2, 11, Color("9e711c"))
+		_label(mid, prog_txt2, 11, C_GOLD_TX)
 	var btn := _button(hb, "", 12,
-		Color("2b9367") if worn else Color("223b5e"),
+		C_GREEN if worn else C_NAVY,
 		Color("f7fff9") if worn else Color("f7f2e6"))
 	btn.custom_minimum_size = Vector2(90, 34)
 	if cur == null:
@@ -2448,7 +2488,7 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 # ---- 科目选取层（R5：冲刺卡/准备冲刺共用，对齐 web exam 左栏三科按钮）----
 # ---- 规则与系统说明（B33 上线收口：web 规则页镜像精简版；数据表从引擎表直读，零硬编码数值） ----
 func _rules_section(vb: VBoxContainer, title: String) -> VBoxContainer:
-	var h := _label(vb, title, 15, Color("b83730"))   # P1-1 修：_label 内部已 add_child，此前手动再挂一次 → 引擎 ERROR 刷 11 行/启动
+	var h := _label(vb, title, 15, C_RED)   # P1-1 修：_label 内部已 add_child，此前手动再挂一次 → 引擎 ERROR 刷 11 行/启动
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 3)
 	vb.add_child(body)
@@ -2473,7 +2513,7 @@ func _build_rules(layer: Control) -> void:
 	sb.bg_color = Color("faf6ec")
 	sb.set_corner_radius_all(16)
 	sb.set_border_width_all(3)
-	sb.border_color = Color("25211a")
+	sb.border_color = C_INK
 	sb.set_content_margin_all(16)
 	card.add_theme_stylebox_override("panel", sb)
 	layer.add_child(card)
@@ -2488,11 +2528,11 @@ func _build_rules(layer: Control) -> void:
 	head.add_child(spacer)
 	# B35b：「← 返回标题」（纸底按钮，关闭按钮左侧）——切 title.tscn；
 	# 存档随各操作已落盘（result 阶段 save_run 拒存，返回标题续玩回上一存档点，与中途关程序一致）
-	var back_title_btn := _button(head, "← 返回标题", 14, Color("f3eee2"), Color("25211a"))
+	var back_title_btn := _button(head, "← 返回标题", 14, C_PAPER, C_INK)
 	back_title_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/title.tscn"))
-	var close_btn := _button(head, "✕ 关闭", 14, Color("b83730"), Color("fffdf8"))
+	var close_btn := _button(head, "✕ 关闭", 14, C_RED, Color("fffdf8"))
 	close_btn.pressed.connect(func(): layer.visible = false)
-	_label(vb, "《重开人生：转盘逆袭》PC 版 1.0 · 初一到高三 5 学段 · 每世约 12–15 分钟 · 13 种结局 · 学段资产跨世继承", 12, Color("857c6d"))
+	_label(vb, "《重开人生：转盘逆袭》PC 版 1.0 · 初一到高三 5 学段 · 每世约 12–15 分钟 · 13 种结局 · 学段资产跨世继承", 12, C_GRAY)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(scroll)
@@ -2518,7 +2558,7 @@ func _build_subject_pick(layer: Control) -> void:
 	sb.bg_color = Color("faf6ec")
 	sb.set_corner_radius_all(14)
 	sb.set_border_width_all(3)
-	sb.border_color = Color("25211a")
+	sb.border_color = C_INK
 	card.add_theme_stylebox_override("panel", sb)
 	layer.add_child(card)
 	var vb := VBoxContainer.new()
@@ -2528,7 +2568,7 @@ func _build_subject_pick(layer: Control) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	vb.add_child(row)
-	var cancel := _button(vb, "取消", 12, Color("d2cdc0"), Color("25211a"))
+	var cancel := _button(vb, "取消", 12, C_DIM_FG, C_INK)
 	cancel.pressed.connect(func(): layer.visible = false)
 	layer.set_meta("title", title)
 	layer.set_meta("row", row)
@@ -2545,7 +2585,7 @@ func _subject_pick_open(mode: String, title: String) -> void:
 	for s in Game.F.SUBJECT_IDS:
 		var sid := str(s)
 		var sub: Dictionary = Game.F.SUBJECTS.get(sid, {})
-		var b := _button(row, "%s 冲刺" % str(sub.get("icon", "")), 13, Color("223b5e"), Color("f7f2e6"))
+		var b := _button(row, "%s 冲刺" % str(sub.get("icon", "")), 13, C_NAVY, Color("f7f2e6"))
 		b.custom_minimum_size = Vector2(110, 40)
 		var subject := sid
 		b.pressed.connect(func():
@@ -2574,7 +2614,7 @@ func _build_shop(layer: Control) -> void:
 	sb.bg_color = Color("faf6ec")
 	sb.set_corner_radius_all(16)
 	sb.set_border_width_all(3)
-	sb.border_color = Color("25211a")
+	sb.border_color = C_INK
 	card.add_theme_stylebox_override("panel", sb)
 	layer.add_child(card)
 	var vb := VBoxContainer.new()
@@ -2584,9 +2624,9 @@ func _build_shop(layer: Control) -> void:
 	head.add_theme_constant_override("separation", 24)
 	vb.add_child(head)
 	_label(head, "🏪 系统商城", 22)
-	var sp_lbl := _label(head, "", 16, Color("9e711c"))
+	var sp_lbl := _label(head, "", 16, C_GOLD_TX)
 	sp_lbl.size_flags_horizontal = Control.SIZE_SHRINK_END
-	var sub_lbl := _label(vb, "", 12, Color("857c6d"))
+	var sub_lbl := _label(vb, "", 12, C_GRAY)
 	var main_row := HBoxContainer.new()
 	main_row.add_theme_constant_override("separation", 12)
 	main_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2604,7 +2644,7 @@ func _build_shop(layer: Control) -> void:
 	scroll.add_child(list)
 	var foot := HBoxContainer.new()
 	vb.add_child(foot)
-	var close_btn := _button(foot, "关闭商城 →", 14, Color("b83730"), Color("fffdf8"))
+	var close_btn := _button(foot, "关闭商城 →", 14, C_RED, Color("fffdf8"))
 	close_btn.pressed.connect(func():
 		Game.shop_toggle(false)
 		layer.visible = false)
@@ -2620,7 +2660,8 @@ func _shop_refresh(layer: Control) -> void:
 	var s: Dictionary = Game.state
 	(layer.get_meta("sp_lbl") as Label).text = "积分 %d" % int(s.get("sp", 0.0))
 	var size: Dictionary = F.bag_size(s)
-	(layer.get_meta("sub_lbl") as Label).text = "背包 Lv%d（%d×%d）· 装备摆放即常驻生效" % [
+	# B24-B3 镜像：shop-sub 放置指引（原「摆放即常驻生效」与出口行机制矛盾——装备须触底边出口行才生效）
+	(layer.get_meta("sub_lbl") as Label).text = "背包 Lv%d（%d×%d）· 装备触底边出口行才生效 · 购买后到「背包」托盘放置" % [
 		int(s.get("bag", {}).get("level", 0)), int(size.w), int(size.h)]
 	# 分区按钮列
 	var secs: VBoxContainer = layer.get_meta("secs")
@@ -2631,8 +2672,8 @@ func _shop_refresh(layer: Control) -> void:
 		var sec: Dictionary = F.SHOP_SECTIONS[i]
 		var active := (i == cur)
 		var b := _button(secs, str(sec.get("name", "")), 13,
-			Color("223b5e") if active else Color("d2cdc0"),
-			Color("f7f2e6") if active else Color("25211a"))
+			C_NAVY if active else C_DIM_FG,
+			Color("f7f2e6") if active else C_INK)
 		b.custom_minimum_size = Vector2(120, 34)
 		var idx := i
 		b.pressed.connect(func():
@@ -2645,7 +2686,7 @@ func _shop_refresh(layer: Control) -> void:
 	# R5：已拥有物品（kind=replace 持有物）半价卖出块——双侧补齐，为空不渲染
 	var owned_items: Array = s.get("items", [])
 	if owned_items is Array and not owned_items.is_empty():
-		_label(list, "📦 已拥有物品（卖出返还 50% 积分）", 15, Color("9e711c"))
+		_label(list, "📦 已拥有物品（卖出返还 50% 积分）", 15, C_GOLD_TX)
 		for it in owned_items:
 			var row := _shop_sell_row(layer, str(it.get("id")))
 			if row != null:
@@ -2653,10 +2694,32 @@ func _shop_refresh(layer: Control) -> void:
 		var sep := HSeparator.new()
 		list.add_child(sep)
 	var sec: Dictionary = F.SHOP_SECTIONS[cur]
-	for id in sec.get("ids", []):
+	# B24-B1/B2 镜像（web renderShopModal sectionsFiltered）：背包扩容只显示下一档（nextBag）；
+	# 背包装备已拥有（placed/stash 任一）移出购买列表 → 收进尾部「🎒 已拥有」chips 行
+	var ids: Array = (sec.get("ids", []) as Array).duplicate()
+	var owned_names: Array = []
+	var sec_name := str(sec.get("name", ""))
+	if sec_name == "背包扩容":
+		var next_bag := "bag%d" % mini(3, int(float(s.get("bag", {}).get("level", 0.0))) + 1)
+		ids = ids.filter(func(id): return str(id) == next_bag)
+	elif sec_name == "背包装备":
+		var stash: Array = s.get("bagStash") if s.get("bagStash") is Array else []
+		ids = ids.filter(func(id):
+			var owned := false
+			for p in s.get("bag", {}).get("placed", []):
+				if str(p.get("id")) == str(id):
+					owned = true
+			if stash.has(str(id)):
+				owned = true
+			if owned:
+				owned_names.append(str(F.BAG_EQUIPS.get(str(id), {}).get("name", str(id))))
+			return not owned)
+	for id in ids:
 		var row := _shop_card_row(layer, str(id))
 		if row != null:
 			list.add_child(row)
+	if sec_name == "背包装备" and not owned_names.is_empty():
+		_label(list, "🎒 已拥有：" + "、".join(owned_names), 12, C_GOLD_TX)
 
 
 ## 单张商城卡片行（对齐 web renderShopCard：装备限 2 / 扩容顺序 / 一次性 / 持有数显示）
@@ -2702,7 +2765,7 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 	var desc_lbl := _label(mid, str(def.get("desc", "")), 12, Color("4b463c"))
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.custom_minimum_size = Vector2(520, 0)
-	var btn := _button(hb, "", 12, Color("223b5e"), Color("f7f2e6"))
+	var btn := _button(hb, "", 12, C_NAVY, Color("f7f2e6"))
 	btn.custom_minimum_size = Vector2(150, 36)
 	var meta_text := ""
 	if not eq.is_empty():
@@ -2769,7 +2832,7 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 			else:
 				btn.text = "购买 · %d" % int(price)
 	if meta_text != "":
-		_label(mid, meta_text, 11, Color("9e711c"))
+		_label(mid, meta_text, 11, C_GOLD_TX)
 	var item_id := id
 	if not btn.disabled:
 		btn.pressed.connect(func():
@@ -2793,7 +2856,7 @@ func _shop_sell_row(layer: Control, id: String) -> Control:
 	sb.bg_color = Color("f0ead8")
 	sb.set_corner_radius_all(10)
 	sb.set_border_width_all(2)
-	sb.border_color = Color("9e711c")
+	sb.border_color = C_GOLD_TX
 	row.add_theme_stylebox_override("panel", sb)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
@@ -2819,7 +2882,7 @@ func _shop_sell_row(layer: Control, id: String) -> Control:
 	hb.add_child(mid)
 	_label(mid, "%s（已拥有）" % str(def.get("name", id)), 15)
 	_label(mid, str(def.get("desc", "")), 12, Color("4b463c"))
-	var btn := _button(hb, "卖出 · 返还 %d 积分" % refund, 12, Color("9e711c"), Color("fffdf8"))
+	var btn := _button(hb, "卖出 · 返还 %d 积分" % refund, 12, C_GOLD_TX, Color("fffdf8"))
 	btn.custom_minimum_size = Vector2(150, 36)
 	var sell_id := id
 	btn.pressed.connect(func():
@@ -2840,7 +2903,7 @@ func _build_bag(layer: Control) -> void:
 	sb.bg_color = Color("faf6ec")
 	sb.set_corner_radius_all(16)
 	sb.set_border_width_all(3)
-	sb.border_color = Color("25211a")
+	sb.border_color = C_INK
 	card.add_theme_stylebox_override("panel", sb)
 	layer.add_child(card)
 	var vb := VBoxContainer.new()
@@ -2853,10 +2916,10 @@ func _build_bag(layer: Control) -> void:
 	head.add_theme_constant_override("separation", 16)
 	vb.add_child(head)
 	_label(head, "🎒 背包", 22)
-	var bag_lbl := _label(head, "", 13, Color("857c6d"))
+	var bag_lbl := _label(head, "", 13, C_GRAY)
 	var grid_holder := VBoxContainer.new()
 	vb.add_child(grid_holder)
-	_label(vb, "装备摆放进背包即常驻生效；双击装备任一格取回", 11, Color("857c6d"))
+	_label(vb, "装备摆放进背包即常驻生效；双击装备任一格取回", 11, C_GRAY)
 	var stash_hb := HBoxContainer.new()
 	stash_hb.add_theme_constant_override("separation", 8)
 	vb.add_child(stash_hb)
@@ -2866,8 +2929,8 @@ func _build_bag(layer: Control) -> void:
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 12)
 	vb.add_child(foot)
-	var rot_btn := _button(foot, "旋转", 13, Color("d2cdc0"), Color("25211a"))
-	var close_btn := _button(foot, "关闭", 13, Color("b83730"), Color("fffdf8"))
+	var rot_btn := _button(foot, "旋转", 13, C_DIM_FG, C_INK)
+	var close_btn := _button(foot, "关闭", 13, C_RED, Color("fffdf8"))
 	close_btn.pressed.connect(func():
 		Game.ui_flags.bag_open = false
 		layer.visible = false)
@@ -2934,7 +2997,7 @@ func _bag_refresh(layer: Control) -> void:
 		xsb.bg_color = Color("e4f0e0")
 		xsb.set_corner_radius_all(8)
 		xsb.set_border_width_all(2)
-		xsb.border_color = Color("2b9367")
+		xsb.border_color = C_GREEN
 		for st in ["normal", "hover", "pressed", "disabled"]:
 			exit_slot.add_theme_stylebox_override(st, xsb)
 		exit_slot.text = "⬇"
@@ -2991,7 +3054,7 @@ func _bag_refresh(layer: Control) -> void:
 		tsb.bg_color = Color("fdf9ec")
 		tsb.set_corner_radius_all(10)
 		tsb.set_border_width_all(3)
-		tsb.border_color = Color("2b9367") if touches_exit else Color("25211a")
+		tsb.border_color = C_GREEN if touches_exit else C_INK
 		tsb.shadow_color = Color(0.145, 0.129, 0.102, 0.28)
 		tsb.shadow_size = 5
 		for st in ["normal", "hover", "pressed", "disabled"]:
@@ -3029,7 +3092,7 @@ func _bag_refresh(layer: Control) -> void:
 		c.queue_free()
 	var stash: Array = s.get("bagStash", [])
 	if stash.is_empty():
-		_label(stash_hb, "（待放置区空：商城购买的装备会先到这里）", 12, Color("857c6d"))
+		_label(stash_hb, "（待放置区空：商城购买的装备会先到这里）", 12, C_GRAY)
 	for z in stash:
 		var zid := str(z)
 		var d: Dictionary = F.BAG_EQUIPS.get(zid, {})
@@ -3099,7 +3162,7 @@ func _refresh() -> void:
 	for i in range(stat_lbls.size()):
 		var sl: Label = stat_lbls[i]
 		sl.text = str(stat_vals[i])
-		sl.add_theme_color_override("font_color", Color("b83730") if stat_warn[i] else Color("25211a"))
+		sl.add_theme_color_override("font_color", C_RED if stat_warn[i] else C_INK)
 	(top.get_meta("res_lbl") as Label).text = str(int(s.get("sp", 0)))
 	var sub_lbls: Array = top.get_meta("sub_lbls")
 	(sub_lbls[0] as Label).text = str(int(s.get("thinking", 0)))
