@@ -406,18 +406,7 @@ func _on_cell_clicked(idx: int) -> void:
 	if board_lock:
 		return
 	var s: Dictionary = Game.state
-	# V11 R11-2：手牌放置模式——选中手牌后点外圈空格 = 放置（优先于既有点击语义）
-	var hs = Game.ui_flags.get("hand_sel")
-	if hs != null and not s.get("settled") and (s.get("phase") == "daily" or s.get("phase") == "exam"):
-		var pr: Dictionary = Game.F.place_hand_card(s, str(hs), idx)
-		if pr.get("ok"):
-			Game.ui_flags.hand_sel = null
-			Game.SV.save_run(s)
-			Game.state_changed.emit()
-			Game.stage_event.emit("🖐 手牌已放置", "item")
-		else:
-			Game.stage_event.emit(str(pr.get("error")), "bad")
-		return
+	# B27 随机落位制：手牌放置分支已删（hand_sel 全项目无设置点，分支不可达——V11 手牌 UI 退役遗留）
 	if s.get("settled"):
 		Game.stage_event.emit("本周已结算，请进入下一周", "info")
 		return

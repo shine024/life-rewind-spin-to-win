@@ -33,10 +33,6 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 
-[internationalization]
-
-locale/translation="*res://i18n/translations.csv"
-locales=true
 
 [rendering]
 
