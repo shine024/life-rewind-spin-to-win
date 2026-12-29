@@ -277,21 +277,14 @@ func _initialize() -> void:
 
 	# ---- 10) R9：playStage 演出带（小人/飘字/横幅 + info 过滤 + 点击跳过清场）----
 	var band: Control = main.get("stage_band")
-	# R9.1 常驻卡几何断言：StageBand 须为 Supervision 流内子孙（非 root 第一层浮层）
-	var anc: Node = band.get_parent()
-	var in_super := false
-	while anc != null:
-		if str(anc.name) == "Supervision":
-			in_super = true
-			break
-		anc = anc.get_parent()
-	if not in_super:
-		fails.append("StageBand 应挂 Supervision 流内（常驻卡），实际父链顶层: %s" % str(band.get_parent().name))
-	elif int(band.global_position.y + band.size.y) > 616:
-		fails.append("StageBand 底边 %s 超 BottomDock 顶 616（常驻卡须收纳于 Supervision 流内）" % str(int(band.global_position.y + band.size.y)))
+	# V14 剧场带几何断言：根级独立区（Z4 1248×204 @ (16,460)），不再是 Supervision 流内常驻卡
+	if band.get_parent() != main or str(band.name) != "TheaterBox":
+		fails.append("演出带应为根级 TheaterBox 独立区（V14 Z4），实际父: %s" % str(band.get_parent().name))
+	elif band.position != Vector2(16, 460) or band.size != Vector2(1248, 204):
+		fails.append("TheaterBox 应为 (16,460,1248,204)，实际 %s %s" % [str(band.position), str(band.size)])
 	else:
-		print("PASS  StageBand 常驻卡几何：Supervision 流内（非浮层，不压 BottomDock 616 线）")
-	print("INFO  StageBand 几何：global_y=%s 高=%s 底边=%s（Supervision 500 高流内布局）" % [
+		print("PASS  TheaterBox 独立区几何：根级 1248×204 @ (16,460)（V14 Z4，底边 664 不压旁白条 670）")
+	print("INFO  TheaterBox 几何：global_y=%s 高=%s 底边=%s" % [
 		str(int(band.global_position.y)), str(int(band.size.y)), str(int(band.global_position.y + band.size.y))])
 	var body: Control = band.get_meta("body")
 	var lines_in: Array = [
@@ -312,11 +305,10 @@ func _initialize() -> void:
 	for c in body.get_children():
 		if c is VBoxContainer:
 			actor_n += 1
+		elif c is PanelContainer:   # V14 金飘带横幅（金底 PanelContainer + 内 Label）
+			banner_n += 1
 		elif c is Label:
-			if str((c as Label).text).begins_with("🎲"):
-				banner_n += 1
-			else:
-				fx_n += 1
+			fx_n += 1
 	if actor_n != 3:
 		fails.append("演出带应 3 个小人（info 被过滤），实际 %d" % actor_n)
 	else:
@@ -328,7 +320,7 @@ func _initialize() -> void:
 	if banner_n != 1:
 		fails.append("事件横幅应 1 条，实际 %d" % banner_n)
 	else:
-		print("PASS  playStage 横幅：周事件置顶展示")
+		print("PASS  playStage 横幅：周事件金飘带置顶展示（V14）")
 	# 等 3.4s+：飘字 1.1s/感叹号 1.4s/横幅 2.8s 自清，小人持留台上（对齐 web actor 不删）
 	await create_timer(3.4).timeout
 	var actor_n2 := 0
@@ -336,7 +328,7 @@ func _initialize() -> void:
 	for c in body.get_children():
 		if c is VBoxContainer:
 			actor_n2 += 1
-		else:
+		elif c is Label:
 			fx_n2 += 1
 	if fx_n2 != 0:
 		fails.append("飘字/横幅应已自清，残留 %d 件" % fx_n2)

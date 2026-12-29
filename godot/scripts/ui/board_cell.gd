@@ -1,6 +1,7 @@
-extends Control
+extends Panel
 ## BoardCell — 5×5 转盘单格（课时/玩耍/行为/空位 四态）
-## v7 定案：开罗式 2D 正视；行为卡=图标块+名称+4 点习惯进度；邻接连线由 BoardGrid 统一画
+## V14 机械转盘试稿：纸卷轴格（米黄纸底 + 淡褐描边 + 圆角 4），icon 上名称下两行居中
+## 注：extends Panel——stylebox "panel" override 才会真被绘制（Control 底色不渲染，旧版靠外层米底透出）
 
 signal cell_clicked(idx: int)
 
@@ -11,7 +12,9 @@ var neighbor_hl := false  # R3：8 邻域高亮（选中行为卡时）
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(100, 100)
+	custom_minimum_size = Vector2(84, 44)
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	focus_mode = Control.FOCUS_NONE
 
 
@@ -26,66 +29,74 @@ func _redraw() -> void:
 		c.queue_free()
 	var zone: String = str(cell_data.get("zone", ""))
 	var kind: String = str(cell_data.get("kind", ""))
-	# 底色（B29：分区可读——外圈空槽淡蓝、方法角淡金、中央空槽纸白，空点浅化）
-	var bg := Color("fffdf8")
-	var border := Color("25211a")
-	var dot := Color("c8c2b4")   # 空点默认色
+	# 底色（V14 reel 纸卷轴：课时亮纸 / 玩耍浅砖 / 外圈行为中纸 / 空槽暗纸）
+	var bg := Color("eee1bf")
+	var dot := Color("b7a98a")   # 空点默认色
 	if zone == "course":
-		if kind == "course":
-			bg = Color("fffdf8")
-		elif kind == "play":
-			bg = Color("fbe8e5")
+		if kind == "play":
+			bg = Color("f7e0cd")
 		elif kind == "question":
-			bg = Color("fffdf8")
+			bg = Color("fff5db")
 		else:
-			bg = Color("f7f3e6")
-			dot = Color("d8d0bc")
+			bg = Color("fff5db")
 	elif zone == "habit":
-		bg = Color("e7edf6")
-		dot = Color("b9c2cf")
+		bg = Color("e4d5b4")
 	elif zone == "method":
 		bg = Color("f5edd9")
-		dot = Color("d3bd92")
 	cell_style.bg_color = bg
-	cell_style.border_color = Color("d4b95e") if neighbor_hl else border
-	cell_style.set_border_width_all(3 if neighbor_hl else 2)
-	cell_style.set_corner_radius_all(10)
+	cell_style.border_color = Color("a86b18") if neighbor_hl else Color("9b8460")
+	cell_style.set_border_width_all(3 if neighbor_hl else 1)
+	cell_style.set_corner_radius_all(4)
 	add_theme_stylebox_override("panel", cell_style)
-	# 内容
-	var label := Label.new()
-	label.add_theme_color_override("font_color", Color("25211a")) # B26b：深色墨字（原默认白压浅底不可读）
-	label.add_theme_font_size_override("font_size", 12)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.position = Vector2(4, 4)
-	label.size = Vector2(92, 92)   # B26b：定尺寸（原锚点在 cell 未入树时取 0 → 文字竖排溢出）
+	# 内容：icon 上 + 名称下（V14 .cell 两行居中）
 	var txt := ""
+	var icon := ""
 	var b = cell_data.get("behavior")
 	if kind == "course":
 		var subject: String = str(cell_data.get("content", ""))
-		var icon := subject_icon(subject)
-		var name := subject_name(subject)
-		txt = "%s %s" % [icon, name]
+		icon = subject_icon(subject)
+		txt = subject_name(subject)
 		if cell_data.get("replacedBy") != null:
 			txt = "↻ " + txt
 	elif kind == "play":
 		var sym: String = str(cell_data.get("content", "play"))
-		txt = "%s %s" % [play_icon(sym), play_name(sym)]
+		icon = play_icon(sym)
+		txt = play_name(sym)
 	elif kind == "question":
 		var q: Dictionary = cell_data.get("question", {})
-		txt = "%s\n%s" % [str(q.get("name", "题")), str(q.get("base", 0.0))]
+		icon = str(q.get("icon", "📝"))
+		txt = "%s %s" % [str(q.get("name", "题")), str(q.get("base", 0.0))]
 	elif b != null:
 		var bid: String = str(b.get("id", ""))
 		var def: Dictionary = behaviors_cache.get(bid, {})
 		if def.is_empty():
 			def = answers_cache.get(bid, {})   # B33：考试答题牌走 ANSWER_POOL 中文名（此前裸显示英文 key）
-		txt = "%s %s" % [str(def.get("icon", "")), str(def.get("name", bid))]
+		icon = str(def.get("icon", ""))
+		txt = str(def.get("name", bid))
 	else:
 		txt = "·"
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 0)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(vb)
+	if icon != "":
+		var ic := Label.new()
+		ic.text = icon
+		ic.add_theme_font_size_override("font_size", 17)
+		ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(ic)
+	var label := Label.new()
 	label.text = txt
+	label.add_theme_color_override("font_color", Color("25211a"))
+	label.add_theme_font_size_override("font_size", 12)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if txt == "·":
-		label.add_theme_color_override("font_color", dot)   # B29：空点浅化（有内容时保持墨字）
-	add_child(label)
+		label.add_theme_color_override("font_color", dot)   # 空点浅化
+	vb.add_child(label)
 
 
 static func subject_name(s: String) -> String:
@@ -121,13 +132,13 @@ static var behaviors_cache := {}
 static var answers_cache := {}
 
 
-## R3：8 邻域高亮开关（浅金描边；stylebox 属性变更即刻触发重绘）
+## R3：8 邻域高亮开关（金褐描边；stylebox 属性变更即刻触发重绘）
 func set_neighbor_highlight(on: bool) -> void:
 	if neighbor_hl == on:
 		return
 	neighbor_hl = on
-	cell_style.border_color = Color("d4b95e") if on else Color("25211a")
-	cell_style.set_border_width_all(3 if on else 2)
+	cell_style.border_color = Color("a86b18") if on else Color("9b8460")
+	cell_style.set_border_width_all(3 if on else 1)
 	add_theme_stylebox_override("panel", cell_style)
 
 
