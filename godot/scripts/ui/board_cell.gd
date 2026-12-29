@@ -7,6 +7,12 @@ extends Control
 
 signal cell_clicked(idx: int)
 
+# P2 token 收敛：与 UiKit 色板同值的硬编码色改走常量（等价重构，零视觉变化；格底 tint 等非色板色保留字面量）
+const UiKit := preload("res://scripts/ui/ui_kit.gd")
+const C_INK := UiKit.C_INK
+const C_GOLD_HI := UiKit.C_GOLD_HI
+const C_RED := UiKit.C_RED
+
 var idx := 0
 var cell_data: Dictionary = {}
 var cell_style := StyleBoxFlat.new()
@@ -46,7 +52,7 @@ func _redraw() -> void:
 	var bclass: String = str(cell_data.get("bclass", ""))
 	# 底色按格类（v4 改1：全盘暖纸系——消除冷白 APP 表感；空格弱化待结算/已回池态）
 	var bg := Color("f3ecd4")
-	var border := Color("25211a")
+	var border := C_INK
 	var dot := Color("c8c2b4")
 	var flat := false
 	if kind == "play":
@@ -62,7 +68,7 @@ func _redraw() -> void:
 		flat = true
 	is_empty = flat
 	cell_style.bg_color = bg
-	cell_style.border_color = Color("d4b95e") if neighbor_hl else border
+	cell_style.border_color = C_GOLD_HI if neighbor_hl else border
 	cell_style.set_border_width_all(3 if neighbor_hl else 2)
 	cell_style.set_corner_radius_all(3)
 	queue_redraw()
@@ -80,7 +86,7 @@ func _redraw() -> void:
 	var label := Label.new()
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", 12)
-	label.add_theme_color_override("font_color", Color("25211a"))
+	label.add_theme_color_override("font_color", C_INK)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size = Vector2(80, 0)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -118,7 +124,7 @@ func _redraw() -> void:
 	icon_lbl.text = icon_txt
 	label.text = txt
 	if is_neg:
-		label.add_theme_color_override("font_color", Color("b83730"))
+		label.add_theme_color_override("font_color", C_RED)
 	if txt == "·":
 		label.add_theme_color_override("font_color", dot)   # 空点浅化
 	# v8/v9：科目/行为/玩耍格优先像素图标纹理（agnes 生图切片），无纹理回退 emoji
@@ -199,7 +205,7 @@ func set_neighbor_highlight(on: bool) -> void:
 	if neighbor_hl == on:
 		return
 	neighbor_hl = on
-	cell_style.border_color = Color("d4b95e") if on else Color("25211a")
+	cell_style.border_color = C_GOLD_HI if on else C_INK
 	cell_style.set_border_width_all(3 if on else 2)
 	queue_redraw()
 
