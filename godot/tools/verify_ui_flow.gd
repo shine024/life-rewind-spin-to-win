@@ -1,6 +1,7 @@
 extends SceneTree
 ## T4+T5 验收（headless）：
 ##   Godot --headless --path godot --script res://tools/verify_ui_flow.gd
+## 仅验证 Game 桥接、不实例化 UI：在命令末尾加 -- --game-bridges-only
 ## 注：--script 模式不加载 autoload，这里手动把 Game 实例挂到 root（与 autoload 等价），
 ##     main_ui.gd 里的 `Game` 标识符通过 root 下同名节点解析（GDScript 全局标识符
 ##     在运行时由 autoload 注入；headless 脚本模式需手动 add_child 使其生效）。
@@ -17,12 +18,26 @@ func _initialize() -> void:
 	await process_frame
 	G = root.get_node("Game")
 	var fails: Array[String] = []
+	if OS.get_cmdline_user_args().has("--game-bridges-only"):
+		G.meta = G.F.default_meta()
+		G.meta.stageId = "senior_y1"
+		G.start_next_run(1234)
+		_verify_bag_stock(fails)
+		_verify_stage_carry(fails)
+		game.free()
+		G = null
+		_finish(fails, "Game 桥接")
+		return
 	var scene := load("res://scenes/main.tscn")
 	if scene == null:
 		printerr("FAIL  main.tscn 加载失败")
 		quit(1)
 		return
 	var main = scene.instantiate()
+	if main.get_script() == null:
+		main.free()
+		_finish(["main.tscn 的 UI 脚本未加载"], "T4+T5 UI 全流程")
+		return
 	root.add_child(main)
 	await process_frame  # _ready 跑完
 
@@ -132,25 +147,8 @@ func _initialize() -> void:
 	else:
 		print("PASS  商城关门 state.shop=null")
 
-	# ---- 6) R3：背包放置/取回桥（printer 形状 1×2，开局 2×2 可放；R12-6 后 book 已删）----
-	var bag_before: int = G.state.bag.placed.size()
-	var bp: Dictionary = G.bag_place("printer", 0, 0, 0)
-	if not bp.get("ok", false):
-		fails.append("bag_place 报错: %s" % str(bp.get("error")))
-	elif G.state.bag.placed.size() != bag_before + 1:
-		fails.append("bag_place 后 placed 未 +1")
-	else:
-		print("PASS  bag_place：placed %d → %d" % [bag_before, G.state.bag.placed.size()])
-	var br: Dictionary = G.bag_remove("printer")
-	if not br.get("ok", false):
-		fails.append("bag_remove 报错: %s" % str(br.get("error")))
-	elif not (G.state.get("bagStash", []) as Array).has("printer"):
-		fails.append("bag_remove 后装备未回 bagStash")
-	else:
-		print("PASS  bag_remove：装备回 bagStash")
-	# 复原（placed 恢复 + stash 不留测试残留）
-	G.state.bagStash = []
-	G.SV.save_run(G.state)
+	# ---- 6) 背包：显式备货，逐份摆放，按锚点取回第二件 ----
+	_verify_bag_stock(fails)
 
 	# ---- 7) R3：演出带队列（第一条立即播、后续排队、stage_done 弹下一条）----
 	while G._stage_busy or not G._stage_queue.is_empty():
@@ -365,11 +363,123 @@ func _initialize() -> void:
 	else:
 		print("PASS  playStage pending 拍丢弃（stop 期间不再生成）")
 
+	# ---- 11) Game 学段交接：选校、选科与一模续档 ----
+	_verify_stage_carry(fails)
+
+	_finish(fails, "T4+T5+R3 UI 全流程")
+
+
+func _finish(fails: Array[String], suite: String) -> void:
 	if fails.is_empty():
-		print("T4+T5+R3 UI 全流程验收：全部通过 ✓")
+		print("%s验收：全部通过" % suite)
 		quit(0)
 	else:
 		for x in fails:
 			printerr("FAIL  %s" % x)
-		print("T4+T5 验收：失败 %d 项" % fails.size())
+		print("%s验收：失败 %d 项" % [suite, fails.size()])
 		quit(1)
+
+
+func _verify_bag_stock(fails: Array[String]) -> void:
+	var failures_before := fails.size()
+	var original_bag: Dictionary = G.state.bag
+	var original_stash: Array = G.state.bagStash
+	G.state.bag = {"level": 0.0, "placed": []}
+	G.state.bagStash = []
+	if G.bag_place("printer", 0, 0, 0).get("ok") or not G.state.bag.placed.is_empty():
+		fails.append("背包：未持有时不得凭 ID 摆放")
+	# printer 1×2：在 2×2 网格左右并排，显式为 fixture 备货两件。
+	G.state.bagStash = ["printer", "printer"]
+	if not G.bag_place("printer", 0, 0, 0).get("ok") or G.state.bagStash != ["printer"] or G.state.bag.placed.size() != 1:
+		fails.append("背包：第一次摆放应只扣一份")
+	if G.bag_place("printer", 0, 0, 0).get("ok") or G.state.bagStash != ["printer"]:
+		fails.append("背包：重叠摆放失败不应扣库存")
+	if not G.bag_place("printer", 1, 0, 0).get("ok") or not G.state.bagStash.is_empty() or G.state.bag.placed.size() != 2:
+		fails.append("背包：第二份应能独立摆放")
+	if G.bag_remove_at(1, 1).get("ok") or G.state.bag.placed.size() != 2:
+		fails.append("背包：非锚点的占用格不应取回装备")
+	var removed: Dictionary = G.bag_remove_at(1, 0)
+	if not removed.get("ok") or removed.item.x != 1 or G.state.bag.placed.size() != 1 or G.state.bag.placed[0].x != 0 or G.state.bagStash != ["printer"]:
+		fails.append("背包：按锚点只应取回第二件，并返还一份库存")
+	var saved = G.SV.load_run()
+	if saved == null or saved.bag.placed.size() != 1 or saved.bag.placed[0].x != 0 or saved.bagStash != ["printer"]:
+		fails.append("背包：按锚点取回结果未落盘")
+	if not G.bag_remove("printer").get("ok") or not G.state.bag.placed.is_empty() or G.state.bagStash != ["printer", "printer"]:
+		fails.append("背包：旧按 ID 取回接口未返还装备")
+	G.state.bag = original_bag
+	G.state.bagStash = original_stash
+	G.SV.save_run(G.state)
+	if fails.size() == failures_before:
+		print("PASS  背包库存校验、逐份扣减、按锚点取回第二件、旧接口与落盘")
+
+
+func _verify_stage_carry(fails: Array[String]) -> void:
+	G.meta = G.F.default_meta()
+	G.meta.stageId = "junior_y23"
+	G.meta.storySeen = true
+	G.start_next_run(1234)
+	G.state.exp.math = G.F.LEVEL_EXP[2]
+	G.state.phase = "result"
+	G.state.stageAfter = "school"
+	G.state.result = {"total": 600.0, "full": 600.0, "tier": {"id": "fixture", "name": "测试", "rank": 1.0}}
+	if not G.choose_school("s_zhongdian") or G.finalize_stage() != "school":
+		fails.append("学段交接：选重点高中或结算失败")
+		return
+	G.meta = G.SV.load_meta()
+	var school: Dictionary = G.meta.get("currentSchool", {})
+	G.start_next_run(1234)
+	if G.state.stageId != "senior_y1" or G.state.schoolId != "s_zhongdian" or G.state.schoolName != school.get("name") or G.state.schoolBonus.is_empty() or G.state.schoolBonus != school.get("bonus"):
+		fails.append("学段交接：高一未从存档收到 currentSchool 的 id/name/bonus")
+	else:
+		var week_event: Dictionary = G.state.weekEvent if G.state.weekEvent is Dictionary else {}
+		var expected := 6 if week_event.get("id") in ["sick", "activity", "phone"] else 7
+		if G.state.weekCourses.size() != expected:
+			fails.append("学段交接：重点高中校风未参与高一首周盘面生成")
+		else:
+			print("PASS  选校经存档传入高一，校风在首周盘面生效")
+
+	G.meta.stageId = "senior_y2"
+	G.start_next_run(1234)
+	var chosen := ["history", "politics", "geography"]
+	if not G.set_track(["physics", "chemistry", "biology"]).get("ok"):
+		fails.append("学段交接：高二初选失败")
+		return
+	G.state.sp = 20.0
+	if not G.set_track(chosen).get("ok"):
+		fails.append("学段交接：高二改选失败")
+		return
+	G.F.finish_stage(G.state)
+	if G.finalize_stage() != "stage":
+		fails.append("学段交接：高二结算失败")
+		return
+	G.meta = G.SV.load_meta()
+	G.start_next_run(1234)
+	var gaokao: Dictionary = G.F.stage_of(G.state).units.back()
+	var subjects: Array = G.F.exam_subjects_of(G.state, gaokao)
+	if G.state.stageId != "senior_y3" or G.meta.get("track") != chosen or G.state.track != chosen or subjects != ["chinese", "math", "english"] + chosen:
+		fails.append("学段交接：高三及高考科目未继承最后一次选科")
+	else:
+		print("PASS  高二改选经存档传入高三和高考科目")
+	_verify_yimo_resume(fails)
+
+
+func _verify_yimo_resume(fails: Array[String]) -> void:
+	# 触发真实一模周切换；确定性 RNG 避免同周随机弹卡覆盖一模。
+	G.rng = func(): return 0.99
+	G.state.round = G.state.maxRound
+	G.state.settled = true
+	if not G.next_round() or not G.ui_flags.choice_pending is Dictionary or G.ui_flags.choice_pending.get("id") != "yimo":
+		fails.append("一模续档：正常周切换未弹一模卡")
+		return
+	G.reset_ui_flags()
+	if not G.continue_run() or G.ui_flags.choice_pending != G.F.yimo_card_event():
+		fails.append("一模续档：未确认时重新读档未恢复完整卡片")
+		return
+	var thinking: float = G.state.thinking
+	G.state.sp = 30.0
+	if not G.choose_option("yimo_review").get("ok") or not is_equal_approx(G.state.thinking, thinking + 3.0) or G.state.sp != 15.0:
+		fails.append("一模续档：复盘未应用原有效果")
+	elif not G.continue_run() or G.ui_flags.choice_pending != null or not is_equal_approx(G.state.thinking, thinking + 3.0) or G.state.sp != 15.0:
+		fails.append("一模续档：已选卡重弹或效果未保存")
+	else:
+		print("PASS  一模未选读档补弹，复盘效果保存且不重弹")

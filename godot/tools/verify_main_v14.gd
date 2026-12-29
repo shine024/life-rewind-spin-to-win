@@ -52,7 +52,7 @@ func _initialize() -> void:
 			fails.append("顶栏胶囊应 ≥9（五维5+思考/逻辑/准备3+积分1），实际 %d" % pill_n)
 		else:
 			print("PASS  Z1 顶栏：64px 徽章胶囊条 ×%d" % pill_n)
-		if top.get_meta("hab_row", null) != null:
+		if top.has_meta("hab_row"):
 			fails.append("顶栏不应再有习惯·方法方牌章区（V14 移右栏 chips）")
 		var has_sys := false
 		var has_bag := false
@@ -185,8 +185,10 @@ func _initialize() -> void:
 			else:
 				print("PASS  Z4 剧场带：play_stage 桥接正常")
 
-	# ===== Z5 旁白条（文本 + 点击跳过 + 指南/结算/下一周）=====
+	# ===== Z5 旁白条（指南 + 单个阶段主按钮）=====
 	var nb: Control = main.get_node_or_null("NarrBar")
+	var week_btn: Button
+	var week_rect := Rect2()
 	if nb == null:
 		fails.append("Z5 NarrBar 节点缺失")
 	else:
@@ -195,42 +197,67 @@ func _initialize() -> void:
 		if nb.get_meta("text", null) == null:
 			fails.append("NarrBar 缺旁白文本区")
 		var has_guide := false
-		var has_settle := false
-		var has_next := false
+		var action_n := 0
+		week_btn = nb.get_meta("week_btn", null)
 		for b in _find_buttons(nb):
 			if b.text.contains("指南"):
 				has_guide = true
-			if b.text.contains("结算"):
-				has_settle = true
-			if b.text.contains("下一周"):
-				has_next = true
-		if not (has_guide and has_settle and has_next):
-			fails.append("NarrBar 缺 指南/结算本周/下一周 按钮（got %s/%s/%s）" % [has_guide, has_settle, has_next])
+			if b.text.contains("结算") or b.text.contains("下一周"):
+				action_n += 1
+		if not has_guide or action_n != 1 or week_btn == null or week_btn.disabled or week_btn.text != "结算本周":
+			fails.append("未结算周应只有一个可用的回合按钮「结算本周」")
 		else:
-			print("PASS  Z5 旁白条：文本 + 指南/结算本周/下一周 在位")
-	# 底栏退役
+			week_rect = week_btn.get_global_rect()
+			if not nb.get_global_rect().encloses(week_rect):
+				fails.append("回合按钮超出旁白条")
 	if main.get_node_or_null("BottomDock") != null:
-		fails.append("BottomDock 应退役（V14 无独立底栏，按钮并入旁白条/右栏/拉杆）")
-	else:
-		print("PASS  底栏 BottomDock 已退役")
-	# 主按钮桥（键盘 Space/Enter 路径）：NarrBar meta
-	if nb != null and (nb.get_meta("settle_btn", null) == null or nb.get_meta("next_btn", null) == null):
-		fails.append("NarrBar 缺 settle_btn/next_btn meta（键盘主按钮路径）")
+		fails.append("BottomDock 应退役（V14 无独立底栏）")
 
-	# ===== 周流程回归（布局改造不得破坏玩法链路）=====
-	if not G.settle_current_round():
-		fails.append("结算失败")
-	await process_frame
-	if not G.state.settled:
-		fails.append("结算后 settled 应为 true")
-	# 结算后读数窗应带收益信息
-	if nb != null:
-		G.next_round()
+	# 验证主按钮路径，而不是直接调用引擎。
+	var ro_label: Label = bw.get_meta("readout", null) if bw != null else null
+	_check_readout_width(ro_label, fails)
+	await _capture_week_ui("daily-before-settle.png")
+	if week_btn != null:
+		var rules := main.get_node("RulesLayer") as Control
+		rules.show()
+		week_btn.pressed.emit()
+		if G.state.settled:
+			fails.append("弹层打开时不应执行主按钮")
+		rules.hide()
+		var picked: Control
+		for cell in main.get("board_cells"):
+			if cell.get("cell_data").get("behavior") != null:
+				picked = cell
+				cell.cell_clicked.emit(cell.idx)
+				break
+		if picked == null or not picked.get("selected"):
+			fails.append("点击行为格后没有选中态")
+		week_btn.pressed.emit()
+		if picked != null and picked.get("selected"):
+			fails.append("结算后行为格仍处于选中态")
 		await process_frame
-		if int(G.state.round) != 2:
-			fails.append("下一周失败：round=%s" % str(G.state.round))
+		if not G.state.settled:
+			fails.append("点击「结算本周」应完成结算")
+		if week_btn.disabled or week_btn.text != "下一周 →" or week_btn.get_global_rect() != week_rect:
+			fails.append("结算后应在原位显示可用的「下一周」")
+		if ro_label == null or not ro_label.text.begins_with("本周收益"):
+			fails.append("结算后的读数窗应显示本周收益")
+		_check_readout_width(ro_label, fails)
+		# 演出进行中会先消费回车来快进；这里验收演出结束后的主按钮。
+		var playback = main.get("settle_playback")
+		if playback.playing:
+			playback._skip()
+		main._play_stage_stop()
+		await _capture_week_ui("daily-settled.png")
+		var enter := InputEventKey.new()
+		enter.keycode = KEY_ENTER
+		enter.pressed = true
+		root.push_input(enter, true)
+		await process_frame
+		if int(G.state.round) != 2 or week_btn.text != "结算本周":
+			fails.append("回车应推进到第 2 周，并恢复「结算本周」")
 		else:
-			print("PASS  周流程：结算 → 下一周（round 2）")
+			print("PASS  周流程：主按钮同位切换，点击结算，回车推进")
 	# 定向抽取桥（物品档卡点击路径 = _on_draw_pressed；池满 needReplace 为合法态——卡 UI 层提示替换）
 	var r: Dictionary = G.draw_behavior()
 	if r.get("ok"):
@@ -269,6 +296,30 @@ func _initialize() -> void:
 		main._play_stage_stop()
 
 	_quit(fails)
+
+
+func _check_readout_width(label: Label, fails: Array[String]) -> void:
+	if label == null:
+		return
+	var font := label.get_theme_font("font")
+	var text_width := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+	if text_width > label.size.x:
+		fails.append("日常读数窗裁切：%.0f > %.0f（%s）" % [text_width, label.size.x, label.text])
+
+
+## 窗口模式传 -- --capture-week-ui，PNG 存在本次 user:// 下。
+## 追加 --capture-logical-size 可按 1280×720 逻辑画布抓帧，不受桌面尺寸限制。
+func _capture_week_ui(filename: String) -> void:
+	var args := OS.get_cmdline_user_args()
+	if DisplayServer.get_name() == "headless" or not "--capture-week-ui" in args:
+		return
+	if "--capture-logical-size" in args:
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	await RenderingServer.frame_post_draw
+	var img := root.get_texture().get_image()
+	var path := ProjectSettings.globalize_path("user://" + filename)
+	if img.save_png(path) == OK:
+		print("CAPTURE %s %s" % [img.get_size(), path])
 
 
 func _quit(fails: Array[String]) -> void:

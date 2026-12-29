@@ -7,10 +7,22 @@ signal sys_line_shown(text: String)  # 毒舌台词气泡
 signal stage_event(text: String, tone: String)  # 小剧场/演出带事件
 
 const ConfigLoaderScript := preload("res://scripts/config_loader.gd")
-const EngineScript := preload("res://scripts/engine.gd")
 const SaveScript := preload("res://scripts/save_manager.gd")
 const RngScript := preload("res://scripts/rng.gd")
 const SettingsScript := preload("res://scripts/settings_store.gd")
+
+class RunEngine extends "res://scripts/engine.gd":
+	func _init(files: Dictionary) -> void:
+		super(files)
+
+	func apply_meta_to_state(run_state: Dictionary, run_meta) -> void:
+		super(run_state, run_meta)
+		# create_run 在此之后生成首周盘面，校风必须先于首周生效。
+		var school = run_meta.get("currentSchool") if run_meta is Dictionary else null
+		if school is Dictionary and school.get("id") is String and not school.id.is_empty():
+			run_state.schoolId = school.id
+			run_state.schoolName = school.get("name")
+			run_state.schoolBonus = (school.bonus as Dictionary).duplicate(true) if school.get("bonus") is Dictionary else {}
 
 var F  # 引擎
 var SV  # 存档
@@ -30,13 +42,14 @@ var ui_flags := {
 var _stage_queue: Array = []   # 演出带队列（R3）：[{text, tone}]
 var _stage_busy := false
 var main_ui = null   # R9：main_ui._ready 注册——play_stage 桥（headless verify 经 Game 直驱演出带）
+var last_error: String = ""   # UI 审计 2026-12-29：最近一次失败桥接（返回 bool 的 reroll 等）的引擎原因，供 UI 层提示；成功即清空
 
 
 func _ready() -> void:
 	var cfg = ConfigLoaderScript.new()
 	if not cfg.errors.is_empty():
 		push_error("数据加载错误: %s" % str(cfg.errors))
-	F = EngineScript.new(cfg.files)
+	F = RunEngine.new(cfg.files)
 	SV = SaveScript.new(F)
 	# B35：设置实例（读盘 + 应用音量/全屏）
 	SET = SettingsScript.new()
@@ -107,6 +120,9 @@ func _resume_pending_choice() -> void:
 	if wco.is_empty() or not wco.get("options") is Array:
 		return
 	var ev_id := str(wco.get("id", ""))
+	if ev_id == "yimo":
+		ui_flags.choice_pending = F.yimo_card_event()
+		return
 	var title := ""
 	var text := ""
 	if ev_id == "flashback":
@@ -245,7 +261,9 @@ func complete_draw_replace(uid) -> Dictionary:
 func reroll() -> bool:
 	var r: Dictionary = F.reroll_board(state, rng)
 	if not r.ok:
+		last_error = str(r.get("error", ""))   # 供 UI 提示（此前失败原因在此被吞，玩家点拉杆毫无反馈）
 		return false
+	last_error = ""
 	handle_events(r.events)
 	SV.save_run(state)
 	state_changed.emit()
@@ -403,6 +421,7 @@ func play_stage(lines: Array) -> void:
 
 # ============ 事件分发 ============
 func handle_events(events: Array) -> void:
+	var last_choice: Dictionary = {}
 	for e in events:
 		var t: String = str(e.get("type", ""))
 		if t == "questOffer":
@@ -419,6 +438,7 @@ func handle_events(events: Array) -> void:
 		elif t == "shopHint":
 			sys_line_shown.emit("每 4 周系统兑换刷新——要看看商城吗？")
 		elif t == "choice":
+			last_choice = e
 			ui_flags.choice_pending = e
 			state_changed.emit()
 		elif t == "weekEvent":
@@ -429,6 +449,9 @@ func handle_events(events: Array) -> void:
 				sys_line_shown.emit(F.sys_line("stressHigh", rng))
 			elif float(st.mood) < 30.0:
 				sys_line_shown.emit(F.sys_line("moodLow", rng))
+	# 同批若另有周事件卡，保留既有最后一张展示的行为及其待选数据。
+	if last_choice.get("id") == "yimo":
+		state.pendingChoiceOptions = {"id": "yimo", "options": last_choice.options}
 
 
 func habit_text(e: Dictionary) -> String:
@@ -454,6 +477,46 @@ func method_text(e: Dictionary) -> String:
 
 # ============ T7/T8：学段收尾 / 选校 / 选科 / 结局 ============
 ## 结算报告确认后调用（对齐 app.js finalizeRun，返回 stageAfter 供 UI 分支）
+const TRAINING_PASS_SCORE := 75
+var open_reincarnation := false
+
+
+func training_passed(ending: Dictionary) -> bool:
+	return int(ending.get("lifeScore", 0)) >= TRAINING_PASS_SCORE and str(ending.get("mindset", "")) in ["healthy", "struggle"]
+
+
+func training_certificate() -> Dictionary:
+	var certificate = meta.get("trainingCertificate")
+	return certificate if certificate is Dictionary and certificate.get("ending") is Dictionary else {}
+
+
+func claim_training_certificate() -> bool:
+	var certificate := training_certificate()
+	if certificate.is_empty() or not training_passed(certificate.ending):
+		return false
+	if certificate.get("claimed", false):
+		return true
+	return _write_certificate_field("claimed")
+
+
+func finish_reincarnation_ceremony() -> bool:
+	var certificate := training_certificate()
+	if not certificate.get("claimed", false):
+		return false
+	return certificate.get("ceremonySeen", false) or _write_certificate_field("ceremonySeen")
+
+
+func _write_certificate_field(field: String) -> bool:
+	var updated := training_certificate().duplicate(true)
+	updated[field] = true
+	var snapshot := meta.duplicate(true)
+	snapshot.trainingCertificate = updated
+	if not SV.save_meta(snapshot):
+		return false
+	meta.trainingCertificate = updated
+	return true
+
+
 func finalize_stage() -> String:
 	var result: Dictionary = state.get("result") if state.get("result") is Dictionary else {}
 	if result.is_empty():
@@ -490,16 +553,26 @@ func finalize_stage() -> String:
 	meta.houseOwned = true if state.get("houseOwned") else false
 	if after == "ending":
 		var ending: Dictionary = F.compute_ending(state, meta)
+		var training_round := int(meta.get("life", 1))
+		ending.trainingRound = training_round
+		ending.voluntaryRetrain = int(meta.get("trainingVoluntaryRound", 0)) == training_round
 		meta.lastEnding = ending
+		if training_passed(ending) and training_certificate().is_empty():
+			meta.trainingCertificate = {
+				"ending": ending.duplicate(true), "round": training_round,
+				"claimed": false, "ceremonySeen": false,
+			}
 		if not meta.get("endings") is Array:
 			meta.endings = []
-		meta.endings.append({"life": meta.get("life", 1), "id": ending.id, "name": ending.name, "score": ending.lifeScore})
+		meta.endings.append({"life": training_round, "id": ending.id, "name": ending.name, "score": ending.lifeScore})
 		if result.get("tier") is Dictionary and float(result.tier.get("rank", 0)) >= 3.0:
 			meta.highUniRuns = float(meta.get("highUniRuns", 0)) + 1.0
 		F.new_life_reset(meta)
 		meta.storySeen = false  # 每世重播序章（可跳过）
 	else:
 		var tier_rank: float = float(result.tier.get("rank", 0)) if result.get("tier") is Dictionary else 0.0
+		if state.get("track") is Array and not state.track.is_empty():
+			meta.track = state.track.duplicate()
 		if not failed:
 			var nid = F.next_stage_id(str(state.stageId))
 			if nid != null:
@@ -585,18 +658,27 @@ func knowledge_keep_candidates() -> Array:
 
 
 ## V11 R10-2：确认跨世知识（免修科 ×0.6 / 其余 ×0.3）并落盘
-func choose_knowledge_carry(keep_id) -> void:
+func choose_knowledge_carry(keep_id, voluntary_retrain: bool = false) -> void:
 	F.apply_knowledge_carry(meta, keep_id)
+	if voluntary_retrain:
+		meta.trainingVoluntaryRound = int(meta.get("life", 1))
 	SV.save_meta(meta)
 
 
 ## V11 R11-3：选择事件卡确认（UI 调用）：应用 fx + 存档 + 刷新
 func choose_option(choice_id: String) -> Dictionary:
+	var pending = state.get("pendingChoiceOptions")
+	var is_yimo: bool = pending is Dictionary and pending.get("id") == "yimo"
+	# 引擎先匹配周事件存档选项；一模需走后面的即时效果分支。
+	if is_yimo:
+		state.pendingChoiceOptions = null
 	var r: Dictionary = F.apply_choice(state, choice_id)
 	if r.get("ok"):
 		ui_flags.choice_pending = null
 		SV.save_run(state)
 		state_changed.emit()
+	elif is_yimo:
+		state.pendingChoiceOptions = pending
 	return r
 
 
@@ -616,6 +698,12 @@ func choose_legacy(legacy_id: String) -> void:
 
 ## V11 R11-3：高考复读（重开高三后段，从日常 3 周起；知识与习惯全保留）
 func gaokao_retry() -> void:
+	# 复读不开新世；保留高三本局已经获得的知识、选科和习惯。
+	for key in ["exp", "track", "habits", "habitTrack", "genericTrack", "negativeHabits", "negativeTrack"]:
+		var source = state.get(key)
+		if source is Array or source is Dictionary:
+			meta[key] = source.duplicate(true)
+	meta.storySeen = true
 	meta.stageResumeUnit = 1.0
 	meta.stageId = "senior_y3"
 	SV.save_meta(meta)
@@ -664,32 +752,43 @@ func shop_toggle(open: bool) -> void:
 	state_changed.emit()
 
 
-## 背包：从 stash 摆进网格（x,y,rot 由 UI 给；成功后移除 stash 全部同 id——对齐 web bag-place filter）
+## 背包：只有待放置区持有该装备时可摆放，成功消耗一份。
 func bag_place(item_id: String, x: float, y: float, rot: int) -> Dictionary:
+	var stash: Array = state.get("bagStash") if state.get("bagStash") is Array else []
+	var index := stash.find(item_id)
+	if index < 0:
+		return {"ok": false, "error": "待放置区没有这件装备"}
 	var r: Dictionary = F.place_bag_item(state, item_id, x, y, rot)
 	if r.get("ok"):
-		var old_stash: Array = state.get("bagStash", [])
-		state.bagStash = []
-		for z in old_stash:
-			if str(z) != item_id:
-				state.bagStash.append(z)
+		stash.remove_at(index)
 		SV.save_run(state)
 		state_changed.emit()
 	return r
 
 
-## 背包：取回装备 → 回 stash（对齐 web remove-bag：G.bagStash.push(r9.item.id)）
+## 旧调用按装备 ID 取回第一件同名装备。
 func bag_remove(uid: String) -> Dictionary:
 	var r: Dictionary = F.remove_bag_item(state, uid)
-	if r.get("ok"):
-		var item = r.get("item")
-		if not state.get("bagStash") is Array:
-			state.bagStash = []
-		if item is Dictionary:
-			state.bagStash.append(str(item.get("id")))
-		SV.save_run(state)
-		state_changed.emit()
-	return r
+	return _stash_removed_bag_item(r.item) if r.get("ok") else r
+
+
+## 按左上角锚点取回指定实例，非锚点的占用格不匹配。
+func bag_remove_at(x: int, y: int) -> Dictionary:
+	var bag: Dictionary = state.get("bag") if state.get("bag") is Dictionary else {}
+	var placed: Array = bag.get("placed") if bag.get("placed") is Array else []
+	for i in range(placed.size()):
+		if placed[i].get("x") == x and placed[i].get("y") == y:
+			return _stash_removed_bag_item(placed.pop_at(i))
+	return {"ok": false, "error": "该锚点没有装备"}
+
+
+func _stash_removed_bag_item(item: Dictionary) -> Dictionary:
+	if not state.get("bagStash") is Array:
+		state.bagStash = []
+	state.bagStash.append(str(item.id))
+	SV.save_run(state)
+	state_changed.emit()
+	return {"ok": true, "item": item}
 
 
 ## finalize_stage 之后调（= app.js startNewRun）：用已推进的 meta 开新 run
@@ -764,5 +863,5 @@ func start_next_life(seed_value: int = -1) -> void:
 
 ## 退出/切后台：兜底存档
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and not state.is_empty():
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and SV != null and not state.is_empty() and not state.get("_finalized", false):
 		SV.save_run(state)

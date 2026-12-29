@@ -41,6 +41,8 @@ func _initialize() -> void:
 	await _t7_wipe()
 	await _t8_guide()
 	await _t9_back_to_title()
+	await _t10_keyboard()
+	await _t11_certificate()
 
 	_restore()
 	if fails.is_empty():
@@ -128,6 +130,31 @@ func _open_title():
 	return t
 
 
+# ============ 标题键盘回归 ============
+func _key(code: Key, shift := false, echo := false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.shift_pressed = shift
+	event.pressed = true
+	event.echo = echo
+	root.push_input(event)
+	if not echo:
+		var release := event.duplicate() as InputEventKey
+		release.pressed = false
+		root.push_input(release)
+
+
+func _focus_is_in(layer: Control) -> bool:
+	var owner := root.gui_get_focus_owner()
+	return owner != null and layer.is_ancestor_of(owner)
+
+
+func _contrast(fg: Color, bg: Color) -> float:
+	var bg_lum := bg.srgb_to_linear().get_luminance()
+	var fg_lum := bg.blend(fg).srgb_to_linear().get_luminance()
+	return (maxf(fg_lum, bg_lum) + 0.05) / (minf(fg_lum, bg_lum) + 0.05)
+
+
 # ============ 夹具 ============
 func _fixture_run() -> Dictionary:
 	var meta: Dictionary = G.SV.load_meta()
@@ -174,12 +201,18 @@ func _t1_no_save() -> void:
 	var t = await _open_title()
 	if t == null:
 		return
-	var cont = t.get_node("BtnDock/Row/btn_continue")
-	var newb = t.get_node("BtnDock/Row/btn_new")
+	var cont: Button = t.get_node("BtnDock/Row/btn_continue")
+	var newb: Button = t.get_node("BtnDock/Row/btn_new")
+	if not newb.has_focus():
+		fails.append("1 无档：主按钮应默认获焦")
+	var disabled_bg := (cont.get_theme_stylebox("disabled") as StyleBoxFlat).bg_color
+	var hover_bg := (newb.get_theme_stylebox("hover") as StyleBoxFlat).bg_color
+	if _contrast(cont.get_theme_color("font_disabled_color"), disabled_bg) < 4.5 or _contrast(newb.get_theme_color("font_hover_color"), hover_bg) < 4.5:
+		fails.append("1 无档：禁用继续按钮与新开按钮悬停态的文字对比应至少 4.5:1")
 	if not cont.disabled:
 		fails.append("1 无档：继续按钮应禁用")
-	if newb.disabled or not str(newb.text).contains("开始新一世"):
-		fails.append("1 无档：主按钮应为「开始新一世」可用，实际「%s」disabled=%s" % [str(newb.text), str(newb.disabled)])
+	if newb.disabled or not str(newb.text).contains("开始模拟训练"):
+		fails.append("1 无档：主按钮应为「开始模拟训练」可用，实际「%s」disabled=%s" % [str(newb.text), str(newb.disabled)])
 	if not t.get_node("EmptyNote").visible:
 		fails.append("1 无档：空档案卡应显示")
 	if t.get_node("ArchiveNote").visible:
@@ -204,8 +237,8 @@ func _t2_with_save() -> void:
 		fails.append("2 有档：便签应显示")
 	var title_s: String = str(note.get_meta("title").text)
 	var info_s: String = str(note.get_meta("info").text)
-	if not title_s.contains("第 3 世"):
-		fails.append("2 有档：便签应含「第 3 世」，实际「%s」" % title_s)
+	if not title_s.contains("训练轮次 · 第 3 轮"):
+		fails.append("2 有档：便签应含「训练轮次 · 第 3 轮」，实际「%s」" % title_s)
 	if not info_s.contains("初一") or not info_s.contains("第 3 周"):
 		fails.append("2 有档：便签应含学段与周数，实际「%s」" % info_s)
 	var save_s: String = str(note.get_meta("save").text)
@@ -218,12 +251,76 @@ func _t2_with_save() -> void:
 		fails.append("2 有档：图鉴按钮应为 2/13，实际「%s」" % str(t.get_node("BtnDock/Row/btn_gallery").text))
 	if t.get_node("EmptyNote").visible:
 		fails.append("2 有档：空档案卡应隐藏")
-	print("PASS  2 有档态（便签学段/周/世 + 继续可用 + 图鉴 2/13）")
+	print("PASS  2 有档态（便签学段、周数和轮次 + 继续可用 + 图鉴 2/13）")
 	t.free()
 	await process_frame
 
 
+# ============ 11) 标题许可入口 ============
+func _t11_certificate() -> void:
+	await _clear_world()
+	_rm_all()
+	var m: Dictionary = _fixture_meta()
+	var t = await _open_title()
+	if t == null:
+		return
+	var cert := t.get_node("BtnDock/Row/btn_certificate") as Button
+	var cont := t.get_node("BtnDock/Row/btn_continue") as Button
+	if cert.visible:
+		fails.append("11 许可：缺字段时应隐藏")
+	for invalid in ["无效", {}]:
+		m.trainingCertificate = invalid
+		G.SV.save_meta(m)
+		t.refresh_all()
+		if cert.visible:
+			fails.append("11 许可：非字典或空字典时应隐藏")
+	var rng_obj = load("res://scripts/rng.gd").new(4242)
+	var run: Dictionary = G.F.create_run(m, Callable(rng_obj, "next")).state
+	var ending: Dictionary = G.F.compute_ending(run, m)
+	ending.lifeScore = 100
+	ending.mindset = "healthy"
+	ending.nextGap = 0
+	m.trainingCertificate = {
+		"ending": ending,
+		"round": 3, "claimed": false, "ceremonySeen": false,
+	}
+	G.SV.save_meta(m)
+	t.refresh_all()
+	if not cert.visible or cert.text != "领取轮回许可" or not cont.disabled:
+		fails.append("11 许可：无训练档时也可领取，继续仍应禁用")
+	_fixture_run()
+	m.trainingCertificate.claimed = true
+	G.SV.save_meta(m)
+	t.refresh_all()
+	await process_frame
+	await process_frame
+	if not cert.visible or cert.text != "查看轮回许可" or cont.disabled:
+		fails.append("11 许可：有训练档时可查看，且继续仍可用")
+	var dock := t.get_node("BtnDock") as Control
+	var row := dock.get_node("Row") as Control
+	if not dock.get_global_rect().encloses(row.get_global_rect()) or row.get_combined_minimum_size().x > row.size.x:
+		fails.append("11 许可：六个按钮应留在按钮坞内")
+	var run_hash := _hash(RUN)
+	var meta_hash := _hash(META)
+	G.state = {"title_certificate_sentinel": true}
+	cert.pressed.emit()
+	if not G.open_reincarnation:
+		fails.append("11 许可：切场景前应立起 open_reincarnation")
+	await process_frame
+	await process_frame
+	if current_scene == null or str(current_scene.name) != "Main" or G.open_reincarnation:
+		fails.append("11 许可：应切到 Main 并消费 open_reincarnation")
+	else:
+		var layer := current_scene.get_node("EndingLayer") as Control
+		if not layer.visible or (layer.get_meta("back") as Button).text != "返回标题":
+			fails.append("11 许可：Main 应显示从标题进入的许可页")
+	if G.state != {"title_certificate_sentinel": true} or _hash(RUN) != run_hash or _hash(META) != meta_hash:
+		fails.append("11 许可：打开时不应改写当前训练状态、run 或 meta")
+	await _clear_world()
+	print("PASS  11 许可入口（显示条件 / 领看文案 / 按钮坞 / 切场景 / 保留存档）")
+
 # ============ 3) 继续 → 切主场景 ============
+
 func _t3_continue() -> void:
 	await _clear_world()
 	_fixture_meta()
@@ -346,6 +443,14 @@ func _t5_gallery() -> void:
 		fails.append("5 图鉴：隐藏结局不应露 cond")
 	if str(cell_p.get_meta("cond_label").text).is_empty():
 		fails.append("5 图鉴：未达成格应显示 cond")
+	var locked_cond: Label = cell_p.get_meta("cond_label")
+	var locked_bg := (cell_p.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
+	var paper: ColorRect = gl.get_child(0)
+	var foot: Panel = gl.get_node("Foot")
+	var foot_note := foot.get_child(1) as Label
+	var foot_bg := (foot.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
+	if _contrast(locked_cond.get_theme_color("font_color"), paper.color.blend(locked_bg)) < 4.5 or _contrast(foot_note.get_theme_color("font_color"), foot_bg) < 4.5:
+		fails.append("5 图鉴：未达成条件与底栏提示的文字对比应至少 4.5:1")
 	# 详情面板：默认选中第一条已收录（显示序 perfect 未收录 → ordinary）
 	var dname := str(gl.get_meta("detail_name").text)
 	if not dname.contains("普通本科"):
@@ -466,6 +571,8 @@ func _t7_wipe() -> void:
 		fails.append("7 清档：标题应回无档态")
 	if not t.get_node("BtnDock/Row/btn_continue").disabled:
 		fails.append("7 清档：继续按钮应回禁用")
+	if wc.visible or not sl.visible or not (sl.get_meta("wipe") as Button).has_focus():
+		fails.append("7 清档：确认清除后应回设置，并聚焦清除按钮")
 	print("PASS  7 清除存档（确认 / run+meta 删 / settings 留 / 无档态刷新）")
 	t.free()
 	await process_frame
@@ -543,5 +650,129 @@ func _t9_back_to_title() -> void:
 	if G.ui_flags.shop_open or G.ui_flags.choice_pending != null or int(G.ui_flags.story_act) != 0:
 		fails.append("9 返回标题：ui_flags 应复位，实际 %s" % str(G.ui_flags))
 	print("PASS  9 返回标题（main_ui 清空 + ui_flags 复位；局内按钮接线随 main_ui 批另列）")
+	t.free()
+	await process_frame
+
+
+# ============ 10) 标题键盘：真实视口派发，不直接调用输入回调 ============
+func _t10_keyboard() -> void:
+	await _clear_world()
+	_rm_all()
+	G.SET.load_defaults()
+	_fixture_meta()
+	_fixture_run()
+	var run_hash := _hash(RUN)
+	var meta_hash := _hash(META)
+	var t = await _open_title()
+	if t == null:
+		return
+	var opener := t.get_node("BtnDock/Row/btn_new") as Button
+	opener.grab_focus()
+	_key(KEY_ENTER)
+	var fresh: Control = t.get_node("ConfirmNew")
+	var cancel: Button = fresh.get_meta("cancel")
+	var ok: Button = fresh.get_meta("ok")
+	if not fresh.visible or not cancel.has_focus():
+		fails.append("10 新开确认：Enter 应打开并立即聚焦取消")
+	_key(KEY_TAB, true)
+	if not ok.has_focus():
+		fails.append("10 新开确认：Shift+Tab 应从取消环回确认")
+	await process_frame
+	if not ok.has_focus():
+		fails.append("10 新开确认：延迟操作不应抢回已经移入确认的焦点")
+	_key(KEY_TAB)
+	if not cancel.has_focus():
+		fails.append("10 新开确认：Tab 应从确认环回取消")
+	_key(KEY_ESCAPE)
+	if fresh.visible or not opener.has_focus():
+		fails.append("10 新开确认：Esc 应取消并归还入口焦点")
+
+	var gallery_opener: Button = t.get_node("BtnDock/Row/btn_gallery")
+	var gallery: Control = t.get_node("GalleryLayer")
+	gallery_opener.pressed.emit()
+	var gallery_start := root.gui_get_focus_owner()
+	if not _focus_is_in(gallery):
+		fails.append("10 图鉴：打开应立即入层获焦")
+	_key(KEY_TAB, true)
+	if not _focus_is_in(gallery) or root.gui_get_focus_owner() == gallery_start:
+		fails.append("10 图鉴：Shift+Tab 应环到层内末项")
+	_key(KEY_TAB)
+	if root.gui_get_focus_owner() != gallery_start:
+		fails.append("10 图鉴：Tab 应环回层内首项")
+	var initial: int = t.gallery_sel
+	_key(KEY_RIGHT)
+	if t.gallery_sel != initial + 1 or not _focus_is_in(gallery):
+		fails.append("10 图鉴：首按右键应移动详情一项，且焦点仍在图鉴")
+	_key(KEY_LEFT)
+	if t.gallery_sel != initial:
+		fails.append("10 图鉴：首按左键应回到原条目")
+	_key(KEY_LEFT, false, true)
+	if t.gallery_sel != initial - 1:
+		fails.append("10 图鉴：方向键重复也应逐项移动")
+	_key(KEY_ESCAPE)
+	if gallery.visible or not gallery_opener.has_focus():
+		fails.append("10 图鉴：Esc 应关闭并归还入口焦点")
+
+	var settings_opener: Button = t.get_node("BtnDock/Row/btn_settings")
+	var settings: Control = t.get_node("SettingsLayer")
+	var fullscreen: CheckButton = settings.get_meta("fullscreen")
+	_key(KEY_F11)
+	if not G.SET.fullscreen or not fullscreen.button_pressed:
+		fails.append("10 设置：标题 F11 应立即同步未打开的全屏开关")
+	settings_opener.pressed.emit()
+	var settings_start := root.gui_get_focus_owner()
+	_key(KEY_TAB, true)
+	if not _focus_is_in(settings) or root.gui_get_focus_owner() != settings.get_meta("reset"):
+		fails.append("10 设置：Shift+Tab 应环到层内最后的恢复默认")
+	_key(KEY_TAB)
+	if root.gui_get_focus_owner() != settings_start:
+		fails.append("10 设置：Tab 应从末项环到返回按钮")
+	_key(KEY_F11, false, true)
+	if not G.SET.fullscreen or not fullscreen.button_pressed:
+		fails.append("10 设置：F11 兜底应忽略重复按键")
+	_key(KEY_F11)
+	if G.SET.fullscreen or fullscreen.button_pressed:
+		fails.append("10 设置：层内 F11 应同步关全屏")
+	fullscreen.grab_focus()
+	_key(KEY_SPACE)
+	var stored = JSON.parse_string(FileAccess.get_file_as_string(SETF))
+	if not fullscreen.button_pressed or not G.SET.fullscreen or not (stored is Dictionary and stored.get("fullscreen") == true):
+		fails.append("10 设置：键盘操作开关应同步全屏并落盘")
+	(settings.get_meta("reset") as Button).pressed.emit()
+	if G.SET.fullscreen or fullscreen.button_pressed:
+		fails.append("10 设置：恢复默认也应同步关全屏")
+
+	var wipe: Button = settings.get_meta("wipe")
+	wipe.pressed.emit()
+	var confirm: Control = t.get_node("WipeConfirm")
+	if not (confirm.get_meta("cancel") as Button).has_focus():
+		fails.append("10 清档确认：打开应聚焦取消")
+	_key(KEY_TAB)
+	if not (confirm.get_meta("ok") as Button).has_focus():
+		fails.append("10 清档确认：Tab 应在最上层移动")
+	_key(KEY_ESCAPE)
+	_key(KEY_ESCAPE, false, true)
+	if confirm.visible or not settings.visible or not wipe.has_focus():
+		fails.append("10 清档确认：Esc 只关闭确认并还焦清除按钮，长按不关设置")
+	_key(KEY_ESCAPE)
+	if settings.visible or not settings_opener.has_focus():
+		fails.append("10 设置：再次 Esc 应关闭设置并还焦入口")
+
+	var guide_opener: Button = t.get_node("btn_guide")
+	var guide: Control = t.get_node("GuideLayer")
+	guide_opener.pressed.emit()
+	_key(KEY_TAB)
+	_key(KEY_TAB, true)
+	if not _focus_is_in(guide):
+		fails.append("10 指南：Tab 与 Shift+Tab 应始终留在层内")
+	_key(KEY_ENTER)
+	if guide.visible or not guide_opener.has_focus():
+		fails.append("10 指南：返回按钮应关闭并还焦入口")
+	guide_opener.pressed.emit()
+	_key(KEY_ESCAPE)
+	if guide.visible or not guide_opener.has_focus():
+		fails.append("10 指南：Esc 应关闭并还焦入口")
+	if _hash(RUN) != run_hash or _hash(META) != meta_hash:
+		fails.append("10 键盘回归：取消确认及查看各层不应改写 run/meta")
 	t.free()
 	await process_frame
