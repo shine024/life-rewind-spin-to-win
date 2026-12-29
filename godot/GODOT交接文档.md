@@ -416,3 +416,45 @@ parity 40/40 全等（V10.2 重跑，parity_diff.js 归一化：CRLF + .0 尾）
 - **parity 处置（owner 已解除约束）**：parity_dump.gd 改口径为 V10 基线 dump；parity_dump.js/parity_diff.js 加「web V9 冻结、仅供历史对照」声明，不再是验收门；跑 20 run×双策略生成 docs/v10_parity_baseline.md（40 行：结局 ordinary 20/layoff 16/burnoutTop 2/intl 2；高三终档 985/211 21·重点 15·国际 4；lifeScore 52-76）
 - **probe_matrix_v10.gd（新增）**：13 结局构造可达矩阵 Godot 版（移植 web 版判定链构造思路）——14/14 PASS
 - **回归全绿**：verify_config（题库 72/结局 13 保留）/ verify_save / verify_title 10/10 / verify_main_v14 18 / verify_ui_flow（盘面断言 V10 化：课时 4-10 界 + gen/long≥3）/ verify_full_life / playtest 3 seed p0=false 全到结局（V9 基线 31337 曾空结局异常，V10 顺带修复）；视觉核对：_pc_shot_vfx 重抓 4 帧 1280×720 目视——全随机盘面四色格渲染正确、中央金色汇总「经验 +23 ✩ 积分 +12」、弧线+加成标注正常，与 V14 设计稿一致
+
+### V14 v14 · 丢失批次设计修订全面落地批（2026-12-29，tern worktree）
+
+学习转盘 worktree（12-28 下午～12-29 早，v2-v7 七轮视觉迭代）的 UI 代码随旧架构弃置，但其设计修订经本批全部落到 V14 重构版 UI 上。素材入库：`assets/icons/` 全套 94 张切图（12 族，含 .import）+ `classroom_wide.png`（i2i 去烤字教室全景）+ `theater_ref.png`（退役留档）。
+
+**图标接线（评审素材面全纹理化，emoji 回退保底）**
+- board_cell：course/behavior/play 三类格 subject_tex / behavior_tex（behaviors→answers 兜底）/ play_tex；subjects 缺 politics/history/geography、consumables 缺 energy/spring/xueba、answers 全 6 枚有图
+- 顶栏 _pill 9 枚 stats 贴图（stamina/brain/mood/stress/efficiency + thinking/logic/prep/sp，带 tooltip）
+- _method_row 方法行（methods/<id>）；商城购买/卖出行（equips→consumables→family 回退）；背包托盘格（equips/<uid>）
+- **未移植（无对应显示位，如实记录）**：源版顶栏习惯·方法方牌章（_square_badge）tex 接线——V14 重构已把该面移右栏 chips（verify_main_v14 明令禁止 hab_row 回归），chips 沿用源版同款 emoji 文本方案
+
+**P0-P2 逐条处置（对照 docs/V14高级模型重设计方案.md）**
+- P0#1 格子底色：v4 改1 落地——全盘暖纸四色（course f3ecd4/play f5dfcf/gen efe7d6/long ebe6cf）+ 墨描边 2px + 右下 2px 像素投影（board_cell 换 Control+_draw 自绘）
+- P0#2 顶栏胶囊：v4 改2 落地——纸面 f3eee2 底/2px 墨边/圆角 4/墨字，越阈深红 b83730（原深褐半透明胶囊退役）；verify_main_v14._count_pills 识别条件同步（圆角≥4 且描边≥2，断言跟随设计指纹，数量下限 9 不变）
+- P1#3 结算演出格状态：v4 改3 空格弱化态（e7dcc0 底/a89a78 描边/无投影浅点）——演出中点亮/待结算/定格三态可读
+- P1#4 收益窗：读数窗 12px→14px、金字 f6d58a→f9df9b（黑底对比 7:1+）
+- P1#5 工单层级：v4 改4' 三级拆行——章目标（砖红 13）/条件正文（墨 12）/奖励行「◆ 奖励：…」（金 13），行距 3→6；meta 增 quest_title/quest_reward
+- P1#6 旁白条：v4 改5——深褐半透明（0.16,0.14,0.11,0.88）+米白 13px+金「点击跳过」，弃浅米底
+- P2#7 横幅遮角色：_spawn_stage_banner 从顶部 offset 10 改底部 anchor（offset_bottom=-6）——压腿部不遮上半身（实机帧核验）
+- P2#8 拉杆：v4 改8 像素化重绘——方槽/矩形杆/六段块面红球/「重摇」墨牌金字（draw_rect 堆叠）；压杆动画改 pull meta tween 逐帧重绘；board_lock 联动下垂
+- P2#9 抽取突出：抽取卡 96×56→104×60、字号 13；已结算态置灰+「（已结算）」文案原有保留
+- P2#10 结算/下一周：tern 已是砖红 b83730 vs 绿 2b9367（评审所据旧帧皆深蓝，属模型误读，v4 甄别同）——已顺不改
+
+**v4b/v5/v6/v8 修订补落**
+- 教室全景：TheaterBox 素材切 classroom_wide.png（回退 classroom_bg），弃近景盲猜裁切
+- 机械角件：BoardWrap 四角 L 形金属角牌（墨描边+青铜板+金铆钉）纯 _draw 零素材
+- 右栏卡片：_section_card 四角 4×4 深金铆钉（手账夹页感）
+- 规则文本 v10 语义重写（v5 HIGH 修复落地，rules_builder 与标题玩法指南逐字同源）：二节 5×5 全随机盘+拉杆重摇 / 四节「随机落位·邻接课时生效」（v6 纠错口径）/ 五节装备摆放即常驻生效 / 六节落盘即累计 / 七节落盘累计固化 / 八节佩戴全局生效；main_ui 商城副标、背包提示、方法弹层说明同步去「出口行门槛/四角佩戴」旧措辞
+- 报告/选校/选科/背包四卡：内容垂直居中（上下弹性垫）+ CTA 沉底 + result detail 取消 360 强制高（v6 密度批）
+- 选科格 grid 水平居中
+
+**顺手修（表现层真 bug）**
+- settle_playback.play() 第 4 参 summary 从未传入：cab9b47 把「, ls)」错落进 lambda 体（`_play_stage(ls.lines), ls)`——括号恰好平衡不报错），v2 中央金色汇总飘字一直哑火；改为显式回调变量+`play(steps, cells, cb, ls)`，实机帧「📖 经验 +23 ✩ 积分 +12」确认生效
+- verify_ui_flow story 断言：start_new_life 内部 SV.load_meta() 从盘重载，内存注入 storySeen=false 被覆盖——改注入后 SV.save_meta 落盘（v8 已知坑的正确修法）；此前「时好时坏」系盘档 storySeen 随前序工具写盘漂移
+
+**审计基建**
+- _pc_shot.gd：选校推进改 verify_full_life 分流口径（result_next 自动选校分支传 Dictionary 必炸的既有坑绕开）；新增 _clean_overlays 截前清挂起浮层（ChoiceLayer/TrackLayer 等，v5 坑）
+- _pc_shot_extra.gd（新增）：商城/背包/规则/选科/结算后五屏
+- _pc_shot_vfx.gd：截前关挂起浮层（组件直拍帧曾被选科卡盖住）
+- _pc_shot_methods.gd：同上清理
+
+**验收**：verify_config / verify_save / verify_title / verify_main_v14 / verify_ui_flow（3 连跑）/ verify_full_life 全绿 + playtest 3 seed p0=false；实机帧 ui_review/ 全 15 帧逐屏目视核对通过（日常/考试/结算中/结算完/结局报告/商城/背包/规则/选科/方法/演出组件 4 帧），与主界面设计稿对照结构/质感一致。

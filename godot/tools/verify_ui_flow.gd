@@ -27,6 +27,10 @@ func _initialize() -> void:
 	await process_frame  # _ready 跑完
 
 	# ---- 1) 序章 ----
+	# v7 storySeen 门后：复用测试档（storySeen=true）会直进 daily 而误报——断言「新人生=story」
+	# 需新玩家档。start_new_life 内部 SV.load_meta() 从盘重载，内存注入会被覆盖——必须落盘
+	G.meta.storySeen = false
+	G.SV.save_meta(G.meta)
 	G.start_new_life(1234)
 	await process_frame
 	if G.state.get("phase") != "story":

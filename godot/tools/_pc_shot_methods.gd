@@ -33,6 +33,13 @@ func _initialize() -> void:
 	for i in range(90):
 		await process_frame
 
+	# 截前清挂起浮层（v5 坑：ChoiceLayer/选科层挂起态会盖住方法弹层）
+	var G2 = root.get_node("Game")
+	G2.ui_flags["choice_pending"] = {}
+	for layer_name in ["ChoiceLayer", "TrackLayer", "KeepLayer", "SchoolLayer", "ResultLayer", "EndingLayer", "PrologueLayer"]:
+		var ln: Node = main.get_node_or_null(layer_name)
+		if ln != null:
+			ln.visible = false
 	var methods_layer: Control = main.get_node("MethodsLayer")
 	methods_layer.visible = true
 	main._methods_refresh(methods_layer)

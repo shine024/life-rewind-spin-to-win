@@ -32,6 +32,11 @@ func _initialize() -> void:
 	var cells: Array = main.get("board_cells")
 	pb._cells = cells
 	pb._summary = {"totalExp": 23.0, "spGain": 12.0}
+	# 组件直拍不走 _refresh——但 boot 续档可能已弹选科/事件层，盖住组件帧；先全关
+	for layer_name in ["TrackLayer", "ChoiceLayer", "KeepLayer", "SchoolLayer", "ResultLayer", "EndingLayer", "PrologueLayer"]:
+		var ln: Node = main.get_node_or_null(layer_name)
+		if ln != null:
+			ln.visible = false
 
 	# 1) 点亮步：正向行为步（金描边+幽灵 chip+弧线+标签+目标脉冲）
 	var step := {"kind": "behavior", "idx": 6, "id": "listen", "icon": "👂", "name": "认真听讲", "positive": true,

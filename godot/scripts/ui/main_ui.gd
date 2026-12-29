@@ -164,27 +164,50 @@ func _button(parent: Control, text: String, font_size: int, bg: Color, fg: Color
 	return b
 
 
-# ---- 顶栏（V14：统一深褐半透明胶囊条——icon 彩色点缀 + 暖白数值横排）----
-## 胶囊 pill（V14 .pill：圆角 13 深褐半透明底）；返回 {root, num(数值 Label)}
-func _pill(parent: Control, icon: String, gold: bool = false) -> Dictionary:
+# ---- 顶栏（v4 改2：纸面墨描边像素胶囊——评审 P0#2，弃深褐半透明 APP 观感）----
+## agnes 像素图标查询（目录下存在即加载；v9）
+func _icon_tex(dir: String, id: String) -> Texture2D:
+	var path := "res://assets/icons/%s/%s.png" % [dir, id]
+	return load(path) if ResourceLoader.exists(path) else null
+
+
+func _icon_tex_any(dir_a: String, dir_b: String, id: String) -> Texture2D:
+	var t := _icon_tex(dir_a, id)
+	return t if t != null else _icon_tex(dir_b, id)
+
+
+## 胶囊 pill（v4 纸面 f3eee2 底 + 2px 墨描边 + 圆角 4 + 墨字；越阈砖红见 _refresh）
+## 返回 {root, panel, num(数值 Label)}；tex!=null 时 icon Label 换像素贴图（v9）
+func _pill(parent: Control, icon: String, gold: bool = false, tex: Texture2D = null) -> Dictionary:
 	var pill := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.16, 0.135, 0.10, 0.78)   # rgba(30,25,18,.58) 于墨底上提亮补偿
-	sb.set_corner_radius_all(13)
-	sb.set_border_width_all(1)
-	sb.border_color = Color("191410")
+	sb.bg_color = Color("f3eee2")
+	sb.border_color = Color("25211a")
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
 	sb.content_margin_left = 8
 	sb.content_margin_right = 8
 	sb.content_margin_top = 3
 	sb.content_margin_bottom = 3
 	pill.add_theme_stylebox_override("panel", sb)
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parent.add_child(pill)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 4)
+	hb.add_theme_constant_override("separation", 3)
 	pill.add_child(hb)
-	_label(hb, icon, 13)
-	var num := _label(hb, "0", 13, Color("e8c96a") if gold else Color("f2e8d0"))
-	return {"root": pill, "num": num}
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.custom_minimum_size = Vector2(14, 14)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(tr)
+	else:
+		_label(hb, icon, 12, Color("25211a"))
+	var num := _label(hb, "0", 13, Color("25211a"))
+	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return {"root": pill, "panel": pill, "num": num}
 
 
 func _build_top(top: Control) -> void:
@@ -195,20 +218,26 @@ func _build_top(top: Control) -> void:
 	var stage_lbl := _label(hb, "初一·七年级\n第1周/12 · 第1世", 12, Color("f5efdd"))
 	stage_lbl.custom_minimum_size = Vector2(112, 0)
 	stage_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# 五属性胶囊（越阈数值砖红 + 微光，见 _refresh——V14 试稿 pill 横排）
+	# 五属性胶囊（stats 像素贴图 v9；越阈数值砖红见 _refresh）
 	var stat_lbls: Array = []
-	for icon in ["🌙", "🧠", "😊", "😰", "⚡"]:
-		var pd := _pill(hb, icon)
+	var stat_names := ["体力", "脑力", "心情", "压力", "效率"]
+	var stat_icons := ["stamina", "brain", "mood", "stress", "efficiency"]
+	for i in range(5):
+		var pd := _pill(hb, ["🌙", "🧠", "😊", "😰", "⚡"][i], false, _icon_tex("stats", stat_icons[i]))
+		pd.panel.tooltip_text = stat_names[i]
 		stat_lbls.append(pd.num)
 	var vsep := ColorRect.new()
 	vsep.color = Color("4a4136")
 	vsep.custom_minimum_size = Vector2(2, 26)
 	vsep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(vsep)
-	# 状态胶囊（思考/逻辑/准备）+ 资源胶囊（积分，金字）
+	# 状态胶囊（思考/逻辑/准备）+ 资源胶囊（积分）
 	var sub_lbls: Array = []
-	for cfg in [["🤔", false], ["🧩", false], ["🎒", false], ["💰", true]]:
-		var sb := _pill(hb, str(cfg[0]), cfg[1])
+	var sub_names := ["思考", "逻辑", "准备", "积分"]
+	for i in range(4):
+		var cfg: Array = [["🤔", false], ["🧩", false], ["🎒", false], ["💰", true]][i]
+		var sb := _pill(hb, str(cfg[0]), cfg[1], _icon_tex("stats", ["thinking", "logic", "prep", "sp"][i]))
+		sb.panel.tooltip_text = sub_names[i]
 		sub_lbls.append(sb.num)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -282,12 +311,32 @@ func _build_board(wrap: Control) -> void:
 	readout_wrap.add_theme_stylebox_override("panel", ro_sb)
 	readout_wrap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(readout_wrap)
-	var readout := _label(readout_wrap, "本次收益 ｜ 待结算", 12, Color("f6d58a"))
+	var readout := _label(readout_wrap, "本次收益 ｜ 待结算", 14, Color("f9df9b"))   # v4 改4：14px 提亮金字（评审 P1#4：中文可读下限）
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	readout.set_meta("readout", "本局收益读数窗（黑底金字）")
 	wrap.set_meta("readout", readout)
 	# 深色滚筒框 + 5 列 reel + 右侧拉杆
 	_build_board_grid(col)
+	# v4b：机械角件（重设计稿金属角牌+金铆钉）——纯 draw 零素材，补齐木壳框体特征
+	var frame_deco := Control.new()
+	frame_deco.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame_deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame_deco.draw.connect(func():
+		var w := wrap.size.x
+		var hgt := wrap.size.y
+		var ink := Color("191410")
+		var plate := Color("6b5335")
+		var gold := Color("e8c96a")
+		for c in [Vector2(5, 5), Vector2(w - 5, 5), Vector2(5, hgt - 5), Vector2(w - 5, hgt - 5)]:
+			var p: Vector2 = c
+			var dx := -1.0 if p.x > w * 0.5 else 1.0
+			var dy := -1.0 if p.y > hgt * 0.5 else 1.0
+			frame_deco.draw_rect(Rect2(Vector2(minf(p.x, p.x + dx * 26), minf(p.y, p.y + dy * 7)), Vector2(26, 7)), ink)
+			frame_deco.draw_rect(Rect2(Vector2(minf(p.x, p.x + dx * 7), minf(p.y, p.y + dy * 26)), Vector2(7, 26)), ink)
+			frame_deco.draw_rect(Rect2(Vector2(minf(p.x + dx * 2, p.x + dx * 24), minf(p.y + dy * 2, p.y + dy * 5)), Vector2(22, 3)), plate)
+			frame_deco.draw_rect(Rect2(Vector2(minf(p.x + dx * 2, p.x + dx * 5), minf(p.y + dy * 2, p.y + dy * 24)), Vector2(3, 22)), plate)
+			frame_deco.draw_rect(Rect2(Vector2(minf(p.x + dx * 7, p.x + dx * 12), minf(p.y + dy * 7, p.y + dy * 12)), Vector2(4, 4)), gold))
+	wrap.add_child(frame_deco)
 	_build_lever(wrap)
 
 
@@ -337,7 +386,7 @@ func _build_board_grid(col: VBoxContainer) -> void:
 			board_cells.append(cell)
 
 
-## 拉杆（V14 试稿 lever：右侧红球金属杆 = 重摇；点击触发 Game.reroll）
+## 拉杆（v4 改8 像素化重绘：方槽+矩形杆+块面球+墨牌金字「重摇」——评审 P2#8 弃光滑渐变圆球）
 ## 注：挂 Main 根（BoardWrap 是 PanelContainer，子节点会被容器布局拉满，绝对定位失效）
 func _build_lever(wrap: Control) -> void:
 	var lever := Button.new()
@@ -350,48 +399,8 @@ func _build_lever(wrap: Control) -> void:
 	for st in ["normal", "hover", "pressed", "disabled"]:
 		lever.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 	wrap.get_parent().add_child(lever)
-	# 导轨座（ridge 竖框）
-	var rail := Panel.new()
-	var rail_sb := StyleBoxFlat.new()
-	rail_sb.bg_color = Color("66533a")
-	rail_sb.set_corner_radius_all(8)
-	rail_sb.set_border_width_all(2)
-	rail_sb.border_color = Color("a38356")
-	rail.position = Vector2(8, 30)
-	rail.size = Vector2(20, 96)
-	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lever.add_child(rail)
-	# 金属杆身
-	var shaft := Panel.new()
-	shaft.name = "Shaft"
-	var sh_sb := StyleBoxFlat.new()
-	sh_sb.bg_color = Color("e2c18b")
-	sh_sb.set_corner_radius_all(7)
-	sh_sb.set_border_width_all(2)
-	sh_sb.border_color = Color("78583a")
-	shaft.add_theme_stylebox_override("panel", sh_sb)
-	shaft.position = Vector2(9, 8)
-	shaft.size = Vector2(16, 108)
-	shaft.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lever.add_child(shaft)
-	# 红球头
-	var knob := Panel.new()
-	knob.name = "Knob"
-	var kn_sb := StyleBoxFlat.new()
-	kn_sb.bg_color = Color("af3f2d")
-	kn_sb.set_corner_radius_all(15)
-	kn_sb.set_border_width_all(3)
-	kn_sb.border_color = Color("541b13")
-	knob.add_theme_stylebox_override("panel", kn_sb)
-	knob.position = Vector2(1, 0)
-	knob.size = Vector2(32, 32)
-	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lever.add_child(knob)
-	# 标签
-	var lbl := _label(lever, "重摇", 12, Color("f7dcad"))
-	lbl.position = Vector2(0, 128)
-	lbl.size = Vector2(36, 18)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lever.set_meta("pull", 0.0)   # 压杆偏移 px（动画驱动，_draw_pixels 读取）
+	lever.draw.connect(func(): _draw_lever_pixels(lever))
 	# 点击：压杆动画 + 重摇
 	lever.pressed.connect(func():
 		_lever_pull_anim(lever)
@@ -399,16 +408,39 @@ func _build_lever(wrap: Control) -> void:
 		Game.reroll())
 
 
-## 拉杆压下回弹（shaft/knob 下移 16px → 弹回）
+## 拉杆像素件绘制（draw_rect 块面叠：槽道/杆身/六段红球/重摇墨牌）
+func _draw_lever_pixels(lever: Button) -> void:
+	var x := lever.size.x * 0.5
+	var pull := float(lever.get_meta("pull", 0.0))
+	var y := 22.0 + pull + (16.0 if board_lock else 0.0)
+	# 方槽（墨壳 + 深膛）
+	lever.draw_rect(Rect2(x - 7, 34, 14, 58), Color("191410"))
+	lever.draw_rect(Rect2(x - 5, 36, 10, 54), Color("352619"))
+	# 矩形杆身（墨芯 + 黄铜面）
+	lever.draw_rect(Rect2(x - 6, y, 12, 100 - y), Color("191410"))
+	lever.draw_rect(Rect2(x - 4, y, 8, 98 - y), Color("c7a16b"))
+	# 块面球：6 段矩形叠出圆形轮廓（深红底 + 亮红面 + 左上高光）
+	var rows := [[9.0, 0.0], [13.0, 3.0], [15.0, 6.0], [15.0, 9.0], [13.0, 12.0], [9.0, 15.0]]
+	for r in rows:
+		lever.draw_rect(Rect2(x - r[0] / 2 - 2, y - 2 + r[1], r[0] + 4, 5), Color("53251c"))
+	for r in rows:
+		lever.draw_rect(Rect2(x - r[0] / 2, y - 2 + r[1], r[0], 5), Color("b84d38"))
+	lever.draw_rect(Rect2(x - 5, y + 1, 4, 3), Color("e18961"))
+	# 「重摇」墨牌金字（评审：文字不得裸放无装饰框）
+	lever.draw_rect(Rect2(x - 17, 118, 34, 22), Color("191410"))
+	lever.draw_rect(Rect2(x - 15, 120, 30, 18), Color("3d372d"))
+	lever.draw_string(get_theme_default_font(), Vector2(x - 15, 133), "重摇", HORIZONTAL_ALIGNMENT_CENTER, 30, 13, Color("e8c96a"))
+
+
+## 拉杆压下回弹（pull 偏移 0→16→0，逐帧重绘像素件）
 func _lever_pull_anim(lever: Button) -> void:
-	var shaft: Control = lever.get_node("Shaft")
-	var knob: Control = lever.get_node("Knob")
 	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(shaft, "position:y", 24.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(knob, "position:y", 16.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.chain().tween_property(shaft, "position:y", 8.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(knob, "position:y", 0.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(v: float):
+		lever.set_meta("pull", v)
+		lever.queue_redraw(), 0.0, 16.0, 0.10)
+	tw.tween_method(func(v: float):
+		lever.set_meta("pull", v)
+		lever.queue_redraw(), 16.0, 0.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 var selected_cell := -1  # 选中的行为卡格（-1 无）
@@ -513,6 +545,18 @@ func _section_card(parent: Control, title: String) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 5)
 	card.add_child(v)
 	_label(v, title, 12, Color("9e711c"))
+	# v8：羊皮纸卡角铆钉（重设计稿手账夹页感；draw 零素材，加在内容之上）
+	var rivets := Control.new()
+	rivets.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rivets.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rivets.draw.connect(func():
+		var w := card.size.x
+		var h := card.size.y
+		var dk := Color("8a6a3c")
+		for p in [Vector2(3, 3), Vector2(w - 7, 3), Vector2(3, h - 7), Vector2(w - 7, h - 7)]:
+			rivets.draw_rect(Rect2(p, Vector2(4, 4)), dk))
+	rivets.resized.connect(rivets.queue_redraw)
+	card.add_child(rivets)
 	return v
 
 
@@ -569,9 +613,12 @@ func _build_right(right: Control) -> void:
 	event_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	event_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var q_body := _duo_box(duo, "📋 督导工单", 62)
-	var quest_lbl := _label(q_body, "（本周没有任务）", 12, Color("4b463c"))
+	q_body.add_theme_constant_override("separation", 6)   # v4 改4':行间距放宽,三级层级可扫读
+	var quest_title := _label(q_body, "", 13, Color("c9403a"))   # v4 改4':章目标砖红加粗级
+	var quest_lbl := _label(q_body, "（本周没有任务）", 12, Color("25211a"))   # 条件正文墨色级
 	quest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	quest_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var quest_reward := _label(q_body, "", 13, Color("b9831f"))   # 奖励金色级（扫视 3 秒定位）
 	var quest_hb := HBoxContainer.new()
 	quest_hb.alignment = BoxContainer.ALIGNMENT_END
 	q_body.add_child(quest_hb)
@@ -599,6 +646,8 @@ func _build_right(right: Control) -> void:
 	bubble.set_meta("lbl", bubble_lbl)
 	right.set_meta("event_lbl", event_lbl)
 	right.set_meta("quest_lbl", quest_lbl)
+	right.set_meta("quest_title", quest_title)
+	right.set_meta("quest_reward", quest_reward)
 	right.set_meta("quest_hb", quest_hb)
 	right.set_meta("bubble", bubble)
 	right.set_meta("pool_lbl", pool_lbl)
@@ -769,7 +818,7 @@ func _itemrow_refresh(right: Control) -> void:
 		draw_card.text = "🎲 再抽\n（%d 积分）" % int(Game.F.DRAW_PRICE)
 	else:
 		draw_card.text = "🎲 再抽\n（需 %d 积分）" % int(Game.F.DRAW_PRICE)
-	draw_card.add_theme_font_size_override("font_size", 12)
+	draw_card.add_theme_font_size_override("font_size", 13)   # v4 改6：首要行动点放大强调
 	draw_card.add_theme_color_override("font_color", Color("2a2109"))
 	draw_card.add_theme_color_override("font_hover_color", Color("2a2109"))
 	draw_card.add_theme_color_override("font_pressed_color", Color("2a2109"))
@@ -799,7 +848,7 @@ func _itemrow_refresh(right: Control) -> void:
 	draw_card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	draw_card.disabled = true if s.get("settled") else false
 	draw_card.tooltip_text = "定向抽取：重摇行为落位（每周 1 次免费，之后 20 积分/次）"
-	draw_card.custom_minimum_size = Vector2(96, 56)
+	draw_card.custom_minimum_size = Vector2(104, 60)   # v4 改6：核心行动点扩尺寸
 	draw_card.pressed.connect(_on_draw_pressed)
 	row.add_child(draw_card)
 	right.set_meta("draw_card", draw_card)
@@ -1033,27 +1082,26 @@ func _consume_refresh(right: Control) -> void:
 
 # ---- 旁白条（V14 Z5：旁白文本 + 点击跳过 + 换课/指南/结算/下一周——原 BottomDock 并流）----
 func _build_narrbar(bar: Control) -> void:
+	# v4 改5：深褐半透明旁白条（评审 P1#6：浅米底淹没文字→深底米白字对比 7:1+，地府黑色幽默氛围）
 	var nb_sb := StyleBoxFlat.new()
-	nb_sb.bg_color = Color("f5ecd0")
-	nb_sb.set_corner_radius_all(9)
+	nb_sb.bg_color = Color(0.16, 0.14, 0.11, 0.88)
+	nb_sb.set_corner_radius_all(8)
 	nb_sb.set_border_width_all(2)
-	nb_sb.border_color = Color("25211a")
+	nb_sb.border_color = Color("191410")
 	nb_sb.content_margin_left = 14
 	nb_sb.content_margin_right = 10
 	nb_sb.content_margin_top = 4
 	nb_sb.content_margin_bottom = 4
-	nb_sb.shadow_color = Color(0.43, 0.33, 0.2, 0.9)
-	nb_sb.shadow_size = 3
 	bar.add_theme_stylebox_override("panel", nb_sb)
 	var hb := HBoxContainer.new()
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hb.add_theme_constant_override("separation", 8)
 	bar.add_child(hb)
-	var text := _label(hb, "阳光洒进教室……", 14)
+	var text := _label(hb, "阳光洒进教室……", 13, Color("f3eee2"))
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var tip := _label(hb, "点击跳过", 10, Color("b0a486"))
+	var tip := _label(hb, "点击跳过", 11, Color("e8c96a"))
 	tip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# V11 R11-1/B6：高一换课按钮（系统建议：最多课时科 → 最少科平衡化）
 	var swap_btn := _button(hb, "🗓 换课", 12, Color("2b9367"), Color("f7fff9"))
@@ -1131,6 +1179,7 @@ func _board_spin_anim() -> void:
 	if board_lock:
 		return
 	board_lock = true
+	_lever_redraw()   # v4 改8：锁盘期拉杆像素件下垂态
 	_sfx("spin", -8.0)   # B33：轮盘棘轮音
 	for i in range(board_cells.size()):
 		var c: Control = board_cells[i]
@@ -1155,7 +1204,16 @@ func _board_spin_anim() -> void:
 			tw2.tween_property(c, "scale", Vector2(1.06, 1.06), 0.15).from(Vector2(0.9, 0.9)) \
 				.set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			tw2.tween_property(c, "scale", Vector2.ONE, 0.12).set_delay(delay + 0.15))
-	tw.chain().tween_callback(func(): board_lock = false)
+	tw.chain().tween_callback(func():
+		board_lock = false
+		_lever_redraw())
+
+
+## 拉杆像素件重绘（board_lock 状态切换时同步下垂/回位）
+func _lever_redraw() -> void:
+	var lv := get_node_or_null("Lever")
+	if lv != null:
+		lv.queue_redraw()
 
 
 # ---- 剧场带（V14 Z4：根级独立区 1248×204——宽幅教室背景 + 演出叠层；点击跳过）----
@@ -1171,10 +1229,13 @@ func _build_theater(box: Control) -> void:
 	box.add_theme_stylebox_override("panel", th_sb)
 	box.clip_contents = true
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
-	# 宽幅舞台：满员教室背景（godot/assets/classroom_bg.png，B32 生图资产）+ 轻压暗 + 演出叠层
-	if ResourceLoader.exists("res://assets/classroom_bg.png"):
+	# 宽幅舞台：满员教室背景（v4b：classroom_wide.png i2i 去烤字宽幅全景，回退 classroom_bg）+ 轻压暗 + 演出叠层
+	var wide_path := "res://assets/classroom_wide.png"
+	if not ResourceLoader.exists(wide_path):
+		wide_path = "res://assets/classroom_bg.png"
+	if ResourceLoader.exists(wide_path):
 		var bg := TextureRect.new()
-		bg.texture = load("res://assets/classroom_bg.png")
+		bg.texture = load(wide_path)
 		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1251,11 +1312,14 @@ func _spawn_stage_banner(l: Dictionary, body: Control) -> void:
 	b.add_theme_color_override("font_color", Color("fff6e0") if bad else Color("4a3a10"))
 	wrap.add_child(b)
 	body.add_child(wrap)
-	# 顶部居中（anchor 方式——无需等布局算宽）
+	# 底部居中（评审 P2#7：顶部大飘带压角色上半身 → 下移至腰部以下；anchor 方式无需等布局算宽）
 	wrap.anchor_left = 0.5
 	wrap.anchor_right = 0.5
+	wrap.anchor_top = 1.0
+	wrap.anchor_bottom = 1.0
 	wrap.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	wrap.offset_top = 10.0
+	wrap.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	wrap.offset_bottom = -6.0
 	_auto_free_after(wrap, 2.8)
 
 
@@ -1530,12 +1594,18 @@ func _build_school(layer: Control) -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	card.add_child(vb)
+	var pad_top := Control.new()   # v6：内容垂直居中 + CTA 沉底
+	pad_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(pad_top)
 	_label(vb, "🏫 升学选校", 22)
 	_label(vb, "按总分与单科门槛报考；校风加成将影响下一学段", 12, Color("857c6d"))
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 6)
 	vb.add_child(list)
 	layer.set_meta("list", list)
+	var pad_mid := Control.new()
+	pad_mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(pad_mid)
 	var confirm_row := HBoxContainer.new()
 	vb.add_child(confirm_row)
 	var confirm_btn := _button(confirm_row, "确认报考 →", 15, Color("b83730"), Color("fffdf8"))
@@ -1613,12 +1683,16 @@ func _build_track(layer: Control) -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
+	var pad_top := Control.new()   # v6：内容垂直居中 + CTA 沉底
+	pad_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(pad_top)
 	_label(vb, "🧭 高二选科 · 3+1+2", 22)
 	_label(vb, "物/史二选一（首选）+ 再选两门；影响课表与高考计分；高二内可改 1 次（20 积分）", 12, Color("857c6d"))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vb.add_child(grid)
 	var icons := {"physics": "🧲 物理", "history": "🏛️ 历史", "chemistry": "⚗️ 化学", "politics": "⚖️ 政治", "biology": "🧬 生物", "geography": "🗺️ 地理"}
 	var sel_store: Array = []
@@ -1633,6 +1707,9 @@ func _build_track(layer: Control) -> void:
 				sel_store.erase(sid)
 			_refresh_track_btns(layer))
 	layer.set_meta("grid", grid)
+	var pad_mid := Control.new()
+	pad_mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(pad_mid)
 	var confirm_btn := _button(vb, "确认选科 →", 15, Color("b83730"), Color("fffdf8"))
 	confirm_btn.pressed.connect(func():
 		var r: Dictionary = Game.set_track((layer.get_meta("sel") as Array).duplicate())
@@ -2061,10 +2138,15 @@ func _build_result(layer: Control) -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	card.add_child(vb)
+	var pad_top := Control.new()   # v6：内容垂直居中 + CTA 沉底（消大段假空白）
+	pad_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(pad_top)
 	var title := _label(vb, "", 22)
-	var detail := _label(vb, "", 14, Color("4b463c"))
-	detail.custom_minimum_size = Vector2(1000, 360)
+	var detail := _label(vb, "", 14, Color("4b463c"))   # v6：取消 360 强制高（短内容时曾致大段假空白）
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var pad_mid := Control.new()
+	pad_mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(pad_mid)
 	var after_btn := _button(vb, "继续 →", 16, Color("b83730"), Color("fffdf8"))
 	layer.set_meta("title", title)
 	layer.set_meta("detail", detail)
@@ -2182,7 +2264,7 @@ func _build_methods(layer: Control) -> void:
 	_label(head, "🧭 方法 · 习惯", 22)
 	var slots_lbl := _label(head, "", 14, Color("9e711c"))
 	slots_lbl.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_label(vb, "方法位于盘外技能树：满足组合条件自动解锁；佩戴后进入四角获得盘内倍率，未佩戴只保留盘外小加成。", 12, Color("857c6d"))
+	_label(vb, "方法位于盘外技能树：满足组合条件自动解锁；佩戴后全局生效（无盘内落位门槛）。", 12, Color("857c6d"))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(scroll)
@@ -2248,7 +2330,7 @@ func _methods_refresh(layer: Control) -> void:
 	for nid in negs:
 		habit_flow.add_child(_habit_chip(str(nid), false))
 	if habits.is_empty() and negs.is_empty():
-		_label(habit_flow, "（还没有习惯——外圈行为与课时相邻积累点亮）", 12, Color("857c6d"))
+		_label(habit_flow, "（还没有习惯——长期行为落盘即累计点亮）", 12, Color("857c6d"))
 
 
 ## 习惯 chip（对齐池子 chips 样式；正向绿/负向红，悬停出描述）
@@ -2301,8 +2383,18 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	row.add_child(hb)
-	var icon := _label(hb, str(m.get("icon", "")), 22)
-	icon.custom_minimum_size = Vector2(34, 0)
+	var mtex := _icon_tex("methods", id)   # v9：方法像素图标
+	if mtex != null:
+		var mtr := TextureRect.new()
+		mtr.texture = mtex
+		mtr.custom_minimum_size = Vector2(30, 30)
+		mtr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mtr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mtr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(mtr)
+	else:
+		var icon := _label(hb, str(m.get("icon", "")), 22)
+		icon.custom_minimum_size = Vector2(34, 0)
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(mid)
@@ -2528,7 +2620,7 @@ func _shop_refresh(layer: Control) -> void:
 	var s: Dictionary = Game.state
 	(layer.get_meta("sp_lbl") as Label).text = "积分 %d" % int(s.get("sp", 0.0))
 	var size: Dictionary = F.bag_size(s)
-	(layer.get_meta("sub_lbl") as Label).text = "背包 Lv%d（%d×%d）· 装备触底边出口行才生效" % [
+	(layer.get_meta("sub_lbl") as Label).text = "背包 Lv%d（%d×%d）· 装备摆放即常驻生效" % [
 		int(s.get("bag", {}).get("level", 0)), int(size.w), int(size.h)]
 	# 分区按钮列
 	var secs: VBoxContainer = layer.get_meta("secs")
@@ -2582,13 +2674,27 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 	sb.bg_color = Color("fffdf8")
 	sb.set_corner_radius_all(10)
 	sb.set_border_width_all(2)
-	sb.border_color = Color("d2cdc0")
+	sb.border_color = Color("a8946f")   # v6：行轮廓加深可读
 	row.add_theme_stylebox_override("panel", sb)
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	row.add_child(hb)
-	var icon := _label(hb, str(def.get("icon", "")), 22)
-	icon.custom_minimum_size = Vector2(34, 0)
+	var itex := _icon_tex("equips", id)   # v9：物品像素图标（equips→consumables→family 回退）
+	if itex == null:
+		itex = _icon_tex("consumables", id)
+	if itex == null:
+		itex = _icon_tex("family", id)
+	if itex != null:
+		var itr := TextureRect.new()
+		itr.texture = itex
+		itr.custom_minimum_size = Vector2(30, 30)
+		itr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		itr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		itr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(itr)
+	else:
+		var icon := _label(hb, str(def.get("icon", "")), 22)
+		icon.custom_minimum_size = Vector2(34, 0)
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(mid)
@@ -2692,8 +2798,22 @@ func _shop_sell_row(layer: Control, id: String) -> Control:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	row.add_child(hb)
-	var icon := _label(hb, str(def.get("icon", "")), 22)
-	icon.custom_minimum_size = Vector2(34, 0)
+	var stex := _icon_tex("consumables", id)   # v9：像素图标（consumables→equips→family 回退）
+	if stex == null:
+		stex = _icon_tex("equips", id)
+	if stex == null:
+		stex = _icon_tex("family", id)
+	if stex != null:
+		var str2 := TextureRect.new()
+		str2.texture = stex
+		str2.custom_minimum_size = Vector2(30, 30)
+		str2.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		str2.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		str2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(str2)
+	else:
+		var icon := _label(hb, str(def.get("icon", "")), 22)
+		icon.custom_minimum_size = Vector2(34, 0)
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(mid)
@@ -2726,6 +2846,9 @@ func _build_bag(layer: Control) -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	card.add_child(vb)
+	var pad_top := Control.new()   # v5/v6：内容垂直居中（空包时下半不再整块空白）
+	pad_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(pad_top)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 16)
 	vb.add_child(head)
@@ -2733,10 +2856,13 @@ func _build_bag(layer: Control) -> void:
 	var bag_lbl := _label(head, "", 13, Color("857c6d"))
 	var grid_holder := VBoxContainer.new()
 	vb.add_child(grid_holder)
-	_label(vb, "底边绿框 = 出口行：装备任意格触底才生效；双击装备任一格取回", 11, Color("857c6d"))
+	_label(vb, "装备摆放进背包即常驻生效；双击装备任一格取回", 11, Color("857c6d"))
 	var stash_hb := HBoxContainer.new()
 	stash_hb.add_theme_constant_override("separation", 8)
 	vb.add_child(stash_hb)
+	var pad_mid := Control.new()
+	pad_mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(pad_mid)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 12)
 	vb.add_child(foot)
@@ -2879,8 +3005,19 @@ func _bag_refresh(layer: Control) -> void:
 		tv.add_theme_constant_override("separation", 0)
 		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tray.add_child(tv)
-		var tic := _label(tv, str(d.get("icon", "?")), 24 if ih > 1 else 16)
-		tic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var btex := _icon_tex("equips", uid)   # v11：背包托盘像素图标（uid=装备 id）
+		if btex != null:
+			var btr := TextureRect.new()
+			btr.texture = btex
+			btr.custom_minimum_size = Vector2(30, 30)
+			btr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			btr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			btr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			btr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			tv.add_child(btr)
+		else:
+			var tic := _label(tv, str(d.get("icon", "?")), 24 if ih > 1 else 16)
+			tic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var tnm := _label(tv, "%s %d×%d" % [str(d.get("name", uid)), iw, ih], 10, Color("4b463c"))
 		tnm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		board.add_child(tray)
@@ -2953,7 +3090,7 @@ func _refresh() -> void:
 	(top.get_meta("stage_lbl") as Label).text = "序章\n· 第%s世" % str(int(Game.meta.get("life", 1))) if str(s.get("phase")) == "story" else "%s\n第%s周/共%s · 第%s世" % [
 		Game.F.stage_of(s).get("name", ""), str(int(s.get("round", 0))), str(int(s.get("maxRound", 0))), str(int(Game.meta.get("life", 1)))]
 	var st: Dictionary = s.get("stats", {})
-	# V14 胶囊顶栏——数值横排（越阈数值砖红：体≤35/脑<30/情<30/压≥65，burnout 同源阈值）
+	# v4 纸面胶囊顶栏——墨字（越阈深红 b83730：体≤35/脑<30/情<30/压≥65，burnout 同源阈值）
 	var stat_lbls: Array = top.get_meta("stat_lbls")
 	var stat_vals: Array = [int(st.get("stamina", 0)), int(st.get("brain", 0)), int(st.get("mood", 0)), int(st.get("stress", 0)), int(st.get("efficiency", 0))]
 	var stat_warn: Array = [
@@ -2962,7 +3099,7 @@ func _refresh() -> void:
 	for i in range(stat_lbls.size()):
 		var sl: Label = stat_lbls[i]
 		sl.text = str(stat_vals[i])
-		sl.add_theme_color_override("font_color", Color("ff8a7a") if stat_warn[i] else Color("f2e8d0"))
+		sl.add_theme_color_override("font_color", Color("b83730") if stat_warn[i] else Color("25211a"))
 	(top.get_meta("res_lbl") as Label).text = str(int(s.get("sp", 0)))
 	var sub_lbls: Array = top.get_meta("sub_lbls")
 	(sub_lbls[0] as Label).text = str(int(s.get("thinking", 0)))
@@ -2978,17 +3115,26 @@ func _refresh() -> void:
 	var qo = s.get("questOffer")
 	var qst = s.get("quest")
 	var quest_lbl: Label = right.get_meta("quest_lbl")
+	var quest_title: Label = right.get_meta("quest_title")
+	var quest_reward: Label = right.get_meta("quest_reward")
 	var quest_hb: HBoxContainer = right.get_meta("quest_hb")
 	# B29b 单屏纪律：无待选任务时收掉按钮行（卡片折叠，右栏任何状态不出滚动条）
 	quest_hb.visible = qo != null
 	if qo != null:
 		var q: Dictionary = Game.F.QUESTS.get(str(qo), {})
-		quest_lbl.text = "%s %s\n%s\n奖励：%s" % [str(q.get("icon")), str(q.get("name")), str(q.get("desc")), str(q.get("rewardText"))]
+		# v4 改4'：三级层级——章目标砖红 / 条件正文墨 / 奖励金加粗（玩家扫视 3 秒定位奖励）
+		quest_title.text = "%s 章目标：%s" % [str(q.get("icon")), str(q.get("name", ""))]
+		quest_lbl.text = str(q.get("desc", ""))
+		quest_reward.text = "◆ 奖励：%s" % str(q.get("rewardText"))
 	elif qst is Dictionary and qst.get("accepted"):
 		var q: Dictionary = Game.F.QUESTS.get(str(qst.get("id")), {})
-		quest_lbl.text = "✅ 进行中：%s" % str(q.get("name", ""))
+		quest_title.text = "✅ 进行中"
+		quest_lbl.text = str(q.get("name", ""))
+		quest_reward.text = "◆ 奖励：%s" % str(q.get("rewardText"))
 	else:
+		quest_title.text = ""
 		quest_lbl.text = "（本周没有待选任务）"
+		quest_reward.text = ""
 	# B32：考试进度并入小剧场头行（_stage_head_refresh），流水卡退役
 	# 棋盘
 	var board: Array = s.get("board", [])
@@ -3012,9 +3158,12 @@ func _refresh() -> void:
 				if steps is Array and not (steps as Array).is_empty():
 					# B28：逐格连锁演出跑完再接演算带流水；若期间已进未结算新周（headless verify 快进路径），
 					# 保持演出带稳态不补播旧流水（真实游玩中演出层挡输入，结算态不可能被推进）
-					settle_playback.play(steps, board_cells, func():
+					var cb := func():
 						if Game.state.get("settled"):
-							_play_stage(ls.lines), ls)   # V14 v2：summary 传第 4 参——收尾盘中央金色汇总飘字（totalExp/spGain）
+							_play_stage(ls.lines)
+					# V14 v2：summary 第 4 参——收尾盘中央金色汇总飘字（totalExp/spGain）。
+					# 修：cab9b47 曾把「, ls)」错落进 lambda 体（parse 恰好平衡），summary 从未传入→飘字哑火
+					settle_playback.play(steps, board_cells, cb, ls)
 				else:
 					_play_stage(ls.lines)   # exam 或无数据时原行为不变
 	# 序章层

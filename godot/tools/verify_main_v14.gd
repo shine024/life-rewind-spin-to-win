@@ -283,12 +283,13 @@ func _quit(fails: Array[String]) -> void:
 
 
 # ---- 工具 ----
-## 胶囊 pill：PanelContainer + 圆角 ≥10 深底样式（V14 .pill：圆角 13 深褐半透明）
+## 胶囊 pill：PanelContainer + 描边样式。V14 v4 改2 起为纸面墨描边像素胶囊（圆角 4 + 2px 墨边），
+## 识别条件同步为「圆角 ≥4 且描边 ≥2」（仍强约束胶囊有描边轮廓，旧深褐胶囊亦兼容）
 func _count_pills(c: Node) -> int:
 	var n := 0
 	if c is PanelContainer:
 		var sb := (c as PanelContainer).get_theme_stylebox("panel")
-		if sb is StyleBoxFlat and (sb as StyleBoxFlat).corner_radius_top_left >= 10:
+		if sb is StyleBoxFlat and (sb as StyleBoxFlat).corner_radius_top_left >= 4 and (sb as StyleBoxFlat).border_width_top >= 2:
 			n += 1
 	for ch in c.get_children():
 		n += _count_pills(ch)
