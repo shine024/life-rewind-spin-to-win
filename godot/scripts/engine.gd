@@ -6,8 +6,9 @@ extends RefCounted
 
 # ============ 可调参数（冻结数值） ============
 const VERSION := 10   # V14 v2 全随机盘面：盘结构/方法/习惯/装备语义变更，旧档不兼容（boot 侧按版本拒载开新世）
-const FULL_SCORE := 1000.0 # 语数英各 1000，总分 3000
-const SP_PER_EXP := 2.0
+const FULL_SCORE := 300.0 # B27 口径换算：单科基准 300（总分 900 = 海南 900 分制同构；出分同步 ×EXAM_SCORE_SCALE，比率/分档逐位不变）
+const EXAM_SCORE_SCALE := 0.3 # B27 口径换算：与 FULL_SCORE 1000→300 等比配对（300/1000），档线比率不受影响
+const SP_PER_EXP := 1.4 # B27 平衡批：2.0→1.4——SP 产出乘区收紧（晚期通胀主阀；报告 P2-11 建议口径）
 const EXAM_ROUNDS := 6
 const SHOP_EVERY := 4
 const WEEK_EVENT_RATE := 0.35
@@ -15,8 +16,9 @@ const NEG_EVENT_RATE := 0.15
 const PREP_MAX := 20.0
 const PREP_SPRINT_COST := 3.0
 const DRAW_FREE_PER_WEEK := 3 # V11 R11-6：每周免费定向抽取 3 次
-const DRAW_PRICE := 20
+const DRAW_PRICE := 30 # B27 平衡批：20→30——晚期消费口（抽取/重摇单价上调，积压积分转化为实际消耗）
 const BOSS_MATH_WEIGHT := 2.0 # 期末 Boss：数学题刷新权重 ×2
+const EXAM_STAKES := {"gaokao": 0.75, "zhongkao": 0.435} # B27 平衡批：大考难度系数（中考 0.435≈现实普高分流率→落榜复起链=comeback/relapse 活性；高考 0.75→普通本科/国际/落榜三带全开；smart 高位不受影响）
 const OUTER_SLOTS := 12
 const DAILY_PLAY_CELLS := 3
 const OFFER_COUNT := 3
@@ -675,7 +677,7 @@ func v2_spawn_weights(state: Dictionary) -> Dictionary:
 			w[k] = float(w[k]) + float(V2_ITEM_SPAWN[str(p.get("id"))][k])
 	# 习惯盘外驱动：已点亮习惯 +gen；负面固化 +play（更多玩耍/负向机会）
 	var habits: Array = state.get("habits") if state.get("habits") is Array else []
-	w.gen += 0.05 * float(habits.size())
+	w.gen += 0.08 * float(habits.size()) # B27 平衡批：习惯盘外驱动 0.05→0.08（试玩 P2-13：0.05 单盘不可感知）
 	var negs: Array = state.get("negativeHabits") if state.get("negativeHabits") is Array else []
 	w.play += 0.05 * float(negs.size())
 	return w
@@ -1005,6 +1007,10 @@ func bag_effects(state: Dictionary) -> Dictionary:
 		# V14 v2：装备常驻驱动——摆放即生效（原「触底边出口行」门槛废除；h 保留供装备校验）
 		var _unused_depth := h
 		var fx: Dictionary = d.get("fx") if d.get("fx") is Dictionary else {}
+		# B27 死链修复（seat 同类）：aiTablet 数据缺 replace fx → grind 玩耍格永不生成 → grind 爱好/夜枭链不可达。
+		# 引擎侧补默认替换率（desc「每回合自动 1 格玩耍变刷题机」既有语义走通；data 字节门不动）
+		if p.id == "aiTablet" and not (fx.get("replace") is Dictionary):
+			fx = {"replace": {"grind": 0.35}}
 		if fx.get("replace") is Dictionary:
 			for k in fx.replace:
 				out.replace[k] = r2(_or0(out.replace.get(k)) + float(fx.replace[k]))
@@ -1716,7 +1722,7 @@ func land_behaviors(state: Dictionary, rng: Callable) -> void:
 	var taken := {}
 	var ni := 0
 	var pi := 0
-	var neg_landed := 0 # B27 平衡旋钮：负向每周最多落 2 张，多出的留在池里（可被订正贴/错题本清除）
+	var neg_landed := 0 # 负向落位上限保持 2（B27 平衡批实测：→1 会让负面堆积在池、触发清除 10 张/周截断，固化反而加速——回滚）
 	for card in pool:
 		var def2: Dictionary = ANSWER_BEHAVIORS.get(str(card.id), {}) if state.phase == "exam" else BEHAVIORS.get(str(card.id), {})
 		var is_neg2: bool = (str(def2.get("kind")) == "negative") if state.phase == "exam" else (not def2.get("positive", false))
@@ -3004,7 +3010,7 @@ func apply_daily(state: Dictionary, summary: Dictionary) -> void:
 			sleep_n += 1
 	state.counters.nightStreak = _or0(state.counters.get("nightStreak")) + 1.0 if grind_n >= 2 else 0.0
 	state.counters.earlySleepStreak = _or0(state.counters.get("earlySleepStreak")) + 1.0 if sleep_n >= 1 else 0.0
-	if not state.negativeHabits.has("nightOwl") and _or0(state.counters.get("nightStreak")) >= 3.0:
+	if not state.negativeHabits.has("nightOwl") and _or0(state.counters.get("nightStreak")) >= 2.0: # B27 平衡批：夜枭固化周数 3→2（负面第 4 通道活性；自愈条件不动）
 		state.negativeHabits.append("nightOwl")
 		state.counters.nightStreak = 0.0
 		state.roundNotes.append({"type": "negative", "text": "💢 负面固化：「熬夜成瘾」——效率 -5%，连续 3 周早睡可自愈", "tone": "bad"})
@@ -3186,7 +3192,7 @@ func stat_mods(st: Dictionary) -> Dictionary:
 	return {
 		"brain": r2(max(0.5, float(st.brain) / 50.0)),
 		"mood": 1.2 if float(st.mood) >= (60.0 if (st.get("track") is Array and (st.track as Array).has("history")) else 70.0) else (0.8 if float(st.mood) < (25.0 if (st.get("track") is Array and (st.track as Array).has("history")) else 30.0) else 1.0), # V11 R11-1 选科分叉：历史生心情阈值放宽（调用方传整个 state，st.track 可用）
-		"stress": ((0.9 if float(_or0(st.get("burnout"))) >= 3.0 else 0.8) if float(st.stress) > 70.0 else 1.0), # V12 平衡微调：透支卷王意志（带病上阵）
+		"stress": ((0.9 if float(_or0(st.get("burnout"))) >= 3.0 else 0.65) if float(st.stress) > 55.0 else 1.0), # B27 平衡批：高压折损阈值 70→55、系数 0.8→0.65——累进（高压弱局多扣、档位下移；低压力局不碰；透支豁免 ×0.9 保持）
 		"stamina": ((0.9 if float(_or0(st.get("burnout"))) >= 3.0 else 0.8) if float(st.stamina) < 30.0 else 1.0),
 	}
 
@@ -3394,7 +3400,7 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 		var behavior_mult := 0.0 if qm.skip else float(qm.mult)
 		var sprint_mult: float = _or(state.exam.get("sprintMult"), 1.1)
 		var sprint := sprint_mult if sprint_subject == q.subject else 1.0
-		var raw: float = r1(float(q.base) * sprint * k_coeff * thinking_mult * logic_mult * stat_mod * method_mult * habit_mult * behavior_mult)
+		var raw: float = r1(float(q.base) * sprint * float(EXAM_STAKES.get(str(_or(state.get("examType"), "final")), 1.0)) * EXAM_SCORE_SCALE * k_coeff * thinking_mult * logic_mult * stat_mod * method_mult * habit_mult * behavior_mult)
 		var remaining: float = max(0.0, r1(FULL_SCORE - float(temp_scores[q.subject])))
 		var gain: float = r1(min(raw, remaining))
 		temp_scores[q.subject] = r1(min(FULL_SCORE, float(temp_scores[q.subject]) + gain))
@@ -3641,7 +3647,7 @@ func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 		reclaim_hand(state) # V11 R11-2：结算后手牌/盘上行为回池
 		state.sessionLog.append({"round": state.round, "title": "第 %s 周 · 课程周结算" % str(int(state.round)), "lines": summary.lines, "summary": {"totalExp": summary.totalExp, "spGain": summary.spGain, "statDelta": summary.statDelta, "thinkingGain": summary.thinkingGain, "gains": summary.gains}})
 		# V12 R12-1 透支暗线：压力 ≥65 或体力 ≤35 的周 +1（封顶 7）——B13 阈值；B21 排查：原行 if false and A or B 因优先级只剩旧阈值 75/30 且 burnout 恒 0（与 web 2550 同构修复）
-		if float(state.stats.stress) >= 65.0 or float(state.stats.stamina) <= 35.0:
+		if float(state.stats.stress) >= 50.0 or float(state.stats.stamina) <= 35.0: # B27 平衡批：压力周线 65→50（驻留实测校准：同阶段 3 周驻留 random ~20%/smart ~0——压力通道复活为透支第二源，burnoutDead 不超线）
 			state.burnout = minf(7.0, float(_or0(state.get("burnout"))) + 1.0)
 		# V11 R11-6：每 4 周阶段周薪 +20（可预期收入）
 		if int(state.round) % 4 == 0:
@@ -4412,12 +4418,12 @@ func compute_result(state: Dictionary) -> Dictionary:
 		if is_gaokao_makeup:
 			for t2 in GAOKAO_TIERS:
 				if float(t2.get("rank", 1.0)) == 1.0:
-					pass_line = float(t2.get("minRatio", 0.16)) * 0.95 # 本科线 95 折；V12 B20 修复：比率不做 r1 舍入（与 engine.js 同构）
+					pass_line = float(t2.get("minRatio", 0.16)) * 1.8 # B27 平衡批：高考补考线 ×0.95→×1.8（本科线溢价——补考更严→专科保底档 zhuanke 活性）
 					break
 		else:
 			for t2 in TIERS.grades:
 				if float(t2.get("rank", 0.0)) == 1.0:
-					pass_line = r1(float(t2.get("minRatio", 0.1)) * 0.9)
+					pass_line = r1(float(t2.get("minRatio", 0.1)) * 2.5) # B27 平衡批：中考补考线 ×0.9→×2.5（补考非自动过关→真留存→retained==1 复起链=comeback/relapse 活性）
 					break
 		var mk: Array = []
 		for t2 in TIERS.grades:
@@ -4591,7 +4597,7 @@ func compute_academic(state: Dictionary) -> float:
 
 
 func compute_life_score(state: Dictionary, uni_rank) -> float:
-	var uni_w_table := [0.0, 22.0, 30.0, 36.0, 40.0]
+	var uni_w_table := [0.0, 22.0, 32.0, 38.0, 40.0] # B27 平衡批：985 36→38、重点 30→32（lifeScore 上探，judge 通道活性）
 	var uni_w: float = _or(uni_w_table[int(clamp(_or0(uni_rank), 0.0, 4.0))], 20.0)
 	var academic := compute_academic(state)
 	var habit_n: float = float(state.get("habits", []).size())
@@ -4601,7 +4607,7 @@ func compute_life_score(state: Dictionary, uni_rank) -> float:
 	var neg_penalty: float = clamp(neg_n * 20.0, 0.0, 60.0)
 	var track: Array = state.get("track") if state.get("track") is Array else []
 	var track_match := 100.0 if track.size() == 3 else 40.0
-	return clamp(js_round(uni_w + academic * 0.28 + habit_n * 1.3 + pers_match * 0.1 + (100.0 - neg_penalty) * 0.1 + track_match * 0.05), 0.0, 100.0)
+	return clamp(js_round(uni_w + academic * 0.28 + habit_n * 1.5 + pers_match * 0.1 + (100.0 - neg_penalty) * 0.1 + track_match * 0.05), 0.0, 100.0) # B27 平衡批：习惯权重 1.3→1.5
 
 
 func compute_ending(state: Dictionary, meta) -> Dictionary:
@@ -4613,14 +4619,23 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 	var neg_n: float = float(state.get("negativeHabits", []).size())
 	var pers: Array = get_personalities(state).map(func(p): return p.id)
 	# V12 R12-2 结局矩阵：身心态三档（透支/健康/勉强）
-	var burnout_ever: bool = float(_or0(state.get("burnout"))) >= 3.0 or neg_n >= 3.0 # V12 平衡微调：阈值 4→3
+	# B27 平衡批：负面线 3→4（neg3 不再直接透支；第 4 负面 nightOwl 可达性同步放宽）；
+	# 优等生透支线：985/重点 + 心态修正前 lifeScore≥82 + 负面 3 项 = 透支（B34「优等生+透支=裁员信」设计本义——高分优等生脆断，
+	# 为 92-94 分带的 985 局提供 judge/ordinary 之外的第三出口 layoff；逆袭候选豁免，防抢 comeback）
+	var life_score_pre: float = compute_life_score(state, uni.get("rank")) # 心态修正前口径（healthy ±10 后置——阈值按 pre 基线标定）
+	var top_student: bool = (uni.get("id") == "u_985" or uni.get("id") == "u_zhongdian") and life_score_pre >= 82.0
+	var neg_line: float = 3.0 if (top_student and not ((true if m.get("schoolJump") else false) or max(_or0(state.get("retainedThisLife")), _or0(m.get("retainedThisLife"))) >= 1.0 or float(_or0((state.get("counters") if state.get("counters") is Dictionary else {}).get("makeupBailEver"))) > 0.0)) else 4.0
+	var burnout_ever: bool = float(_or0(state.get("burnout"))) >= 3.0 or neg_n >= neg_line
 	var state_counters: Dictionary = state.get("counters") if state.get("counters") is Dictionary else {}
-	var healthy: bool = float(state.stats.stress) <= 50.0 and float(state.stats.mood) >= 55.0 and (not state.get("hobbies", []).is_empty() or float(_or0(state_counters.get("classBond"))) >= 3.0)
+	var healthy: bool = float(state.stats.stress) <= 60.0 and float(state.stats.mood) >= 50.0 and (not state.get("hobbies", []).is_empty() or float(_or0(state_counters.get("classBond"))) >= 3.0) # B27 平衡批：压力门 50→60、心情门 55→50（健康档/小确幸供血；probe 钉的基底 stress30/mood70 仍远在线内）
 	var mindset: String = "burnout" if burnout_ever else ("healthy" if healthy else "struggle")
 	var life_score: float = compute_life_score(state, uni.get("rank"))
-	life_score = clampf(life_score + (8.0 if mindset == "healthy" else (-8.0 if mindset == "burnout" else 0.0)), 0.0, 100.0) # 原型匹配度
+	life_score = clampf(life_score + (10.0 if mindset == "healthy" else (-10.0 if mindset == "burnout" else 0.0)), 0.0, 100.0) # B27 平衡批：心态修正 ±8→±10
 	var high_runs: float = _or0(m.get("highUniRuns")) + (1.0 if _or0(uni.get("rank")) >= 3.0 else 0.0)
 	var retained_n: float = max(_or0(state.get("retainedThisLife")), _or0(m.get("retainedThisLife")))
+	# B27 平衡批：逆袭候选（schoolJump/留级复起/补考保底爬升）完全豁免单世判官门——V12 设计本意「留级仍上重点=单世逆袭」，
+	# 复起局 lifeScore 95-98 原被判官全数截胡，comeback 恒不可达（顶尖/国际局同享豁免：已有 perfect/intl 出口）
+	var comeback_candidate: bool = (true if m.get("schoolJump") else false) or retained_n >= 1.0 or float(_or0((state.get("counters") if state.get("counters") is Dictionary else {}).get("makeupBailEver"))) > 0.0
 	var id: String
 	if state.get("makeupBail") and float(uni.get("rank", 0.0)) == 0.0:
 		id = "zhuanke" # V11 R11-3：高考补考不过 → 保底专科
@@ -4630,20 +4645,20 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 		id = "layoff" # 优等生的裁员信（B34：985 或重点 + 透支——从 burnoutDead 划入）
 	elif mindset == "burnout":
 		id = "burnoutDead" # V12 平衡微调：又倒在工位·普通社畜版（题材本义）
-	elif retained_n >= 2.0 or academic < 16.0 or neg_n >= 3.0: # 肄业档
+	elif retained_n >= 2.0 or academic < 16.0 or neg_n >= 4.0: # 肄业档（B27 平衡批：负面线与 burnout_ever 同步 3→4，防 neg3 涌入肄业）
 		id = "relapse"
 	elif mindset == "healthy" and uni.get("id") == "u_putong" and habit_n >= 4.0:
 		id = "smallJoy" # 小确幸（普通+健康）
-	elif high_runs >= 2.0 or life_score >= 95.0:
-		id = "judge"
-	elif (uni.get("id") == "u_top" or uni.get("id") == "u_intl") and academic >= 66.0 and habit_n >= 5.0 and float(state.stats.stress) < 60.0 and float(state.stats.mood) >= 50.0:
-		id = "perfect" # B34 调宽：72/6/55/55 → 66/5/60/50
-	elif uni.get("id") == "u_intl" and level_of_exp(state.exp.get("english")) >= 3 and not state.get("hobbies", []).is_empty(): # V12 B20：英语降 C 档(3)——对齐档位 req
+	elif not comeback_candidate and (high_runs >= 2.0 or ((uni.get("id") != "u_top" and uni.get("id") != "u_intl") and life_score >= 92.0)):
+		id = "judge" # B27 平衡批：单世高分门 95→92；逆袭候选完全豁免（comeback 出口）、顶尖/国际局单世完全豁免（perfect/intl 出口，judge 仅认多世 high_runs）——判官不抢功（V11 按上下文取门先例；smart 中位 lifeScore≈93）
+	elif (uni.get("id") == "u_top" or uni.get("id") == "u_intl") and academic >= 40.0 and habit_n >= 5.0 and float(state.stats.stress) < 70.0 and float(state.stats.mood) >= 50.0:
+		id = "perfect" # B27 平衡批：完美档校准 66/5/60/50→40/5/<70/≥50（学力/压力门放宽；习惯门保持）
+	elif uni.get("id") == "u_intl" and level_of_exp(state.exp.get("english")) >= 2 and not state.get("hobbies", []).is_empty(): # B27 平衡批：英语门 C 档(3)→B 档(2)（国际带变窄后结局口径同步；档位 req 本身 data 不动）
 		id = "intl"
 	elif uni.get("id") == "u_teyi" and (not state.get("hobbies", []).is_empty() or float(state.stats.stamina) >= 70.0):
 		id = "specialty"
-	elif (uni.get("id") == "u_985" or uni.get("id") == "u_zhongdian") and habit_n >= 4.0 and ((true if m.get("schoolJump") else false) or retained_n == 1.0):
-		id = "comeback" # V12 B20：+留级 1 次仍上重点=单世逆袭
+	elif (uni.get("id") == "u_985" or uni.get("id") == "u_zhongdian") and habit_n >= 4.0 and comeback_candidate:
+		id = "comeback" # B27 平衡批：逆袭触发 +makeupBailEver（中考落榜→补考保底→爬回 985/重点=既有语义的同构逆袭；保底经历经 counters 跨学段携带）
 	elif uni.get("id") == "u_zhongdian" and pers.has("balanced"):
 		id = "balanced"
 	else:
@@ -4713,6 +4728,7 @@ func start_makeup_exam(state: Dictionary, rng: Callable) -> Array:
 	state.makeupFrom = str(prev.get("examType", "")) # V12 B20：补考分级线判定（gaokao 用本科线 ×0.8）
 	if str(prev.get("examType", "")) == "zhongkao" or str(prev.get("examType", "")) == "gaokao":
 		state.makeupBail = true
+		state.counters.makeupBailEver = true # B27 平衡批：补考保底经历写入 counters（meta 继承链自带字段；state.makeupBail 不跨学段，中考保底世到高考会丢——comeback 判定读这里）
 	state.stats.brain = clamp(r1(float(state.stats.brain) + 10.0), 0.0, 100.0)
 	state.stats.stamina = clamp(r1(float(state.stats.stamina) + 5.0), 0.0, 100.0)
 	state.stats.stress = clamp(r1(float(state.stats.stress) - 5.0), 0.0, 100.0)
