@@ -196,5 +196,10 @@ func clear_run() -> void:
 	_rm(RUN_PATH)
 
 
+## B35 标题「清除存档」：meta 全删（结局图鉴/跨世进度一并清；设置文件不在本管）
+func clear_meta() -> void:
+	_rm(META_PATH)
+
+
 func has_run() -> bool:
 	return load_run() != null
