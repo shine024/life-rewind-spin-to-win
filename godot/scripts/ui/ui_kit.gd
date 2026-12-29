@@ -131,6 +131,21 @@ static func stars(n: int) -> String:
 	return s
 
 
+## 统一音效播放入口（main_ui._sfx / title_ui._sfx 委托这里）：
+## 一次性 player 播完自焚，挂 root 而非调用场景——切场景瞬间调用方可能已出树
+static func play_sfx(streams: Dictionary, key: String, vol_db: float = -6.0) -> void:
+	if not streams.has(key):
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = streams[key]
+	p.volume_db = vol_db
+	p.finished.connect(p.queue_free)
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree and (loop as SceneTree).root != null:
+		(loop as SceneTree).root.add_child(p)
+		p.play()
+
+
 ## 确认弹层（墨遮罩 58% + 居中纸卡 600 宽 + 红警示条 + [取消][确认]）。
 ## 默认焦点在取消（破坏性操作保护）。返回 {layer, info, ok, cancel}。
 static func confirm_overlay(parent: Control, node_name: String, title: String, body: String, warn: String, ok_text: String) -> Dictionary:

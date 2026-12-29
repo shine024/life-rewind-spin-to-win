@@ -373,18 +373,8 @@ func _on_new_life() -> void:
 
 
 func _sfx(key: String) -> void:
-	if not sfx_streams.has(key):
-		return
-	var p := AudioStreamPlayer.new()
-	p.stream = sfx_streams[key]
-	p.volume_db = -6.0
-	p.finished.connect(p.queue_free)
-	# 挂 root 播放：切场景瞬间 title 可能已出树（change_scene 延迟释放），
-	# get_tree() 此时为 null —— 用 Engine.get_main_loop() 稳取
-	var loop := Engine.get_main_loop()
-	if loop is SceneTree and not p.is_inside_tree():
-		(loop as SceneTree).root.add_child(p)
-		p.play()
+	# B35b：委托 UiKit.play_sfx（挂 root 播放，切场景瞬间安全；与局内 _sfx 同一入口）
+	UiKit.play_sfx(sfx_streams, key)
 
 
 func _unhandled_input(event: InputEvent) -> void:

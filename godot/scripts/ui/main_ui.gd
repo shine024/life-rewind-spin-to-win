@@ -8,6 +8,8 @@ extends Control
 
 const BoardCellScript := preload("res://scripts/ui/board_cell.gd")
 const SettlePlaybackScript := preload("res://scripts/ui/settle_playback.gd")
+const UiKit := preload("res://scripts/ui/ui_kit.gd")
+const RulesBuilder := preload("res://scripts/ui/rules_builder.gd")
 
 var board_cells: Array = []   # 25 个 Panel
 var settle_playback = null   # B28 结算连锁演出层（棋盘区 overlay；SettlePlaybackScript 实例。注：--script 模式 class_name 不入全局缓存，勿用类名注解）
@@ -15,15 +17,9 @@ var sfx_streams := {}   # B33 最简音效（godot/assets/sfx/ 程序生成 wav�
 
 
 ## B33 音效：一次性 player 播完自焚；流缺失（未导入/缺文件）静默跳过
+## B35b：实现委托 UiKit.play_sfx（挂 root 播放，切场景瞬间安全；调用点零改动）
 func _sfx(key: String, vol_db: float = -6.0) -> void:
-	if not sfx_streams.has(key):
-		return
-	var p := AudioStreamPlayer.new()
-	p.stream = sfx_streams[key]
-	p.volume_db = vol_db
-	p.finished.connect(p.queue_free)
-	add_child(p)
-	p.play()
+	UiKit.play_sfx(sfx_streams, key, vol_db)
 var cells_by_idx := {}
 var rng_ui := RandomNumberGenerator.new()
 var stage_band: Control   # R9.1 演出带常驻卡（Supervision 流内，非浮层）
@@ -150,74 +146,21 @@ func _build_static_ui() -> void:
 
 ## B29 UI 质感批：variant = "card"（纸白卡）| "ink"（墨底框架）| "bare"（裸 Control——覆盖层自绘底/卡，容器不铺排子节点）
 func _panel(node_name: String, pos: Vector2, size: Vector2, variant: String = "card") -> Control:
-	if variant == "bare":
-		var c := Control.new()
-		c.name = node_name
-		c.position = pos
-		c.size = size
-		add_child(c)
-		return c
-	var p := PanelContainer.new()
-	p.name = node_name
-	p.position = pos
-	p.size = size
-	var sb := StyleBoxFlat.new()
-	sb.border_color = Color("25211a")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(12)
-	if variant == "ink":
-		sb.bg_color = Color("2a2620")
-		sb.set_content_margin_all(8)
-	else:
-		sb.bg_color = Color("fffdf8")
-		sb.set_content_margin_all(10)
-	p.add_theme_stylebox_override("panel", sb)
-	add_child(p)
-	return p
+	# B35b：委托 UiKit（色板/样式单一来源）；签名与行为保持不变，调用点零改动
+	return UiKit.panel(self, node_name, pos, size, variant)
 
 
 func _label(parent: Control, text: String, size: int, color: Color = Color("25211a")) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	parent.add_child(l)
-	return l
+	# B35b：委托 UiKit
+	return UiKit.label(parent, text, size, color)
 
 
 ## B29：按钮三态（hover 提亮 / 按下压暗 / 置灰）+ 手型光标 + 统一内边距
+## B35b：样式委托 UiKit.button（with_focus=false 与原 focus=StyleBoxEmpty 等价）；
+## B33 全按钮统一点击音仍在本侧接线（title 侧按钮各自接线，避免双播）
 func _button(parent: Control, text: String, font_size: int, bg: Color, fg: Color) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.add_theme_font_size_override("font_size", font_size)
-	b.add_theme_color_override("font_color", fg)
-	b.add_theme_color_override("font_hover_color", fg)
-	b.add_theme_color_override("font_pressed_color", fg)
-	b.add_theme_color_override("font_disabled_color", Color(fg, 0.42))
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(10)
-	sb.set_border_width_all(2)
-	sb.border_color = Color("25211a")
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
-	var sb_h: StyleBoxFlat = sb.duplicate()
-	sb_h.bg_color = bg.lightened(0.10)
-	var sb_p: StyleBoxFlat = sb.duplicate()
-	sb_p.bg_color = bg.darkened(0.12)
-	var sb_d: StyleBoxFlat = sb.duplicate()
-	sb_d.bg_color = Color(bg.r, bg.g, bg.b, 0.45)
-	sb_d.border_color = Color(0.145, 0.129, 0.102, 0.4)
-	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", sb_h)
-	b.add_theme_stylebox_override("pressed", sb_p)
-	b.add_theme_stylebox_override("disabled", sb_d)
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.pressed.connect(_sfx.bind("ui_click"))   # B33：全按钮统一点击音
-	parent.add_child(b)
+	var b := UiKit.button(parent, text, font_size, bg, fg)
+	b.pressed.connect(_sfx.bind("ui_click"))
 	return b
 
 
@@ -2066,13 +2009,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var key: int = (event as InputEventKey).keycode
-	# F11 全屏切换（任何时刻）
+	# F11 全屏切换（任何时刻）——B35b 统一走 SettingsStore（与标题设置页/标题 F11 同一状态源）
 	if key == KEY_F11:
-		var w := get_window()
-		if w.mode == Window.MODE_FULLSCREEN:
-			w.mode = Window.MODE_WINDOWED
-		else:
-			w.mode = Window.MODE_FULLSCREEN
+		Game.SET.set_fullscreen(not Game.SET.fullscreen)
 		get_viewport().set_input_as_handled()
 		return
 	# 尾声幕：保留既有 Esc 直通；Space/Enter 快进（跳末拍）
@@ -2453,6 +2392,10 @@ func _build_rules(layer: Control) -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
+	# B35b：「← 返回标题」（纸底按钮，关闭按钮左侧）——切 title.tscn；
+	# 存档随各操作已落盘（result 阶段 save_run 拒存，返回标题续玩回上一存档点，与中途关程序一致）
+	var back_title_btn := _button(head, "← 返回标题", 14, Color("f3eee2"), Color("25211a"))
+	back_title_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/title.tscn"))
 	var close_btn := _button(head, "✕ 关闭", 14, Color("b83730"), Color("fffdf8"))
 	close_btn.pressed.connect(func(): layer.visible = false)
 	_label(vb, "《重开人生：转盘逆袭》PC 版 1.0 · 初一到高三 5 学段 · 每世约 12–15 分钟 · 13 种结局 · 学段资产跨世继承", 12, Color("857c6d"))
@@ -2464,66 +2407,14 @@ func _build_rules(layer: Control) -> void:
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(body)
 
-	var F = Game.F
-	# 一、核心循环
-	var s1 := _rules_section(body, "一、核心循环")
-	_rules_row(s1, "序章 → 5 学段（初一/初二三/高一/高二/高三）日常周 → 期中期末考试 → 升学选校 → 高考 → 结局（13 种）→ 尾声 → 下一世。每周：摇盘落位 → 经营（定向抽取/消耗品/背包/任务/商城）→ 结算本周。")
-	# 二、周回合
-	var s2 := _rules_section(body, "二、周回合与转盘")
-	_rules_row(s2, "中央 3×3 = 周课表课时 + 玩耍格；外圈 12 格 = 习惯池行为随机落位（负向优先落邻接课时最少格、正向最多格）；四角 = 佩戴的学习方法。定向抽取每周 1 次免费、20 积分可再抽；周事件 35% 正面；系统任务每周 1 单（警告任务拒绝 → 效率 -10）。结算后盘面逐格连锁演出，旁白见右下小剧场。")
-	# 三、结算
-	var s3 := _rules_section(body, "三、结算与阈值")
-	_rules_row(s3, "课时经验 = 基础 × 行为等效 × 属性修正 × 方法倍率 × 习惯倍率 × 事件修正。体力<30 疲惫（行为 ×0.7）、脑力<30 脑雾（经验 ×0.7）、压力>85 崩溃（思考减半）、心情<30 厌学。结算产出经验/积分/思考/属性，逐格数字见盘面飘字。")
-	# 四、行为邻接表
-	var s4 := _rules_section(body, "四、行为（外圈落位）")
-	var brows: Array = []
-	for bid in F.BEHAVIORS:
-		var bd: Dictionary = F.BEHAVIORS[bid]
-		brows.append(["%s %s" % [str(bd.get("icon", "")), str(bd.get("name", bid))], str(bd.get("desc", ""))])
-	_rules_table(s4, brows)
-	# 五、背包
-	var s5 := _rules_section(body, "五、背包（装备占格 · 出口行）")
-	_rules_row(s5, "装备按形状占格（可旋转），任意格触到「底边绿框出口行」才生效；同类最多 2 件；背包扩容在商城购买。")
-	var grous: Array = []
-	for gid in F.BAG_EQUIPS:
-		var gd: Dictionary = F.BAG_EQUIPS[gid]
-		grous.append(["%s %s（%d×%d · %d 积分）" % [str(gd.get("icon", "")), str(gd.get("name", gid)), int(float(gd.get("w", 1))), int(float(gd.get("h", 1))), int(float(gd.get("price", 0)))], str(gd.get("desc", ""))])
-	_rules_table(s5, grous)
-	# 六、习惯
-	var s6 := _rules_section(body, "六、习惯（自动点亮 · 跨周跨学段）")
-	_rules_row(s6, "正向行为每邻接 1 格有效课时 +1 点（单周每行为最多 3 点），满 4 点自动点亮；通用习惯：时间管理（锁定/重摇类操作）、错题复盘（课表含自习）、运动习惯（体育运动格）。")
-	var hab_rows: Array = []
-	for hid in F.HABITS:
-		var hd: Dictionary = F.HABITS[hid]
-		var exam := str(hd.get("examDesc", ""))
-		hab_rows.append(["%s %s" % [str(hd.get("icon", "")), str(hd.get("name", hid))], str(hd.get("desc", "")) + (("　期末：" + exam) if exam != "" else "")])
-	_rules_table(s6, hab_rows)
-	# 七、负面
-	var s7 := _rules_section(body, "七、负面系统（固化 · 阈值 · 根治）")
-	_rules_row(s7, "负向行为邻接课时纠缠累计满 4 点固化；订正贴/错题本移除来源行为且池中清空时解除固化并转化为思考 +2。")
-	var neg_rows: Array = []
-	for nid in F.NEG_HABIT_ORDER:
-		var nd: Dictionary = F.NEG_HABITS.get(nid, {})
-		neg_rows.append(["%s %s" % [str(nd.get("icon", "")), str(nd.get("name", nid))], str(nd.get("desc", ""))])
-	_rules_table(s7, neg_rows)
-	# 八、方法
-	var s8 := _rules_section(body, "八、学习方法（组合解锁 · 佩戴四角）")
-	_rules_row(s8, "满足组合条件自动解锁；佩戴后进入四角获得盘内倍率，未佩戴只保留盘外小加成；条件再达成攒顿悟进度升级。")
-	var mrows: Array = []
-	for mid in F.METHOD_ORDER:
-		var md: Dictionary = F.METHODS.get(mid, {})
-		var ud: Dictionary = F.METHOD_UNLOCK.get(mid, {})
-		mrows.append(["%s %s" % [str(md.get("icon", "")), str(md.get("name", mid))], str(ud.get("desc", "初始解锁")) + "　" + str(md.get("desc", ""))])
-	_rules_table(s8, mrows)
-	# 九、考试
-	var s9 := _rules_section(body, "九、期末考试与录取")
-	_rules_row(s9, "语数英各 1000 分；单题得分 = 基础 × 冲刺 × 等级系数 × 思考 × 属性修正 × 佩戴方法 × 习惯 × 邻接答题牌。答题牌与题目相邻才提供加成；考前冲刺耗 3 准备度指定单科 ×1.1（每场 1 次）。准备度每周「无负向落位 + 压力≤50 + 心情≥50」+1，上限 20，跨学段继承。")
-	# 十、跨世与结局
-	var s10 := _rules_section(body, "十、跨世继承与结局")
-	_rules_row(s10, "学段结算继承：属性偏移/思考/知识等级/习惯/方法/背包/准备度。13 种结局（含隐藏）由最终学历、最强科、习惯数、心态等推导；结局后「带什么回下一世」三科选一免修。")
-	# 键盘
-	var s11 := _rules_section(body, "键盘操作")
-	_rules_row(s11, "F11 全屏 ｜ 空格·回车 = 主按钮（结算/推进）｜ Esc 关弹层 ｜ 序章 Space/Enter 快进 ｜ 小剧场点击跳过。")
+	# B35b：正文委托 RulesBuilder（与标题「玩法指南」逐字同源；节数 11 与节点名不变）
+	for sec in RulesBuilder.sections(Game.F):
+		var s: VBoxContainer = _rules_section(body, str(sec.title))
+		for r in sec.rows:
+			if r is Array:
+				_rules_table(s, [r])
+			else:
+				_rules_row(s, str(r))
 
 
 func _build_subject_pick(layer: Control) -> void:
