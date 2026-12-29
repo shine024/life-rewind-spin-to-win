@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C 舞台转盘 · 子页面与状态</title>
+<style>
+/* ===== 页面外壳：跟随 Orca 主题变量，普通浏览器走 fallback ===== */
+* { box-sizing: border-box; }
+html { color: var(--foreground, #171717); }
+body { margin: 0; font-family: var(--font-sans, system-ui, "Microsoft YaHei", "PingFang SC", sans-serif); font-size: 14px; line-height: 1.55; }
+h2 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+.sub { color: var(--muted-foreground, #666); font-size: 13px; margin: 0 0 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(820px, 100%), 1fr)); gap: 16px; }
+.card { background: var(--card, #fff); border: 1.5px solid var(--border, #d9d9de); border-radius: var(--radius, 12px); padding: 16px; }
+.cap { margin-top: 12px; font-size: 13px; color: var(--muted-foreground, #666); }
+.cap b { color: var(--foreground, #171717); font-weight: 600; }
+.opt { max-width: 1400px; }
+.shot { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: #2a2620; box-shadow: 0 2px 10px rgba(0,0,0,.16); }
+.indicator { text-align: center; font-size: 12.5px; color: var(--muted-foreground, #666); margin-top: 14px; }
+
+/* ===== 1280×720 画布：五色纸板风（固定色板只作用于画布内） ===== */
+.screen { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; background: #f3eee2; color: #25211a; font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; font-size: 14px; line-height: 1.3; text-align: left; user-select: none; }
+.screen * { box-sizing: border-box; margin: 0; }
+.abs { position: absolute; }
+.row { display: flex; align-items: center; }
+.col { display: flex; flex-direction: column; }
+.grow { flex: 1 1 0; }
+.heavy { font-weight: 900; -webkit-text-stroke: .8px currentColor; }
+.kai { font-family: "STKaiti", "KaiTi", "楷体", "Kaiti SC", "Noto Serif SC", serif; }
+.mute { color: #857c6d; }
+.gold { color: #9e711c; }
+.grid-bg { background-color: #f3eee2; background-image: linear-gradient(rgba(185,131,31,.11) 1px, transparent 1px), linear-gradient(90deg, rgba(185,131,31,.11) 1px, transparent 1px); background-size: 40px 40px; background-position: 20px 20px; }
+.inkbar { position: absolute; left: 0; width: 1280px; background: #2a2620; border: 2px solid #25211a; border-radius: 12px; display: flex; align-items: center; padding: 0 20px; gap: 14px; color: #f5efdd; }
+.inkbar.dim { color: #d2cdc0; font-size: 13px; }
+.pcard { background: #fffdf8; border: 2px solid #25211a; border-radius: 12px; box-shadow: 0 3px 0 rgba(37,33,26,.10); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid #25211a; border-radius: 10px; font-weight: 700; color: #f5efdd; white-space: nowrap; }
+.btn.g { background: #2b9367; }
+.btn.r { background: #b83730; }
+.btn.n { background: #223b5e; }
+.btn.p { background: #fffdf8; color: #25211a; }
+.btn.o { background: #fffdf8; color: #b83730; border-color: #b83730; }
+.btn.ghost { background: transparent; color: #d2cdc0; border-color: #4b463c; }
+.btn.off { background: rgba(255,253,248,.14); color: rgba(245,239,221,.45); border-color: #4b463c; }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 2px solid #25211a; border-radius: 8px; background: #fffdf8; color: #25211a; font-size: 12px; font-weight: 700; padding: 2px 10px; white-space: nowrap; }
+.chip.dark { background: #3d372d; color: #f5efdd; border-color: #4b463c; }
+.tail { width: 64px; height: 62px; background: #9e711c; top: 16px; }
+.tail.l { left: -30px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 34% 50%); }
+.tail.r { right: -30px; clip-path: polygon(0 0, 100% 0, 66% 50%, 100% 100%, 0 100%); }
+.wheel { width: 300px; height: 300px; animation: spin 28s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.note { background-color: #fbf0d4; background-image: repeating-linear-gradient(180deg, transparent 0 27px, rgba(158,113,28,.22) 27px 28px); border: 1px solid #e5b54b; box-shadow: 0 8px 16px rgba(37,33,26,.3); }
+
+/* ---- 图鉴 ---- */
+.ec { width: 156px; height: 168px; border: 2px solid #25211a; border-radius: 12px; background: #fffdf8; display: flex; flex-direction: column; align-items: center; padding: 12px 8px; text-align: center; }
+.ec.on { border-color: #b9831f; box-shadow: 0 0 0 2px rgba(185,131,31,.22), 0 3px 0 rgba(37,33,26,.10); }
+.ec.sel { outline: 3px solid #2b9367; outline-offset: 3px; }
+.ec.lk, .ec.hd { border-style: dashed; border-color: #857c6d; background: rgba(255,253,248,.55); }
+.eic { font-size: 40px; line-height: 1.15; height: 46px; }
+.ec.lk .eic, .ec.hd .eic { color: #b83730; font-weight: 900; font-size: 30px; }
+.enm { font-size: 15px; font-weight: 700; margin-top: 6px; line-height: 1.25; }
+.erk { font-size: 10px; color: #b9831f; letter-spacing: 1px; margin-top: 2px; }
+.eft { font-size: 11px; color: #857c6d; line-height: 1.4; margin-top: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.sh { font-size: 12px; font-weight: 700; color: #9e711c; margin-top: 12px; display: flex; align-items: center; gap: 8px; }
+.sh::after { content: ""; flex: 1; height: 1px; background: #ddd3bd; }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---- 设置控件 ---- */
+.srow { height: 62px; display: flex; align-items: center; gap: 12px; }
+.sdiv { height: 1px; background: #ddd3bd; }
+.sic { width: 30px; font-size: 20px; text-align: center; flex: none; }
+.slb { width: 132px; font-size: 16px; font-weight: 700; flex: none; line-height: 1.25; }
+.shint { font-size: 11px; color: #857c6d; font-weight: 400; }
+.track { width: 250px; height: 10px; border: 1.5px solid #25211a; border-radius: 999px; background: #e2dccc; position: relative; flex: none; }
+.track i { position: absolute; left: 0; top: 0; bottom: 0; width: 70%; background: #223b5e; border-radius: 999px; }
+.thumb { position: absolute; left: calc(70% - 11px); top: -7px; width: 22px; height: 22px; border-radius: 50%; background: #fffdf8; border: 2px solid #25211a; }
+.sval { width: 46px; font-size: 14px; font-weight: 700; color: #9e711c; text-align: right; flex: none; }
+.tg { width: 48px; height: 26px; border-radius: 999px; background: #2b9367; border: 2px solid #25211a; position: relative; flex: none; }
+.tg::after { content: ""; position: absolute; right: 2px; top: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fffdf8; }
+.seg { display: inline-flex; border: 2px solid #25211a; border-radius: 10px; overflow: hidden; height: 38px; flex: none; }
+.seg span { width: 96px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; background: #fffdf8; color: #25211a; }
+.seg span.on { background: #223b5e; color: #f5efdd; }
+.opt-tag { font-size: 10px; font-weight: 700; color: #b83730; border: 1.5px solid #b83730; border-radius: 999px; padding: 0 6px; line-height: 15px; flex: none; }
+</style>
+</head>
+<body>
+
+<h2>C 舞台转盘：四个子页面 / 状态</h2>
+<p class="sub">都不是选择题——看画法对不对。有要改的直接在终端说，都行就回「行」。</p>
+
+<div class="cards">
+
+  <!-- ================= 1 结局图鉴 ================= -->
+  <section class="card">
+    <div class="opt">
+      <div class="shot">
+        <div class="screen">
+          <div class="abs grid-bg" style="left:0;top:0;width:1280px;height:720px"></div>
+          <div class="inkbar" style="top:0;height:64px">
+            <div class="btn p" style="width:96px;height:40px;font-size:15px">← 返回</div>
+            <span class="heavy" style="font-size:20px">结局图鉴</span>
+            <div class="grow"></div>
+            <span class="chip dark">已收集 7 / 13</span>
+            <div style="width:200px;height:10px;border-radius:999px;background:#4b443c;border:1.5px solid #5d5648;overflow:hidden"><div style="width:54%;height:100%;background:#d4b95e"></div></div>
+          </div>
+
+          <div class="row" style="position:absolute;left:16px;top:76px;width:836px;height:532px;gap:14px;align-content:flex-start;flex-wrap:wrap">
+            <div class="ec on sel"><div class="eic">🌟</div><div class="enm">满分人生</div><div class="erk">★★★★★★★★</div><div class="eft">首次 第 2 世 · 达成 ×2</div></div>
+            <div class="ec on"><div class="eic">📈</div><div class="enm">逆风翻盘</div><div class="erk">★★★★★★</div><div class="eft">首次 第 3 世 · 达成 ×1</div></div>
+            <div class="ec lk"><div class="eic">？</div><div class="enm">未达成</div><div class="eft">国际名校 + 英语 C 档 + 爱好凭证</div></div>
+            <div class="ec on"><div class="eic">🌇</div><div class="enm">均衡一生</div><div class="erk">★★★★★</div><div class="eft">首次 第 1 世 · 达成 ×1</div></div>
+            <div class="ec lk"><div class="eic">？</div><div class="enm">未达成</div><div class="eft">艺术 / 体育院校 + 特长凭证</div></div>
+            <div class="ec lk"><div class="eic">？</div><div class="enm">未达成</div><div class="eft">顶尖名校 + 透支</div></div>
+            <div class="ec on"><div class="eic">🎓</div><div class="enm">普通本科</div><div class="erk">★★★★</div><div class="eft">首次 第 5 世 · 达成 ×2</div></div>
+            <div class="ec lk"><div class="eic">？</div><div class="enm">未达成</div><div class="eft">985/211 或重点 + 透支</div></div>
+            <div class="ec on"><div class="eic">🌻</div><div class="enm">小确幸</div><div class="erk">★★★</div><div class="eft">首次 第 6 世 · 达成 ×1</div></div>
+            <div class="ec lk"><div class="eic">？</div><div class="enm">未达成</div><div class="eft">透支 + 普通人生</div></div>
+            <div class="ec on"><div class="eic">🌑</div><div class="enm">肄业人生</div><div class="erk">★</div><div class="eft">首次 第 4 世 · 达成 ×1</div></div>
+            <div class="ec on"><div class="eic">🏛️</div><div class="enm">专科报道</div><div class="erk">★</div><div class="eft">首次 第 7 世 · 达成 ×1</div></div>
+            <div class="ec hd"><div class="eic">？？</div><div class="enm">隐藏结局</div><div class="eft">多世累计高分时，判官会注意到你</div></div>
+          </div>
+
+          <div class="abs pcard col" style="left:868px;top:76px;width:396px;height:532px;padding:18px 20px">
+            <div class="row" style="gap:12px">
+              <div style="font-size:50px;line-height:1.1">🌟</div>
+              <div><div class="heavy" style="font-size:24px">满分人生</div><div class="erk" style="font-size:12px">评级 ★★★★★★★★</div></div>
+              <div class="grow"></div><span class="chip" style="border-color:#b9831f;color:#9e711c">已收录 ×2</span>
+            </div>
+            <div class="mute" style="font-size:12px;margin-top:6px">首次达成 第 2 世 · 最高 912 分 · 最近 第 5 世</div>
+            <div class="sh">达成条件</div>
+            <div style="font-size:13px;line-height:1.55">顶尖 / 国际名校 + 学力 ≥66 + 习惯 ≥5 + 心态稳</div>
+            <div class="sh">这一世</div>
+            <div class="clamp" style="font-size:13px;line-height:1.6;-webkit-line-clamp:5">录取通知书寄到那天，你在旧书桌前坐了很久。这一世，你把曾经错过的光，一点一点捡了回来——课堂上的专注、错题本上的红笔、清晨的操场、还有那些忍住没有熬夜的晚上。系统在耳边说：「勉强算你及格。」你知道，它嘴硬，但卷宗上写的是满分。</div>
+            <div class="sh">前世对照</div>
+            <div class="clamp" style="font-size:13px;line-height:1.6;-webkit-line-clamp:2">前世的你，23:47 倒在工位上，方案还差最后一版。这一世的你，站在名校门口，阳光落在肩上。</div>
+            <div class="sh">判官尾声</div>
+            <div class="kai clamp" style="font-size:14px;line-height:1.6;-webkit-line-clamp:2">金光散去。判官把卷宗推向你：「满分不是终点，是下一世的及格线。」</div>
+            <div class="grow"></div>
+            <div class="row" style="gap:10px;margin-top:10px">
+              <div class="btn p" style="flex:1;height:36px;font-size:13px">◀ 上一条</div>
+              <div class="btn p" style="flex:1;height:36px;font-size:13px">下一条 ▶</div>
+            </div>
+          </div>
+
+          <div class="inkbar dim" style="top:624px;height:96px">
+            <span>← → 切换条目　Esc 返回标题</span>
+            <div class="grow"></div>
+            <span style="color:#d4b95e">图鉴跨世保留 · 重复达成计入次数</span>
+          </div>
+        </div>
+      </div>
+      <p class="cap"><b>1 结局图鉴</b> — 13 格网格 + 右侧详情。已收录显示图标 / 评级 / 达成次数；未达成给条件提示；隐藏结局打 ？？。数据直接读现成的 <code>meta.endings[]</code>。</p>
+    </div>
+  </section>
+
+  <!-- ================= 2 设置 ================= -->
+  <section class="card">
+    <div class="opt">
+      <div class="shot">
+        <div class="screen">
+          <div class="abs grid-bg" style="left:0;top:0;width:1280px;height:720px"></div>
+          <div class="inkbar" style="top:0;height:64px">
+            <div class="btn p" style="width:96px;height:40px;font-size:15px">← 返回</div>
+            <span class="heavy" style="font-size:20px">设置</span>
+            <div class="grow"></div>
+            <span class="chip dark">改动即时生效 · 自动保存</span>
+          </div>
+
+          <div class="abs pcard col" style="left:190px;top:124px;width:900px;height:448px;padding:20px 28px">
+            <div class="row"><span class="heavy" style="font-size:24px">⚙ 设置</span><div class="grow"></div><span class="mute" style="font-size:12px">存档位置：user://（本机）</span></div>
+            <div class="sdiv" style="margin:12px 0 4px"></div>
+
+            <div class="srow"><span class="sic">🔊</span><span class="slb">音量</span><div class="grow"></div><div class="track"><i></i><div class="thumb"></div></div><span class="sval">70%</span></div>
+            <div class="sdiv"></div>
+            <div class="srow"><span class="sic">🖥️</span><span class="slb">全屏</span><div class="grow"></div><div class="tg"></div></div>
+            <div class="sdiv"></div>
+            <div class="srow"><span class="sic">🎬</span><span class="slb">结算演出</span><span class="opt-tag">选做</span><div class="grow"></div><div class="seg"><span class="on">标准</span><span>快速</span></div></div>
+            <div class="sdiv"></div>
+            <div class="srow"><span class="sic">🧭</span><span class="slb">系统入口<br><span class="shint">底栏功能第一世先藏一部分</span></span><div class="grow"></div><div class="seg"><span class="on">渐进解锁</span><span>全部显示</span></div></div>
+
+            <div class="sdiv" style="margin:6px 0 4px"></div>
+            <div class="srow" style="height:84px">
+              <span class="sic">🗑</span>
+              <span class="slb" style="color:#b83730">清除存档</span>
+              <div class="grow"></div>
+              <span class="mute" style="font-size:12px;width:330px;line-height:1.5">删除在世档案和全部跨世进度（含结局图鉴），不可恢复</span>
+              <div class="btn o" style="width:128px;height:42px;font-size:15px">清除…</div>
+            </div>
+          </div>
+
+          <div class="inkbar dim" style="top:624px;height:96px">
+            <span>Esc 返回标题</span>
+            <div class="grow"></div>
+            <div class="btn ghost" style="width:112px;height:42px;font-size:14px">恢复默认</div>
+          </div>
+        </div>
+      </div>
+      <p class="cap"><b>2 设置</b> — 改动即时生效、自动保存。「结算演出 标准/快速」标了选做：Godot 结算演出现在没有调速口，要做就得动 <code>settle_playback</code>。</p>
+    </div>
+  </section>
+
+  <!-- ================= 3 无存档 ================= -->
+  <section class="card">
+    <div class="opt">
+      <div class="shot">
+        <div class="screen">
+          <img class="abs" src="lrsw-classroom-bg-7c2e.png" onerror="this.onerror=null;this.src='files/lrsw-classroom-bg-7c2e.png'" alt="" style="left:0;top:0;width:1280px;height:720px;object-fit:cover">
+          <div class="abs" style="left:0;top:0;width:1280px;height:720px;background:linear-gradient(180deg,rgba(42,38,32,.66) 0%,rgba(243,238,226,.34) 33%,rgba(243,238,226,.70) 62%,rgba(42,38,32,.88) 100%)"></div>
+          <span class="chip abs" style="left:16px;top:16px">地府 · 满分系统　v1.0.0</span>
+          <div class="abs row" style="right:16px;top:16px;gap:8px"><span class="chip">📖 玩法指南</span></div>
+          <div class="abs" style="left:320px;top:78px;width:640px;height:80px">
+            <div class="abs tail l"></div><div class="abs tail r"></div>
+            <div class="abs pcard heavy row" style="left:0;top:0;width:640px;height:80px;justify-content:center;font-size:50px;letter-spacing:4px">重开人生：转盘逆袭</div>
+          </div>
+          <div class="abs" style="left:0;top:172px;width:1280px;text-align:center;font-size:17px;font-weight:700;letter-spacing:6px;text-shadow:0 1px 0 rgba(255,253,248,.95),0 0 12px rgba(255,253,248,.95)">LIFE REWIND: SPIN TO WIN</div>
+          <div class="abs kai" style="left:110px;top:300px;width:310px;font-size:23px;line-height:1.75;transform:rotate(-2deg);text-shadow:0 1px 0 rgba(255,253,248,.95),0 0 10px rgba(255,253,248,.95)">社畜猝死后<br>被地府「满分系统」绑定——<br>重开人生，从初一卷到高考。</div>
+          <img class="abs wheel" src="lrsw-wheel-icon-7c2e.png" onerror="this.onerror=null;this.src='files/lrsw-wheel-icon-7c2e.png'" alt="" style="left:490px;top:250px;border-radius:50%;box-shadow:0 16px 30px rgba(37,33,26,.45)">
+          <div class="abs col" style="left:850px;top:346px;width:250px;height:196px;align-items:center;justify-content:center;border:2px dashed #857c6d;border-radius:12px;background:rgba(255,253,248,.74);text-align:center;transform:rotate(2deg)">
+            <div style="font-size:40px;line-height:1.2">🗂️</div>
+            <div style="font-size:17px;font-weight:700;margin-top:6px">暂无在世档案</div>
+            <div class="mute" style="font-size:12px;margin-top:4px">绑定系统，开始第一世</div>
+          </div>
+          <div class="inkbar" style="top:624px;height:96px;justify-content:center;gap:12px">
+            <div class="btn g" style="width:300px;height:54px;font-size:20px">系统绑定 · 开始新一世</div>
+            <div class="btn off" style="width:200px;height:54px;font-size:18px">继续上一世</div>
+            <div class="btn n" style="width:180px;height:54px;font-size:18px">结局图鉴 · 0/13</div>
+            <div class="btn p" style="width:112px;height:54px;font-size:18px">⚙ 设置</div>
+            <div class="btn ghost" style="width:96px;height:54px;font-size:16px">退出</div>
+          </div>
+        </div>
+      </div>
+      <p class="cap"><b>3 无存档（新玩家）</b> — 主按钮换成「开始新一世」并排到最前；「继续」置灰；便签换成空档案。</p>
+    </div>
+  </section>
+
+  <!-- ================= 4 新开确认 ================= -->
+  <section class="card">
+    <div class="opt">
+      <div class="shot">
+        <div class="screen">
+          <img class="abs" src="lrsw-classroom-bg-7c2e.png" onerror="this.onerror=null;this.src='files/lrsw-classroom-bg-7c2e.png'" alt="" style="left:0;top:0;width:1280px;height:720px;object-fit:cover">
+          <div class="abs" style="left:0;top:0;width:1280px;height:720px;background:linear-gradient(180deg,rgba(42,38,32,.66) 0%,rgba(243,238,226,.34) 33%,rgba(243,238,226,.70) 62%,rgba(42,38,32,.88) 100%)"></div>
+          <span class="chip abs" style="left:16px;top:16px">地府 · 满分系统　v1.0.0</span>
+          <div class="abs row" style="right:16px;top:16px;gap:8px"><span class="chip">已历 3 世</span><span class="chip">📖 玩法指南</span></div>
+          <div class="abs" style="left:320px;top:78px;width:640px;height:80px">
+            <div class="abs tail l"></div><div class="abs tail r"></div>
+            <div class="abs pcard heavy row" style="left:0;top:0;width:640px;height:80px;justify-content:center;font-size:50px;letter-spacing:4px">重开人生：转盘逆袭</div>
+          </div>
+          <div class="abs" style="left:0;top:172px;width:1280px;text-align:center;font-size:17px;font-weight:700;letter-spacing:6px;text-shadow:0 1px 0 rgba(255,253,248,.95),0 0 12px rgba(255,253,248,.95)">LIFE REWIND: SPIN TO WIN</div>
+          <img class="abs wheel" src="lrsw-wheel-icon-7c2e.png" onerror="this.onerror=null;this.src='files/lrsw-wheel-icon-7c2e.png'" alt="" style="left:490px;top:250px;border-radius:50%;box-shadow:0 16px 30px rgba(37,33,26,.45)">
+          <div class="abs" style="left:850px;top:346px;width:250px;height:196px;transform:rotate(3deg)">
+            <div class="abs note" style="left:0;top:0;width:250px;height:196px"></div>
+            <div class="abs" style="left:117px;top:-7px;width:16px;height:16px;border-radius:50%;background:#b83730;border:2px solid #25211a;box-shadow:inset -2px -2px 0 rgba(0,0,0,.25)"></div>
+            <div class="abs col" style="left:16px;top:14px;width:218px">
+              <div class="gold" style="font-size:12px;font-weight:700">在世档案 · 第 3 世</div>
+              <div class="heavy" style="font-size:22px;margin-top:6px">初一·七年级</div>
+              <div class="gold" style="font-size:15px;font-weight:700">第 3 周 / 12</div>
+              <div style="font-size:13px;margin-top:8px">积分 29 · 习惯 4 · 方法 2</div>
+            </div>
+          </div>
+          <div class="inkbar" style="top:624px;height:96px;justify-content:center;gap:12px">
+            <div class="btn g" style="width:230px;height:54px;font-size:20px">▶ 继续上一世</div>
+            <div class="btn r" style="width:280px;height:54px;font-size:18px">系统绑定 · 开始新一世</div>
+            <div class="btn n" style="width:196px;height:54px;font-size:18px">结局图鉴 · 7/13</div>
+            <div class="btn p" style="width:112px;height:54px;font-size:18px">⚙ 设置</div>
+            <div class="btn ghost" style="width:96px;height:54px;font-size:16px">退出</div>
+          </div>
+          <!-- 遮罩 + 确认弹窗 -->
+          <div class="abs" style="left:0;top:0;width:1280px;height:720px;background:rgba(37,33,26,.58)"></div>
+          <div class="abs pcard col" style="left:340px;top:214px;width:600px;height:292px;padding:24px 28px;box-shadow:0 14px 30px rgba(0,0,0,.4)">
+            <div class="heavy" style="font-size:26px">新开一世？</div>
+            <div style="font-size:16px;line-height:1.7;margin-top:12px">第 3 世（初一·七年级 · 第 3 周）还没走完。<br>新开一世会<b>覆盖当前自动存档</b>；跨世进度与结局图鉴保留。</div>
+            <div class="row" style="gap:8px;margin-top:14px;background:#f6e0dc;border:1.5px solid #b83730;border-radius:8px;padding:6px 12px;color:#8c2a24;font-size:13px;font-weight:700">⚠ 单存档：覆盖后无法找回</div>
+            <div class="grow"></div>
+            <div class="row" style="justify-content:flex-end;gap:12px">
+              <div class="btn p" style="width:120px;height:46px;font-size:16px">取消</div>
+              <div class="btn r" style="width:160px;height:46px;font-size:16px">确认新开</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="cap"><b>4 新开确认</b>（有档时点「开始新一世」）— 单档必须确认：会覆盖当前自动存档，跨世进度和图鉴保留。</p>
+    </div>
+  </section>
+
+</div>
+
+<div class="indicator"><span id="indicator-text">看完回终端：有要改的直接说，都行就回「行」</span></div>
+
+<script>
+(function () {
+  // 1280×720 画布按容器宽度等比缩放（封顶 1:1 不放大；容器更宽时居中）
+  function fit() {
+    document.querySelectorAll('.shot').forEach(function (box) {
+      var w = box.clientWidth;
+      if (!w) return;
+      var s = Math.min(1, w / 1280);
+      box.style.aspectRatio = 'auto';
+      box.style.height = (720 * s) + 'px';
+      var sc = box.querySelector('.screen');
+      if (!sc) return;
+      sc.style.transform = 'scale(' + s + ')';
+      sc.style.left = ((w - 1280 * s) / 2) + 'px';
+    });
+  }
+  function start() {
+    fit();
+    if (window.ResizeObserver) {
+      document.querySelectorAll('.shot').forEach(function (b) { new ResizeObserver(fit).observe(b); });
+    }
+    window.addEventListener('resize', fit);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
+</body>
+</html>

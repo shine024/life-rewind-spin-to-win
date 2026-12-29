@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>开始界面 · 三个布局方向</title>
+<style>
+/* ===== 页面外壳：跟随 Orca 主题变量，普通浏览器走 fallback ===== */
+* { box-sizing: border-box; }
+html { color: var(--foreground, #171717); }
+body { margin: 0; font-family: var(--font-sans, system-ui, "Microsoft YaHei", "PingFang SC", sans-serif); font-size: 14px; line-height: 1.55; }
+h2 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+.sub { color: var(--muted-foreground, #666); font-size: 13px; margin: 0 0 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap: 16px; }
+.card { background: var(--card, #fff); border: 1.5px solid var(--border, #d9d9de); border-radius: var(--radius, 12px); padding: 16px; cursor: pointer; transition: border-color .15s ease; }
+.card:hover { border-color: var(--accent, #0071e3); }
+.card.selected { border-color: var(--accent, #0071e3); box-shadow: 0 0 0 3px rgba(128,128,134,.25); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #0071e3) 25%, transparent); }
+.cw { container-type: inline-size; }
+.opt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 20px; align-items: center; max-width: 1680px; }
+@container (min-width: 1040px) { .opt { grid-template-columns: minmax(0, 1fr) 300px; } }
+.shot { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px; background: #2a2620; box-shadow: 0 2px 10px rgba(0,0,0,.16); }
+.desc .tag { display: inline-flex; width: 26px; height: 26px; border-radius: 50%; align-items: center; justify-content: center; background: var(--accent, #0071e3); color: var(--accent-foreground, #fff); font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+.desc h3 { font-size: 16px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+.desc p { margin: 0 0 8px; color: var(--muted-foreground, #666); font-size: 13px; }
+.rec { font-size: 11px; font-weight: 600; border: 1px solid var(--accent, #0071e3); color: var(--accent, #0071e3); border-radius: 999px; padding: 0 8px; line-height: 18px; }
+.pm { list-style: none; padding: 0; margin: 0; font-size: 12.5px; }
+.pm li { padding-left: 18px; position: relative; margin-bottom: 2px; }
+.pm li::before { position: absolute; left: 0; font-weight: 700; }
+.pm .p::before { content: "＋"; color: var(--chart-2, #2b9367); }
+.pm .m::before { content: "－"; color: var(--chart-5, #b83730); }
+.indicator { text-align: center; font-size: 12.5px; color: var(--muted-foreground, #666); margin-top: 14px; }
+
+/* ===== 1280×720 画布：五色纸板风（固定色板只作用于画布内） ===== */
+.screen { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; overflow: hidden; background: #f3eee2; color: #25211a; font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; font-size: 14px; line-height: 1.3; text-align: left; user-select: none; }
+.screen * { box-sizing: border-box; margin: 0; }
+.abs { position: absolute; }
+.row { display: flex; align-items: center; }
+.col { display: flex; flex-direction: column; }
+.grow { flex: 1 1 0; }
+.heavy { font-weight: 900; -webkit-text-stroke: .8px currentColor; }
+.kai { font-family: "STKaiti", "KaiTi", "楷体", "Kaiti SC", "Noto Serif SC", serif; }
+.mute { color: #857c6d; }
+.gold { color: #9e711c; }
+.grid-bg { background-color: #f3eee2; background-image: linear-gradient(rgba(185,131,31,.11) 1px, transparent 1px), linear-gradient(90deg, rgba(185,131,31,.11) 1px, transparent 1px); background-size: 40px 40px; background-position: 20px 20px; }
+.inkbar { position: absolute; left: 0; width: 1280px; background: #2a2620; border: 2px solid #25211a; border-radius: 12px; display: flex; align-items: center; padding: 0 20px; gap: 12px; color: #f5efdd; }
+.inkbar.dim { color: #d2cdc0; font-size: 13px; }
+.pcard { background: #fffdf8; border: 2px solid #25211a; border-radius: 12px; box-shadow: 0 3px 0 rgba(37,33,26,.10); }
+.pcell { background: #faf6ec; border: 2px solid #25211a; border-radius: 12px; padding: 14px 16px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid #25211a; border-radius: 10px; font-weight: 700; color: #f5efdd; white-space: nowrap; }
+.btn.g { background: #2b9367; }
+.btn.r { background: #b83730; }
+.btn.n { background: #223b5e; }
+.btn.p { background: #fffdf8; color: #25211a; }
+.btn.o { background: #fffdf8; color: #b83730; border-color: #b83730; }
+.btn.ghost { background: transparent; color: #d2cdc0; border-color: #4b463c; }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 2px solid #25211a; border-radius: 8px; background: #fffdf8; color: #25211a; font-size: 12px; font-weight: 700; padding: 2px 10px; white-space: nowrap; }
+.chip.dark { background: #3d372d; color: #f5efdd; border-color: #4b463c; }
+.pill { background: #fffdf8; color: #25211a; border-radius: 999px; padding: 1px 10px; font-size: 13px; font-weight: 700; }
+.tab { background: #d4b95e; border: 2px solid #25211a; border-radius: 8px; padding: 2px 10px; font-size: 13px; font-weight: 700; }
+.bd { width: 52px; height: 52px; border-radius: 50%; background: #3d372d; border: 3px solid #8a9a6b; display: flex; align-items: center; justify-content: center; font-size: 22px; flex: none; }
+.bd.bsub { width: 40px; height: 40px; font-size: 16px; border-color: #d4b95e; }
+.bnum { font-size: 12px; font-weight: 700; color: #25211a; margin-top: 2px; white-space: nowrap; }
+.stampbox { border: 2px solid #b83730; color: #b83730; border-radius: 4px; padding: 2px 10px; font-size: 17px; font-weight: 700; transform: rotate(-4deg); white-space: nowrap; flex: none; }
+.stamp { width: 36px; height: 36px; border-radius: 50%; border: 2px solid #b9831f; background: #fbf0d4; display: flex; align-items: center; justify-content: center; font-size: 18px; flex: none; }
+.stamp.lock { border-style: dashed; border-color: #857c6d; background: transparent; color: #857c6d; font-weight: 700; font-size: 15px; }
+.set { display: flex; align-items: center; font-size: 12px; color: #857c6d; margin-top: 7px; white-space: nowrap; }
+.bar { flex: 1 1 0; height: 11px; border: 1.5px solid #25211a; border-radius: 999px; background: #f5efdd; overflow: hidden; }
+.bar i { display: block; height: 100%; background: #223b5e; }
+.sw { width: 28px; height: 16px; border-radius: 999px; background: #2b9367; border: 1.5px solid #25211a; position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; right: 1px; top: 1px; width: 11px; height: 11px; border-radius: 50%; background: #fffdf8; }
+.tail { width: 64px; height: 62px; background: #9e711c; top: 16px; }
+.tail.l { left: -30px; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 34% 50%); }
+.tail.r { right: -30px; clip-path: polygon(0 0, 100% 0, 66% 50%, 100% 100%, 0 100%); }
+.wheel { width: 300px; height: 300px; animation: spin 28s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.note { background-color: #fbf0d4; background-image: repeating-linear-gradient(180deg, transparent 0 27px, rgba(158,113,28,.22) 27px 28px); border: 1px solid #e5b54b; box-shadow: 0 8px 16px rgba(37,33,26,.3); }
+</style>
+</head>
+<body>
+
+<h2>开始界面：选一个布局方向</h2>
+<p class="sub">三版都含 续玩存档 / 新开局 / 结局图鉴 / 设置 / 退出，按游戏现有五色纸板风、1280×720 原比例画。示例为「有存档」状态（无档时主按钮换成「开始新一世」）。点一个方案选中，然后回终端。</p>
+
+<div class="cards">
+
+  <!-- ================= A 案头菜单 ================= -->
+  <article class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="cw">
+      <div class="opt">
+        <div class="shot">
+          <div class="screen">
+            <div class="abs grid-bg" style="left:0;top:0;width:1280px;height:720px"></div>
+
+            <div class="inkbar" style="top:0;height:64px">
+              <img src="lrsw-wheel-icon-7c2e.png" onerror="this.onerror=null;this.src='files/lrsw-wheel-icon-7c2e.png'" width="40" height="40" alt="" style="border-radius:50%;border:2px solid #4b463c">
+              <div>
+                <div style="font-size:15px;font-weight:700">重开人生：转盘逆袭</div>
+                <div style="font-size:10px;color:#d2cdc0;letter-spacing:1px">Life Rewind: Spin to Win</div>
+              </div>
+              <div class="grow"></div>
+              <span class="chip dark">已历 3 世</span>
+              <span class="chip dark">最佳结局 📈 逆风翻盘</span>
+              <span class="chip dark">结局图鉴 7/13</span>
+              <span class="chip dark">v1.0.0</span>
+            </div>
+
+            <div class="abs col" style="left:40px;top:76px;width:640px;height:540px;align-items:center;justify-content:center">
+              <img src="lrsw-wheel-icon-7c2e.png" onerror="this.onerror=null;this.src='files/lrsw-wheel-icon-7c2e.png'" width="240" height="240" alt="" style="border-radius:50%;filter:drop-shadow(0 10px 14px rgba(37,33,26,.28))">
+              <div class="heavy" style="font-size:60px;letter-spacing:3px;margin-top:16px;line-height:1.15">重开人生：转盘逆袭</div>
+              <div class="gold" style="font-size:18px;letter-spacing:5px;font-weight:700;margin-top:6px">Life Rewind: Spin to Win</div>
+              <div class="kai mute" style="font-size:19px;margin-top:16px">社畜猝死后被地府「满分系统」绑定——重开人生，从初一卷到高考。</div>
+            </div>
+
+            <div class="abs pcard col" style="left:704px;top:88px;width:532px;height:520px;padding:20px 24px">
+              <div class="row" style="margin-bottom:8px">
+                <span class="kai gold" style="font-size:20px;font-weight:700">地府 · 轮回登记</span>
+                <div class="grow"></div>
+                <span class="mute" style="font-size:11px">↑↓ 选择 · Enter 确认</span>
+              </div>
+              <div style="height:2px;background:#25211a;margin-bottom:14px"></div>
+              <div class="btn g" style="height:64px;font-size:24px;width:100%">▶ 继续上一世</div>
+              <div class="mute" style="font-size:12px;text-align:center;margin:6px 0 12px">第 3 世 · 初一·七年级 · 第 3 周/12 · 自动存档 12-28 21:40</div>
+              <div class="btn r" style="height:50px;font-size:18px;width:100%">系统绑定 · 开始新一世</div>
+              <div class="btn n" style="height:50px;font-size:18px;width:100%;margin-top:12px;padding:0 14px;justify-content:space-between"><span>结局图鉴</span><span class="pill">7 / 13</span></div>
+              <div class="btn p" style="height:50px;font-size:18px;width:100%;margin-top:12px">⚙ 设置</div>
+              <div class="btn p" style="height:50px;font-size:18px;width:100%;margin-top:12px">📖 玩法指南</div>
+              <div class="grow"></div>
+              <div class="mute" style="text-align:right;font-size:13px;text-decoration:underline dotted">退出游戏</div>
+            </div>
+
+            <div class="inkbar dim" style="top:624px;height:96px">
+              <span>↑ ↓ 选择　Enter 确认　Esc 返回</span>
+              <div class="grow"></div>
+              <span style="color:#d4b95e">地府·满分系统 · 本世 KPI 考核中</span>
+            </div>
+          </div>
+        </div>
+        <div class="desc">
+          <span class="tag">A</span>
+          <h3>案头菜单</h3>
+          <p>左侧徽记 + 标题，右侧一张「轮回登记」卡，菜单竖排。</p>
+          <ul class="pm">
+            <li class="p">最经典稳妥，实现最轻；↑↓ + Enter 全键盘可走</li>
+            <li class="p">存档摘要直接挂在「继续」按钮下</li>
+            <li class="m">画面偏静，气氛靠背景撑；菜单项多了会变长</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <!-- ================= B 档案桌 ================= -->
+  <article class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="cw">
+      <div class="opt">
+        <div class="shot">
+          <div class="screen">
+            <div class="abs" style="left:0;top:0;width:1280px;height:720px;background:radial-gradient(ellipse 70% 55% at 50% 26%,#4b4437 0%,#2a2620 100%)"></div>
+            <div class="abs pcard" style="left:40px;top:20px;width:1200px;height:680px">
+              <div class="abs" style="left:0;top:0;width:1196px;height:676px;border-radius:10px;background:repeating-linear-gradient(180deg,transparent 0 39px,rgba(37,33,26,.055) 39px 40px)"></div>
+              <div class="abs" style="left:56px;top:0;width:1px;height:676px;background:#e8746a"></div>
+
+              <div class="abs row" style="left:76px;top:16px;width:1088px;height:62px;gap:16px">
+                <span class="kai stampbox">地府 · 轮回管理局</span>
+                <img src="lrsw-wheel-icon-7c2e.png" onerror="this.onerror=null;this.src='files/lrsw-wheel-icon-7c2e.png'" width="56" height="56" alt="" style="border-radius:50%">
+                <div>
+                  <div class="heavy" style="font-size:38px;letter-spacing:2px;line-height:1.1">重开人生：转盘逆袭</div>
+                  <div class="gold" style="font-size:12px;letter-spacing:4px;font-weight:700">Life Rewind: Spin to Win</div>
+                </div>
+                <div class="grow"></div>
+                <div class="mute" style="text-align:right;font-size:12px;line-height:1.7">
+                  <div>已历 3 世 · 最佳结局 📈 逆风翻盘</div>
+                  <div>结局图鉴 7 / 13 · v1.0.0</div>
+                </div>
+              </div>
+
+              <div class="abs" style="left:76px;top:94px;width:1088px;height:2px;background:#25211a"></div>
+              <div class="abs kai gold" style="left:50%;top:82px;transform:translateX(-50%);background:#fffdf8;border:2px solid #25211a;border-radius:999px;padding:1px 16px;font-size:15px;font-weight:700">轮回登记表 · 第 003 号</div>
+
+              <div class="abs row" style="left:76px;top:126px;width:1088px;height:472px;gap:20px;align-items:stretch">
+                <!-- 在世档案卡 -->
+                <div class="pcard col" style="width:640px;padding:18px 22px">
+                  <div class="row" style="gap:10px">
+                    <span class="tab">📁 在世档案</span>
+                    <span style="font-weight:700;font-size:15px">第 3 世</span>
+                    <div class="grow"></div>
+                    <span class="mute" style="font-size:12px">自动存档 12-28 21:40</span>
+                  </div>
+                  <div class="row" style="align-items:baseline;gap:14px;margin-top:12px">
+                    <span class="heavy" style="font-size:32px">初一 · 七年级</span>
+                    <span class="gold" style="font-size:18px;font-weight:700">第 3 周 / 12</span>
+                  </div>
+                  <div class="row" style="gap:8px;margin-top:16px">
+                    <div class="col" style="width:58px;align-items:center"><div class="bd">💪</div><div class="bnum">60</div></div>
+                    <div class="col" style="width:58px;align-items:center"><div class="bd">🧠</div><div class="bnum">50</div></div>
+                    <div class="col" style="width:58px;align-items:center"><div class="bd">😊</div><div class="bnum">63</div></div>
+                    <div class="col" style="width:58px;align-items:center"><div class="bd">😰</div><div class="bnum">40</div></div>
+                    <div class="col" style="width:58px;align-items:center"><div class="bd">⚡</div><div class="bnum">50</div></div>
+                    <div style="width:2px;height:40px;background:#ddd3bd;margin:0 8px"></div>
+                    <div class="col" style="width:50px;align-items:center"><div class="bd bsub">🤔</div><div class="bnum">思考 12</div></div>
+                    <div class="col" style="width:50px;align-items:center"><div class="bd bsub">🧩</div><div class="bnum">逻辑 8</div></div>
+                    <div class="col" style="width:50px;align-items:center"><div class="bd bsub">🎒</div><div class="bnum">准备 3</div></div>
+                    <div class="col" style="width:50px;align-items:center"><div class="bd bsub">💰</div><div class="bnum">积分 29</div></div>
+                  </div>
+                  <div class="row" style="gap:8px;margin-top:16px">
+                    <span class="chip">方法 2</span><span class="chip">习惯 4</span><span class="chip" style="border-color:#b83730;color:#b83730">负面 1</span><span class="chip">装备 3</span>
+                  </div>
+                  <div class="row" style="margin-top:18px;font-size:12px;font-weight:700">
+                    <span class="mute">科目经验</span>
+                    <div class="grow"></div>
+                    <span class="gold">学段进度 ▮▮▮▯▯▯▯▯▯▯ 第 3 / 12 周</span>
+                  </div>
+                  <div class="col" style="gap:7px;margin-top:10px">
+                    <div class="row" style="gap:10px"><span class="mute" style="width:30px;font-size:12px;flex:none">语文</span><div class="bar"><i style="width:62%"></i></div></div>
+                    <div class="row" style="gap:10px"><span class="mute" style="width:30px;font-size:12px;flex:none">数学</span><div class="bar"><i style="width:44%"></i></div></div>
+                    <div class="row" style="gap:10px"><span class="mute" style="width:30px;font-size:12px;flex:none">英语</span><div class="bar"><i style="width:53%"></i></div></div>
+                  </div>
+                  <div class="grow"></div>
+                  <div class="row" style="gap:12px">
+                    <div class="btn g" style="flex:1;height:58px;font-size:22px">▶ 继续上一世</div>
+                    <div class="btn o" style="width:170px;height:58px;font-size:17px">新开一世</div>
+                  </div>
+                </div>
+
+                <!-- 右列磁贴 -->
+                <div class="col" style="flex:1;gap:12px">
+                  <div class="pcell col" style="flex:1">
+                    <div class="row"><span class="heavy" style="font-size:20px">结局图鉴</span><div class="grow"></div><span class="mute" style="font-size:12px">已收集 7 / 13</span></div>
+                    <div class="row" style="gap:14px;margin-top:12px;align-items:center">
+                      <div style="width:58px;height:58px;position:relative;flex:none">
+                        <svg width="58" height="58" viewBox="0 0 58 58" style="position:absolute;left:0;top:0"><circle cx="29" cy="29" r="23" fill="none" stroke="#e2dccc" stroke-width="7"/><circle cx="29" cy="29" r="23" fill="none" stroke="#b9831f" stroke-width="7" stroke-linecap="round" stroke-dasharray="77.8 66.7" transform="rotate(-90 29 29)"/></svg>
+                        <div class="heavy" style="position:absolute;left:0;top:0;width:58px;height:58px;display:flex;align-items:center;justify-content:center;font-size:13px">7/13</div>
+                      </div>
+                      <div class="row" style="flex:1;gap:8px;flex-wrap:wrap">
+                        <span class="stamp">🌟</span><span class="stamp">📈</span><span class="stamp">🌇</span><span class="stamp">🎓</span><span class="stamp">🏛️</span><span class="stamp">🌑</span><span class="stamp">🌻</span>
+                        <span class="stamp lock">?</span><span class="stamp lock">?</span><span class="stamp lock">?</span><span class="stamp lock">?</span><span class="stamp lock">?</span><span class="stamp lock">?</span>
+                      </div>
+                    </div>
+                    <div class="grow"></div>
+                    <div class="mute" style="font-size:12px">最近收录：📈 逆风翻盘 · 12-27</div>
+                  </div>
+                  <div class="row" style="height:150px;gap:12px;align-items:stretch">
+                    <div class="pcell col" style="flex:1">
+                      <div class="heavy" style="font-size:18px">⚙ 设置</div>
+                      <div class="set"><span>音效</span><div class="grow"></div><span class="sw"></span></div>
+                      <div class="set"><span>结算演出</span><div class="grow"></div><span class="gold" style="font-size:12px;font-weight:700">标准</span></div>
+                      <div class="set"><span>界面</span><div class="grow"></div><span class="gold" style="font-size:12px;font-weight:700">标准</span></div>
+                    </div>
+                    <div class="pcell col" style="flex:1">
+                      <div class="heavy" style="font-size:18px">📖 玩法指南</div>
+                      <div class="mute" style="font-size:12px;margin-top:8px">规则与系统说明 · 11 节</div>
+                      <div class="mute" style="font-size:12px">转盘 · 习惯 · 方法</div>
+                      <div class="mute" style="font-size:12px">背包 · 考试 · 结局</div>
+                    </div>
+                  </div>
+                  <div class="row" style="height:46px;gap:12px">
+                    <div class="btn o" style="flex:1;height:46px;font-size:15px">退出游戏</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="abs row mute" style="left:76px;top:652px;width:1088px;font-size:12px">
+                <span>Life Rewind: Spin to Win · 自动存档已开启</span>
+                <div class="grow"></div>
+                <span>↑↓←→ 选择 · Enter 确认 · Esc 返回</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="desc">
+          <span class="tag">B</span>
+          <h3>档案桌</h3>
+          <p>整屏一张「轮回登记表」：左边在世档案卡，右边图鉴 / 设置 / 指南磁贴。</p>
+          <ul class="pm">
+            <li class="p">存档是一等公民：属性徽章、周数、存档时间全摆出来</li>
+            <li class="p">以后要多存档位，就是多加几张档案卡，扩展性最好</li>
+            <li class="m">元素最多、实现量最大；标题气势弱</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <!-- ================= C 舞台转盘 ================= -->
+  <article class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="cw">
+      <div class="opt">
+        <div class="shot">
+          <div class="screen">
+            <img class="abs" src="lrsw-classroom-bg-7c2e.png" onerror="this.onerror=null;this.src='files/lrsw-classroom-bg-7c2e.png'" alt="" style="left:0;top:0;width:1280px;height:720px;object-fit:cover">
+            <div class="abs" style="left:0;top:0;width:1280px;height:720px;background:linear-gradient(180deg,rgba(42,38,32,.66) 0%,rgba(243,238,226,.34) 33%,rgba(243,238,226,.70) 62%,rgba(42,38,32,.88) 100%)"></div>
+
+            <span class="chip abs" style="left:16px;top:16px">地府 · 满分系统　v1.0.0</span>
+            <div class="abs row" style="right:16px;top:16px;gap:8px"><span class="chip">已历 3 世</span><span class="chip">📖 玩法指南</span></div>
+
+            <div class="abs" style="left:320px;top:78px;width:640px;height:80px">
+              <div class="abs tail l"></div><div class="abs tail r"></div>
+              <div class="abs pcard heavy row" style="left:0;top:0;width:640px;height:80px;justify-content:center;font-size:50px;letter-spacing:4px">重开人生：转盘逆袭</div>
+            </div>
+            <div class="abs" style="left:0;top:172px;width:1280px;text-align:center;font-size:17px;font-weight:700;letter-spacing:6px;text-shadow:0 1px 0 rgba(255,253,248,.95),0 0 12px rgba(255,253,248,.95)">LIFE REWIND: SPIN TO WIN</div>
+
+            <div class="abs kai" style="left:110px;top:300px;width:310px;font-size:23px;line-height:1.75;transform:rotate(-2deg);text-shadow:0 1px 0 rgba(255,253,248,.95),0 0 10px rgba(255,253,248,.95)">社畜猝死后<br>被地府「满分系统」绑定——<br>重开人生，从初一卷到高考。</div>
+
+            <img class="abs wheel" src="lrsw-wheel-icon-7c2e.png" onerror="this.onerror=null;this.src='files/lrsw-wheel-icon-7c2e.png'" alt="" style="left:490px;top:250px;border-radius:50%;box-shadow:0 16px 30px rgba(37,33,26,.45)">
+
+            <div class="abs" style="left:850px;top:346px;width:250px;height:196px;transform:rotate(3deg)">
+              <div class="abs note" style="left:0;top:0;width:250px;height:196px"></div>
+              <div class="abs" style="left:117px;top:-7px;width:16px;height:16px;border-radius:50%;background:#b83730;border:2px solid #25211a;box-shadow:inset -2px -2px 0 rgba(0,0,0,.25)"></div>
+              <div class="abs col" style="left:16px;top:14px;width:218px">
+                <div class="gold" style="font-size:12px;font-weight:700">在世档案 · 第 3 世</div>
+                <div class="heavy" style="font-size:22px;margin-top:6px">初一·七年级</div>
+                <div class="gold" style="font-size:15px;font-weight:700">第 3 周 / 12</div>
+                <div style="font-size:13px;margin-top:8px">积分 29 · 习惯 4 · 方法 2</div>
+                <div class="mute" style="font-size:11px;margin-top:8px">自动存档 12-28 21:40</div>
+              </div>
+            </div>
+
+            <div class="inkbar" style="top:624px;height:96px;justify-content:center;gap:12px">
+              <div class="btn g" style="width:230px;height:54px;font-size:20px">▶ 继续上一世</div>
+              <div class="btn r" style="width:280px;height:54px;font-size:18px">系统绑定 · 开始新一世</div>
+              <div class="btn n" style="width:196px;height:54px;font-size:18px">结局图鉴 · 7/13</div>
+              <div class="btn p" style="width:112px;height:54px;font-size:18px">⚙ 设置</div>
+              <div class="btn ghost" style="width:96px;height:54px;font-size:16px">退出</div>
+            </div>
+          </div>
+        </div>
+        <div class="desc">
+          <span class="tag">C</span>
+          <h3>舞台转盘 <span class="rec">推荐</span></h3>
+          <p>教室背景 + 大转盘徽记，标题做成绶带；按钮全在底部按钮坞。</p>
+          <ul class="pm">
+            <li class="p">气氛最强，像真正的游戏封面；复用现成的教室图和徽记</li>
+            <li class="p">底部按钮坞与局内底栏同构，玩家零学习成本</li>
+            <li class="m">存档只是一张便签，信息量最少</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </article>
+
+</div>
+
+<div class="indicator"><span id="indicator-text">点选一个方案，然后回终端告诉我</span></div>
+
+<script>
+(function () {
+  // 1280×720 画布按容器宽度等比缩放（封顶 1:1 不放大；容器更宽时居中）
+  function fit() {
+    document.querySelectorAll('.shot').forEach(function (box) {
+      var w = box.clientWidth;
+      if (!w) return;
+      var s = Math.min(1, w / 1280);
+      box.style.aspectRatio = 'auto';
+      box.style.height = (720 * s) + 'px';
+      var sc = box.querySelector('.screen');
+      if (!sc) return;
+      sc.style.transform = 'scale(' + s + ')';
+      sc.style.left = ((w - 1280 * s) / 2) + 'px';
+    });
+  }
+  // 无 companion helper 的环境（Orca 内嵌）也要能点选
+  if (typeof window.toggleSelect !== 'function') {
+    window.toggleSelect = function (el) {
+      var c = el.closest('.cards');
+      if (c) c.querySelectorAll('.card').forEach(function (o) { o.classList.remove('selected'); });
+      el.classList.add('selected');
+      var ind = document.getElementById('indicator-text');
+      var h = el.querySelector('h3');
+      if (ind) ind.textContent = (h ? h.textContent.trim() : '') + ' 已选中 — 回终端继续';
+    };
+  }
+  function start() {
+    fit();
+    if (window.ResizeObserver) {
+      document.querySelectorAll('.shot').forEach(function (b) { new ResizeObserver(fit).observe(b); });
+    }
+    window.addEventListener('resize', fit);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
+</body>
+</html>
