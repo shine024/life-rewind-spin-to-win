@@ -1960,6 +1960,31 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 			placed_kinds[idx] = cell.kind
 	state.weekCourses = course_set
 
+	# P1-2 修复（seat 既有语义走通）：周事件「换座位」desc 承诺「本周行为落位强制重摇一次」，
+	# 此前全引擎无消费者（死事件）。实现=课节格保持原落位，其余格（play/gen/long）按同一盘外驱动
+	# 权重重新落位一遍（一次额外重摇；位于装备替换/爱好段之前，后续结算链路不受影响）。
+	if ev_id == "seat":
+		for k in range(25):
+			var idx: int = order[k]
+			if k < int(course_n):
+				continue
+			var cell: Dictionary = state.board[idx]
+			var kind := v2_pick_behavior_class(state, rng)
+			if kind == "play":
+				cell.kind = "play"
+				cell.bclass = "rand"
+				cell.content = play_weight_pick(rng)
+				cell.behavior = null
+			else:
+				cell.kind = "behavior"
+				cell.bclass = kind   # "gen" | "long"
+				var bid := v2_pick_behavior_id(state, kind, rng)
+				cell.behavior = {"uid": "s%d" % int(state.nextUid), "id": bid, "tier": 1.0}
+				state.nextUid = float(state.nextUid) + 1.0
+			cell.replacedBy = null
+			placed_kinds[idx] = cell.kind
+		state.roundNotes.append({"type": "event", "text": "🔄 换座位生效：本周行为落位已强制重摇一次", "tone": "event"})
+
 	# 1) 玩耍替换：背包装备效果（触出口）+ 锁定夹/锁定券
 	var fx := bag_effects(state)
 	var locked := {}

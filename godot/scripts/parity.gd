@@ -255,7 +255,9 @@ func settle_step(state: Dictionary, rng: Callable, smart: bool) -> void:
 
 
 # ============ 一整世（对齐 sim_v9.js playLife） ============
-func play_life(seed: int, policy: String) -> Dictionary:
+## probe_counters（P1-2 修复验证用，可空）：传入 Dictionary 则只读回填 seat 命中周数（seatWeeks），
+## 零 rng 消费/零行为影响——parity_dump.gd 不传参，基线生成行为不变
+func play_life(seed: int, policy: String, probe_counters = null) -> Dictionary:
 	var rng_obj := RngScript.new(seed)
 	var rng := Callable(rng_obj, "next")
 	var smart: bool = policy == "smart"
@@ -283,6 +285,15 @@ func play_life(seed: int, policy: String) -> Dictionary:
 				var tr: Dictionary = F.set_track(state, t)
 				if not tr.ok and not str(tr.get("error", "")).contains("不能选科"):
 					push_error("track: " + str(tr.get("error")))
+			# P1-2 只读探针：seat（换座位）命中计数——以 roundNotes 里的生效标记为准
+			#（weekEvent 会被关系弧 arc1/2/3 同周覆写显示，读 weekEvent 会漏计；roundNotes 标记不受覆写影响）
+			if probe_counters != null and state.phase == "daily":
+				var notes_p: Array = state.get("roundNotes") if state.get("roundNotes") is Array else []
+				var wk_p := str(state.stageId) + ":" + str(state.get("round"))
+				for nn in notes_p:
+					if nn is Dictionary and str(nn.get("text", "")).contains("换座位生效") and not probe_counters.has("seatWk:" + wk_p):
+						probe_counters["seatWk:" + wk_p] = true
+						probe_counters["seatWeeks"] = _or0(probe_counters.get("seatWeeks")) + 1.0
 			settle_step(state, rng, smart)
 		var stage_id: String = state.stageId
 		var result: Dictionary = state.get("result") if state.get("result") is Dictionary else {}

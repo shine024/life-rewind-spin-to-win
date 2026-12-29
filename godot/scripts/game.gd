@@ -23,6 +23,7 @@ var ui_flags := {
 	"story_act": 0, "story_beat": 0,
 	"shop_open": false, "bag_open": false,
 	"mindcard_pick": false, "sticker_pick": false,   # R5：消耗品点选模式
+	"draw_replace": false,   # P1-1 修复：池满替换点选模式（needReplace → UI 置 pendingPick → 池中点一张 → complete_draw_replace；对齐 web V9 'draw'/'draw-replace' 分支）
 	"choice_pending": null,   # B34.2 清理：sprint_pick/prep_pick/hand_sel 全项目零消费已删（冲刺走 _subject_picked 直调；手牌 UI 于 B27 随机落位制退役）
 }
 
@@ -65,6 +66,7 @@ func reset_ui_flags() -> void:
 	ui_flags.bag_open = false
 	ui_flags.mindcard_pick = false
 	ui_flags.sticker_pick = false
+	ui_flags.draw_replace = false
 	ui_flags.choice_pending = null
 
 
@@ -220,6 +222,18 @@ func reject_quest() -> bool:
 
 func draw_behavior() -> Dictionary:
 	var r: Dictionary = F.draw_behavior_pick(state, rng)
+	if r.ok:
+		if r.get("event") is Dictionary:
+			handle_events([r.event])
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+## P1-1 修复：池满替换完成桥——needReplace 后 UI 置 state.pendingPick、玩家点池中一张，走此桥完成抽取
+##（引擎 complete_draw_replace 的唯一 UI 消费者；免费票扣除在 UI 层完成时结算——对齐 parity.gd 完成后扣票口径）
+func complete_draw_replace(uid) -> Dictionary:
+	var r: Dictionary = F.complete_draw_replace(state, uid, rng)
 	if r.ok:
 		if r.get("event") is Dictionary:
 			handle_events([r.event])

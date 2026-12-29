@@ -829,8 +829,11 @@ func _itemrow_refresh(right: Control) -> void:
 	draw_card.name = "DrawCard"
 	var s: Dictionary = Game.state
 	var free_left := int(float(s.get("weeklyDraws", 0)))
+	var draw_armed: bool = Game.ui_flags.get("draw_replace") and not s.get("settled")   # P1-1：池满替换待点选——抽取卡禁用防叠加
 	if s.get("settled"):
 		draw_card.text = "🎟 活动\n抽取（已结算）"
+	elif draw_armed:
+		draw_card.text = "🎟 活动\n抽取（选池中卡替换）"
 	elif free_left > 0:
 		draw_card.text = "🎟 活动抽取\n（免费票 %d）" % free_left
 	elif float(s.get("sp", 0)) >= Game.F.DRAW_PRICE:
@@ -865,8 +868,8 @@ func _itemrow_refresh(right: Control) -> void:
 	draw_card.add_theme_stylebox_override("disabled", d_d)
 	draw_card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	draw_card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	draw_card.disabled = true if s.get("settled") else false
-	draw_card.tooltip_text = "定向抽取：重摇行为落位（每周 1 次免费，之后 20 积分/次）"
+	draw_card.disabled = true if (s.get("settled") or draw_armed) else false
+	draw_card.tooltip_text = "定向抽取：抽 1 张行为入池（每周 1 次免费，之后 %d 积分/次）；池满 12 张时点池中一张替换完成抽取" % int(Game.F.DRAW_PRICE)   # P1-1：tooltip 改 V10 真语义（原「重摇行为落位」为 V9 语义残留）
 	draw_card.custom_minimum_size = Vector2(104, 60)   # v4 改6：核心行动点扩尺寸
 	draw_card.pressed.connect(_on_draw_pressed)
 	row.add_child(draw_card)
@@ -945,20 +948,29 @@ func _pool_refresh(right: Control) -> void:
 		c.queue_free()
 	var lbl: Label = right.get_meta("pool_lbl")
 	var picking: String = ""
+	# P1-1：结算后强制退出替换点选模式（清 stale pendingPick）
+	if Game.ui_flags.get("draw_replace") and s.get("settled"):
+		Game.ui_flags.draw_replace = false
+		s.pendingPick = null
 	if Game.ui_flags.get("mindcard_pick"):
 		picking = "mindcard"
 	elif Game.ui_flags.get("sticker_pick"):
 		picking = "sticker"
+	elif Game.ui_flags.get("draw_replace"):
+		picking = "draw_replace"
 	if pool.is_empty():
 		lbl.text = "%s：空" % ("答题池" if is_exam else "习惯池")
 		return
 	lbl.text = "%s（%d/%d）%s" % ["答题池" if is_exam else "习惯池", pool.size(),
-		Game.F.OUTER_SLOTS, "——点击要移除的负向行为 ✕" if picking != "" else ""]
+		Game.F.OUTER_SLOTS, "——点击要替换掉的卡片，完成本次抽取" if picking == "draw_replace" else ("——点击要移除的负向行为 ✕" if picking != "" else "")]
 	# B29b 单屏纪律：普通态封顶 8 枚 + 「+N」尾标（全量构成见 count 标签，无需逐枚铺开）；
-	# 点选态（订正贴/吞噬卡）只列负向——保可点性同时天然收敛高度
+	# 点选态（订正贴/吞噬卡）只列负向——保可点性同时天然收敛高度；
+	# 池满替换态（P1-1）全量可点（≤12 张，任选一张替换完成抽取——对齐 web V9 chips 换掉标记）
 	var shown: Array = []
 	var tail := 0
-	if picking != "":
+	if picking == "draw_replace":
+		shown = pool
+	elif picking != "":
 		for inst in pool:
 			if _pool_neg(str(inst.get("id"))):
 				shown.append(inst)
@@ -989,7 +1001,13 @@ func _pool_refresh(right: Control) -> void:
 		chip.add_theme_stylebox_override("pressed", sb)
 		chip.add_theme_stylebox_override("disabled", sb)
 		chip.tooltip_text = str(d.get("desc", ""))
-		if picking != "" and neg and not s.get("settled"):
+		if picking == "draw_replace" and not s.get("settled"):
+			var uid = inst.get("uid")
+			var pid := id
+			chip.text = chip.text + " 换掉"
+			chip.pressed.connect(func():
+				_on_draw_replace_pick(uid, pid))
+		elif picking != "" and neg and not s.get("settled"):
 			var uid = inst.get("uid")
 			var mode := picking
 			var pid := id
@@ -1059,25 +1077,27 @@ func _consume_refresh(right: Control) -> void:
 	if not is_exam and float(cons.get("lockticket", 0)) > 0 and not settled and not s.get("lockTicketActive"):
 		var b1 := _button(hb, "🔒 锁定券 ×%d" % int(cons.get("lockticket", 0)), 12, C_NAVY, Color("f7f2e6"))
 		b1.pressed.connect(func(): Game.use_lock_ticket())
-	# 订正贴（有负向 且未结算）
-	if float(cons.get("sticker", 0)) > 0 and neg_cnt > 0:
+	# 订正贴（有负向 且未结算；P1-1：池满替换点选态让位）
+	if float(cons.get("sticker", 0)) > 0 and neg_cnt > 0 and not Game.ui_flags.get("draw_replace"):
 		var b2 := _button(hb, "🩹 订正贴 ×%d%s" % [int(cons.get("sticker", 0)), " ✕点负向" if Game.ui_flags.get("sticker_pick") else ""],
 			12, C_NOTE, C_INK)
 		b2.disabled = settled
 		b2.pressed.connect(func():
 			Game.ui_flags.sticker_pick = not Game.ui_flags.sticker_pick
 			Game.ui_flags.mindcard_pick = false
+			Game.ui_flags.draw_replace = false
 			if Game.ui_flags.sticker_pick:
 				Game.stage_event.emit("🩹 点击池子里带 ✕ 的负向行为，用订正贴永久移除（再点按钮取消）", "info")
 			_refresh())
-	# 吞噬卡（有负向 且未结算）
-	if float(cons.get("mindcard", 0)) > 0 and neg_cnt > 0:
+	# 吞噬卡（有负向 且未结算；P1-1：池满替换点选态让位）
+	if float(cons.get("mindcard", 0)) > 0 and neg_cnt > 0 and not Game.ui_flags.get("draw_replace"):
 		var b3 := _button(hb, "🌀 吞噬卡 ×%d%s" % [int(cons.get("mindcard", 0)), " ✕点负向" if Game.ui_flags.get("mindcard_pick") else ""],
 			12, C_NOTE, C_INK)
 		b3.disabled = settled
 		b3.pressed.connect(func():
 			Game.ui_flags.mindcard_pick = not Game.ui_flags.mindcard_pick
 			Game.ui_flags.sticker_pick = false
+			Game.ui_flags.draw_replace = false
 			if Game.ui_flags.mindcard_pick:
 				Game.stage_event.emit("🌀 点击池子里带 ✕ 的负向行为，用心魔吞噬卡永久移除（再点按钮取消）", "info")
 			_refresh())
@@ -1147,6 +1167,8 @@ func _hand_refresh(_bottom: Control) -> void:
 
 
 ## R5：抽取按钮（免费次数在 UI 层扣——对齐 web case 'draw'；用尽走付费再抽）
+## P1-1 修复：needReplace 不再是死路 toast——UI 置 pendingPick + 进入池点选替换模式（对齐 web V9 'draw' 分支）；
+## 抽取成功不再播盘面重转动画（V10 抽取=入池，盘面一格未变，轮盘动画是假反馈）——改池内真实反馈 toast
 func _on_draw_pressed() -> void:
 	var s: Dictionary = Game.state
 	if s.get("settled"):
@@ -1159,19 +1181,76 @@ func _on_draw_pressed() -> void:
 			s.weeklyDraws = float(free_left) - 1.0
 			Game.SV.save_run(s)
 			Game.state_changed.emit()
-			_board_spin_anim()
+			_draw_feedback(r)
 		elif r.get("needReplace"):
-			Game.stage_event.emit(str(r.get("error")), "bad")
+			_draw_replace_arm()
 		else:
 			Game.stage_event.emit(str(r.get("error")), "bad")
 	else:
 		var r2: Dictionary = Game.draw_behavior_paid()
 		if r2.get("ok"):
-			_board_spin_anim()
+			_draw_feedback(r2)
 		elif r2.get("needReplace"):
-			Game.stage_event.emit(str(r2.get("error")), "bad")
+			_draw_replace_arm()
 		else:
 			Game.stage_event.emit(str(r2.get("error")), "bad")
+
+
+## P1-1：池满 → 进入替换点选模式（置 state.pendingPick 供引擎 complete_draw_replace 校验；web 同构）
+func _draw_replace_arm() -> void:
+	var s: Dictionary = Game.state
+	s.pendingPick = {"kind": "draw"}
+	Game.ui_flags.draw_replace = true
+	Game.ui_flags.sticker_pick = false
+	Game.ui_flags.mindcard_pick = false
+	Game.state_changed.emit()
+	Game.stage_event.emit("池子已满 %d 张：点击池子里任意一张把它替换掉，完成本次抽取" % Game.F.OUTER_SLOTS, "info")
+
+
+## P1-1：抽取成功真实反馈（入池 toast；盘面未动故不播轮盘动画）
+func _draw_feedback(r: Dictionary, replaced_name := "") -> void:
+	var s: Dictionary = Game.state
+	var pool: Array = s.get("exam", {}).get("pool", []) if str(s.get("phase")) == "exam" else s.get("habitPool", [])
+	if not pool is Array:
+		pool = []
+	if r.get("method"):
+		var ev: Dictionary = r.get("event") if r.get("event") is Dictionary else {}
+		var md: Dictionary = Game.F.METHODS.get(str(ev.get("id", "")), {}) if Game.F.METHODS.has(str(ev.get("id", ""))) else {}
+		var txt := "📖 定向抽取触发方法研读「%s%s」" % [str(md.get("icon", "")), str(md.get("name", str(ev.get("id", ""))))] if not md.is_empty() else "📖 定向抽取触发方法研读"
+		if str(ev.get("type")) == "methodUp":
+			txt += "——升到 Lv%d！" % int(float(ev.get("lv", 0.0)))
+		Game.stage_event.emit(txt, "item")
+		return
+	var d: Dictionary = _pool_def(str(r.get("id", "")))
+	var pre := "♻️ 换掉「%s」→ 抽到「" % replaced_name if replaced_name != "" else "🎣 抽到「"
+	Game.stage_event.emit("%s%s%s」已入池（%d/%d）——考试周自动落盘" % [
+		pre, str(d.get("icon", "")), str(d.get("name", str(r.get("id", "")))), pool.size(), Game.F.OUTER_SLOTS], "item")
+
+
+## P1-1：池满替换点选完成（对齐 web 'draw-replace' 分支）——
+## 完成时结算本次抽取代价：免费票未耗先扣票，无票扣积分（对齐 parity.gd 完成后扣票口径）
+func _on_draw_replace_pick(uid, replaced_id: String) -> void:
+	var s: Dictionary = Game.state
+	if s.get("settled"):
+		Game.ui_flags.draw_replace = false
+		s.pendingPick = null
+		Game.state_changed.emit()
+		return
+	var replaced_name := str(_pool_def(replaced_id).get("name", replaced_id))
+	var r: Dictionary = Game.complete_draw_replace(uid)
+	Game.ui_flags.draw_replace = false
+	if not r.get("ok"):
+		s.pendingPick = null
+		Game.state_changed.emit()
+		Game.stage_event.emit(str(r.get("error")), "bad")
+		return
+	if int(float(s.get("weeklyDraws", 0))) > 0:
+		s.weeklyDraws = float(s.get("weeklyDraws")) - 1.0
+	else:
+		s.sp = Game.F.r1(float(s.get("sp", 0.0)) - float(Game.F.DRAW_PRICE))
+	Game.SV.save_run(s)
+	Game.state_changed.emit()
+	_draw_feedback(r, replaced_name)
 
 
 func _on_settle() -> void:
@@ -1700,6 +1779,12 @@ func _build_track(layer: Control) -> void:
 	sb.set_corner_radius_all(16)
 	sb.set_border_width_all(3)
 	sb.border_color = C_INK
+	# P1-4 修复：v14 密度批改「内容垂直居中+CTA 沉底」时压掉了内容区边距（StyleBoxFlat 零 content_margin）
+	# ——标题图标/副标/当前组合行首字被卡片左缘裁切，补回四向边距
+	sb.content_margin_left = 28
+	sb.content_margin_right = 28
+	sb.content_margin_top = 24
+	sb.content_margin_bottom = 20
 	card.add_theme_stylebox_override("panel", sb)
 	layer.add_child(card)
 	var vb := VBoxContainer.new()
@@ -2660,8 +2745,9 @@ func _shop_refresh(layer: Control) -> void:
 	var s: Dictionary = Game.state
 	(layer.get_meta("sp_lbl") as Label).text = "积分 %d" % int(s.get("sp", 0.0))
 	var size: Dictionary = F.bag_size(s)
-	# B24-B3 镜像：shop-sub 放置指引（原「摆放即常驻生效」与出口行机制矛盾——装备须触底边出口行才生效）
-	(layer.get_meta("sub_lbl") as Label).text = "背包 Lv%d（%d×%d）· 装备触底边出口行才生效 · 购买后到「背包」托盘放置" % [
+	# P1-3 修复：shop-sub 放置指引回归 V10 引擎真语义（bag_effects v2：摆放即常驻生效，
+	# 「触底边出口行」门槛已废除——B24 按 web V9 出口行口径改的这句与 godot 引擎相反，改反了）
+	(layer.get_meta("sub_lbl") as Label).text = "背包 Lv%d（%d×%d）· 装备摆放进背包即常驻生效 · 购买后到「背包」托盘放置" % [
 		int(s.get("bag", {}).get("level", 0)), int(size.w), int(size.h)]
 	# 分区按钮列
 	var secs: VBoxContainer = layer.get_meta("secs")
@@ -2979,36 +3065,16 @@ func _bag_refresh(layer: Control) -> void:
 	var holder: Control = layer.get_meta("grid_holder")
 	for c in holder.get_children():
 		c.queue_free()
-	# B31 合并托盘：一件物品 = 一整块（w×h 合并边框 + icon/名居中，触出口绿描边）；空格/出口行保留可点放置
+	# B31 合并托盘：一件物品 = 一整块（w×h 合并边框 + icon/名居中）；全网格空格可点放置
+	# P1-3 修复：撤除「出口行」视觉残留（发光绿凹槽/⬇ 底槽）——V10 起装备摆放即常驻生效，
+	# 出口行是死机制残留，玩家会误把装备刻意摆到底行；底行降级为普通空格（放置交互不变）
 	var step := 48.0
 	var pad := 4.0
 	var board := Control.new()
 	board.custom_minimum_size = Vector2(w * step - pad, h * step - pad)
 	holder.add_child(board)
-	# 出口行底槽（发光绿凹槽）
-	for x in range(w):
-		var exit_slot := BagCellBtn.new()
-		exit_slot.gx = x
-		exit_slot.gy = h - 1
-		exit_slot.position = Vector2(x * step, (h - 1) * step)
-		exit_slot.size = Vector2(step - pad, step - pad)
-		exit_slot.add_theme_font_size_override("font_size", 13)
-		var xsb := StyleBoxFlat.new()
-		xsb.bg_color = Color("e4f0e0")
-		xsb.set_corner_radius_all(8)
-		xsb.set_border_width_all(2)
-		xsb.border_color = C_GREEN
-		for st in ["normal", "hover", "pressed", "disabled"]:
-			exit_slot.add_theme_stylebox_override(st, xsb)
-		exit_slot.text = "⬇"
-		exit_slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		board.add_child(exit_slot)
-		exit_slot.drop_at.connect(func(px, py): _on_bag_place(layer, px, py))
-		if placing != "":
-			var ex := x
-			exit_slot.pressed.connect(func(): _on_bag_place(layer, ex, h - 1))
-	# 空格按钮（非出口行）
-	for y in range(h - 1):
+	# 空格按钮（全网格含底行）
+	for y in range(h):
 		for x in range(w):
 			var key := "%d,%d" % [x, y]
 			if occupied.has(key):
@@ -3046,7 +3112,6 @@ func _bag_refresh(layer: Control) -> void:
 			ih = tmp
 		var px0 := int(float(p.get("x")))
 		var py0 := int(float(p.get("y")))
-		var touches_exit := (py0 + ih >= h)
 		var tray := Button.new()
 		tray.position = Vector2(px0 * step + 1, py0 * step + 1)
 		tray.size = Vector2(iw * step - pad + 2, ih * step - pad + 2)
@@ -3054,14 +3119,14 @@ func _bag_refresh(layer: Control) -> void:
 		tsb.bg_color = Color("fdf9ec")
 		tsb.set_corner_radius_all(10)
 		tsb.set_border_width_all(3)
-		tsb.border_color = C_GREEN if touches_exit else C_INK
+		tsb.border_color = C_INK   # P1-3：出口行门槛废除，全部装备同一墨色描边（原「触出口绿描边」死机制残留）
 		tsb.shadow_color = Color(0.145, 0.129, 0.102, 0.28)
 		tsb.shadow_size = 5
 		for st in ["normal", "hover", "pressed", "disabled"]:
 			tray.add_theme_stylebox_override(st, tsb)
 		tray.text = ""
 		tray.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		tray.tooltip_text = "%s（%d×%d%s）——点击取回" % [str(d.get("name", uid)), iw, ih, " · 触出口生效中" if touches_exit else ""]
+		tray.tooltip_text = "%s（%d×%d）——点击取回（摆放即常驻生效）" % [str(d.get("name", uid)), iw, ih]
 		var tv := VBoxContainer.new()
 		tv.set_anchors_preset(Control.PRESET_FULL_RECT)
 		tv.alignment = BoxContainer.ALIGNMENT_CENTER

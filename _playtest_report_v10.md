@@ -232,3 +232,41 @@ S=20261228,777,31337,42,1001,20241225,55555,90210
 - pc_extra_settled.png：已结算周+邻接弧线悬停预览
 - pc_extra_rules.png：规则弹层 V10 口径全文（拉杆重摇/落位/佩戴全局/摆放即生效）
 - pc_vfx_summary.png：中央金色汇总「📖 经验 +23 ✩ 积分 +12」（v2 修复后生效✓）+ 顶部双缎带重叠
+
+---
+
+## P1 修复批回执（2026-12-29，四件全修；纯 bug 不调平衡）
+
+### P1-1 抽取链断裂+假动画 —— 已修（main_ui.gd + game.gd 桥；engine.gd 零改动）
+
+- **needReplace 不再是死路**：UI 置 `state.pendingPick` + 进入池点选替换模式（对齐 web V9 `draw`/`draw-replace` 分支语义）——池 chips 全量可点（≤12 张）带「换掉」标记，点一张走 `complete_draw_replace` 完成抽取（game.gd 新桥；引擎 `complete_draw_replace` 此前仅 parity 调用且 pendingPick 从未武装）。替换态池标题提示「点击要替换掉的卡片」，结算自动退模式并清 pendingPick。
+- **票务口径**：免费票在替换**完成时**扣除（有票扣票、无票扣 20 积分——对齐 parity 完成后扣票口径）；付费路径 needReplace 不预扣积分（引擎原语义保留）。
+- **假动画撤除**：抽取成功不再播盘面轮转动画（V10 抽取=入池，盘面一格未动），改真实反馈 toast「🎣 抽到「x」已入池（n/12）——考试周自动落盘」；30% 方法研读分支同报（含升档播报）。抽取卡 tooltip「重摇行为落位」（V9 语义残留）→「抽 1 张行为入池…池满 12 张时点池中一张替换」。
+- **边界**：抽取→考试周自动落盘的跨周引导仅到「池标题+toast 尾注」为止，更强的兑现提示留 B27；rules 文本本无失实措辞，未动。
+- **验收**：`tools/_probe_p1fix.gd`（临时件未入库）六段全过（入池+扣票+无动画断言/灌满→needReplace/武装态 pendingPick+池标+12/12 可点/替换完成池守恒+旧卡离池+票扣+pendingPick 清/付费替换扣 20/结算退场）；verify_ui_flow、verify_main_v14 绿；武装态帧 `ui_review/pc_p1fix_replace.png`（未入库）。
+
+### P1-2 换座位死事件 —— 已修（engine.gd；owner 拍板 A 案+闸门条件）
+
+- `spin_daily_board` seat 块：课节格保持原落位，其余格（play/gen/long）按同一盘外驱动权重**重新落位一遍**（desc「本周行为落位强制重摇一次」的既有语义走通），并追加结算笔记「🔄 换座位生效：本周行为落位已强制重摇一次」。位置在装备替换/爱好段之前，后续结算链路不受影响。
+- **基线重生成**（按 docs/v10_parity_baseline.md 自带规则）：40 行中 **9 世命中 seat、8 行漂移**（5182s/5546s/5546r/5637s/5728s/5819s/5910r/6638r），其余 32 行逐位不变；**漂移行与 seat 命中一一对应**（`tools/_probe_seat.gd` 只读探针：漂移⇒seat 命中，violations=0；5091 命中但离散桶未翻故同分——lifeScore 为离散函数）。**漂移仅源于 seat 生效，零平衡数值调整**。分布：layoff 16→18 / ordinary 20→16 / intl、burnoutTop 不变；lifeScore 区间 49.0–92.0。
+- **闸门**：probe_matrix_v10 13 结局可达性矩阵 **14/14 全过**（重生成后复跑），未触发 B 回退。
+- 附带：parity.gd `play_life` 加只读 `probe_counters` 参数（默认 null 完全旁路，基线生成器行为不变）。
+- 附带发现：arc1/2/3 关系弧周会覆写 weekEvent 显示但 seat 效果照常生效（探针首轮漏计的根因，已按 roundNotes 标记口径修正计数）。
+
+### P1-3 商城副标+出口行残留 —— 已修（main_ui.gd）
+
+- 商城副标改回 V10 引擎真语义「装备摆放进背包即常驻生效 · 购买后到「背包」托盘放置」。
+- 出口行死机制视觉残留三处撤除：绿色发光底槽/⬇ 删除，底行降级普通空格（放置交互不变）；物品描边统一墨色（原「触出口绿描边」）；tooltip 去「触出口生效中」改附「摆放即常驻生效」。
+- **边界**：`data/items.json` 11 条装备 desc 的「触出口：…」前缀**未动**——data 层与 web 字节同源锁死（verify_config 字节比对门 + web 冻结红线），登记后续内容批统一处理；engine.gd 两处「触出口」注释未动（零行为，避免 engine diff 混入非 seat 内容）。
+
+### P1-4 选科卡左溢出 —— 已修（main_ui.gd 一处）
+
+- `_build_track` card StyleBoxFlat 补四向 content_margin（28/28/24/20）——v14 密度批「内容垂直居中+CTA 沉底」改造时压掉的边距回归，标题图标/副标/当前组合行三处首字裁切全消（帧目视核对 ✓）。
+- 登记同构风险：`_build_subject_pick` 卡同为零边距结构（内容短未暴露），留视觉批复看（本批未动，防过度工程）。
+
+### 全量回归与帧对照
+
+- 六脚本（config / save / full_life / title / main_v14 / ui_flow）+ verify_achievements **全绿**；probe_matrix_v10 **14/14**；playtest 默认 3 seed 全到结局、与 V10 报告 UI smart 行逐值一致（UI 驱动直调 `G.draw_behavior` 不经新 UI 链路，行为零变化）；parity 40 行重生成后逐行可复现。
+- 帧：窗口模式重抓五帧（1028×578）——shop/bag/track 内容变化三帧**入库**，rules/settled 内容一致（仅分辨率漂移，按纪律不入库已还原）。
+- 本机临时件待删：`tools/_probe_p1fix.gd`、`tools/_probe_seat.gd`、`tools/_pc_shot_p1fix.gd`、`ui_review/_old_pc_extra_*.png`×5、`ui_review/pc_p1fix_replace.png`、项目根 `_parity_new_tmp.txt`。
+- 红线遵守：VERSION 未动；无平衡数值调整、结局阈值未动（结局分布漂移仅 seat 生效所致，见 P1-2）；未碰 web/、achievements.gd、cloud_save_adapter.gd；engine.gd 仅 seat 块（owner 批准的既有语义走通）。
