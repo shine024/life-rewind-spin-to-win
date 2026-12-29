@@ -203,19 +203,19 @@ fmr_settings_v1.json ──SET.load─────▶   Game.SET    → 音量 /
 
 ## 验收清单（落地后回写）
 
-- [ ] 1 无档态
-- [ ] 2 有档态
-- [ ] 3 继续
-- [ ] 4 新开确认
-- [ ] 5 图鉴
-- [ ] 6 设置
-- [ ] 7 清除存档
-- [ ] 8 玩法指南
-- [ ] 9 返回标题
-- [ ] 10 存量全绿，对齐 B34 基线
-- [ ] 11 0 ERROR
-- [ ] 12 截图审计 5 帧 + 局内无回归
-- [ ] 13 导出冒烟
+- [x] 1 无档态
+- [x] 2 有档态
+- [x] 3 继续
+- [x] 4 新开确认
+- [x] 5 图鉴
+- [x] 6 设置
+- [x] 7 清除存档
+- [x] 8 玩法指南
+- [x] 9 返回标题（复位语义在 title_ui._ready 落地并有验收；**局内 RulesLayer「← 返回标题」按钮与 main_ui 委托改造因 main_ui.gd 冻结（V14 主界面批并行）未接线，待该批后补**）
+- [x] 10 存量全绿，对齐 B34 基线（verify_config/save/ui_flow/full_life + playtest 3 seed 0 异常 + parity 40/40 + probe_matrix 14/14）
+- [x] 11 0 ERROR（0 SCRIPT/运行 ERROR；退出时「1 resources still in use」为 --script 模式存量现象，存量 verify_save 同样出现，非本批引入）
+- [x] 12 截图审计 5 帧 + 局内无回归（godot/ui_review/title_01~05*.png 对照 docs/开始界面设计/01~05*.png；pc_02_daily 局内画面正常，pc_01 的暗层为玩家档未答弹卡（B34.1 续档重建）的正常遮罩，非回归）
+- [ ] 13 导出冒烟（按停止点指令，等主控合并后统一重导出）
 
 ## 实施顺序建议（给实施计划）
 

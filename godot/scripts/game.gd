@@ -10,9 +10,11 @@ const ConfigLoaderScript := preload("res://scripts/config_loader.gd")
 const EngineScript := preload("res://scripts/engine.gd")
 const SaveScript := preload("res://scripts/save_manager.gd")
 const RngScript := preload("res://scripts/rng.gd")
+const SettingsScript := preload("res://scripts/settings_store.gd")
 
 var F  # 引擎
 var SV  # 存档
+var SET  # B35 设置（音量/全屏；设备级，不动 meta 数值字段）
 var meta: Dictionary = {}
 var state: Dictionary = {}
 var rng_obj = null
@@ -35,12 +37,35 @@ func _ready() -> void:
 		push_error("数据加载错误: %s" % str(cfg.errors))
 	F = EngineScript.new(cfg.files)
 	SV = SaveScript.new(F)
+	# B35：设置实例（读盘 + 应用音量/全屏）
+	SET = SettingsScript.new()
+	SET.load_and_apply()
 
 
 # ============ RNG ============
 func seed_rng(seed_value: int) -> void:
 	rng_obj = RngScript.new(seed_value)
 	rng = Callable(rng_obj, "next")
+
+
+# ============ B35 标题页 ============
+## 清除存档（标题「清除存档」确认后）：run + meta 全删，内存清空（设置文件保留）
+func wipe_saves() -> void:
+	SV.clear_run()
+	SV.clear_meta()
+	state = {}
+	meta = F.default_meta()
+
+
+## 复位易失 UI 态（返回标题时）——对齐 start_new_life/start_next_run 的跨场景残留防护
+func reset_ui_flags() -> void:
+	ui_flags.story_act = 0
+	ui_flags.story_beat = 0
+	ui_flags.shop_open = false
+	ui_flags.bag_open = false
+	ui_flags.mindcard_pick = false
+	ui_flags.sticker_pick = false
+	ui_flags.choice_pending = null
 
 
 # ============ 生命周期 ============

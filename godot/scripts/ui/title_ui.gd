@@ -1,0 +1,916 @@
+extends Control
+## B35 标题画面 — 「舞台转盘」C 布局（spec《2026-12-29-b35-title-screen-design.md》）
+## 结构：背景/压暗 + 顶部 chips + 绶带标题 + 手写批注 + 转盘徽记(28s 自转) + 档案便签/空档案卡
+##       + 底部按钮坞 + 4 浮层（新开确认 / 结局图鉴 / 设置 / 玩法指南）
+## 铁律：标题只经 Game 现有入口改状态（continue_run/start_new_life/wipe_saves），只读 SV/F，不碰引擎。
+##       进出场景用 change_scene_to_file；进入标题即清 Game.main_ui 引用并复位 ui_flags。
+
+const UiKit := preload("res://scripts/ui/ui_kit.gd")
+const RulesBuilder := preload("res://scripts/ui/rules_builder.gd")
+
+## 图鉴固定显示序：评级降序，隐藏结局恒末位（将来新结局按评级插在 judge 之前）
+const GALLERY_ORDER: Array = [
+	"perfect", "comeback", "intl", "balanced", "specialty", "burnoutTop",
+	"ordinary", "layoff", "smallJoy", "burnoutDead", "relapse", "zhuanke", "judge",
+]
+const WHEEL_PERIOD := 28.0   # 转盘自转周期（秒/圈）
+
+var has_save := false        # 盘上有 run 档
+var run_data: Dictionary = {}      # 只读快照（便签/确认弹层用）
+var meta_data: Dictionary = {}     # 只读快照（已历 N 世/图鉴用）
+var wheel: Control
+var gallery_ids: Array = []        # 当前图鉴显示序（含解锁判定后的详情选中游标）
+var gallery_sel := 0               # 详情选中游标（对 gallery_ids 下标）
+var sfx_streams := {}
+
+
+func _ready() -> void:
+	# 局内返回标题的复位语义（main_ui._exit_tree 同职责——本次批 main_ui 冻结，由标题侧兜底）
+	Game.main_ui = null
+	Game.reset_ui_flags()
+	for k in ["ui_click"]:
+		var path := "res://assets/sfx/%s.wav" % k
+		if ResourceLoader.exists(path):
+			sfx_streams[k] = load(path)
+	_build_main()
+	_build_confirm_new()
+	_build_gallery()
+	_build_settings()
+	_build_guide()
+	refresh_all()
+	# 主画面进入时主按钮获焦
+	var focus_btn: Button = get_node("BtnDock/Row/btn_continue") if has_save else get_node("BtnDock/Row/btn_new")
+	focus_btn.grab_focus.call_deferred()
+
+
+func _process(delta: float) -> void:
+	if wheel != null:
+		wheel.rotation += TAU * delta / WHEEL_PERIOD
+
+
+# ============ 盘面刷新（进入场景 / 关浮层 / 清档后重读盘） ============
+func refresh_all() -> void:
+	run_data = Game.SV.load_run() if Game.SV.load_run() != null else {}
+	has_save = not run_data.is_empty()
+	meta_data = Game.SV.load_meta()
+	_refresh_header()
+	_refresh_notes()
+	_refresh_dock()
+
+
+func _stage_line() -> String:
+	## 档案进度行：phase==story 显「序章」，否则「学段 · 第 R 周 / max」
+	if run_data.is_empty():
+		return ""
+	if str(run_data.get("phase")) == "story":
+		return "序章"
+	var stg: Dictionary = Game.F.stage_of(run_data)
+	return "%s · 第 %d 周 / %d" % [str(stg.get("name", "")), int(float(run_data.get("round", 0))), int(float(run_data.get("maxRound", 6)))]
+
+
+func _save_time_line() -> String:
+	var t := FileAccess.get_modified_time(Game.SV.RUN_PATH)
+	if t <= 0:
+		return ""
+	var d := Time.get_datetime_dict_from_unix_time(t)
+	return "自动存档 %02d-%02d %02d:%02d" % [d.month, d.day, d.hour, d.minute]
+
+
+# ============ 主画面 ============
+## 墨底横条（非容器 Panel——子节点绝对定位，供浮层顶栏/底提示条；UiKit.panel "ink" 是
+## PanelContainer 会重排子节点，不能用于顶栏）
+func _ink_bar(parent: Control, bar_name: String, pos: Vector2, size_v: Vector2) -> Control:
+	var p := Panel.new()
+	p.name = bar_name
+	p.position = pos
+	p.size = size_v
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UiKit.C_INK_BG
+	sb.set_corner_radius_all(0)
+	p.add_theme_stylebox_override("panel", sb)
+	parent.add_child(p)
+	return p
+
+
+func _build_main() -> void:
+	# 背景 cover + 上下压暗渐变（顶 墨66% → 中段透 → 底 墨88%）
+	var bg := TextureRect.new()
+	bg.texture = load("res://assets/classroom_bg.png")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	var shade := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.colors = PackedColorArray([Color(0.145, 0.129, 0.102, 0.66), Color(0.145, 0.129, 0.102, 0.0), Color(0.145, 0.129, 0.102, 0.0), Color(0.145, 0.129, 0.102, 0.88)])
+	gr.offsets = PackedFloat32Array([0.0, 0.38, 0.62, 1.0])
+	gt.gradient = gr
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	shade.texture = gt
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+
+	# 左上 chip：地府 · 满分系统 v{版本}
+	var ver := str(ProjectSettings.get_setting("application/config/version", ""))
+	var chip := UiKit.panel(self, "ChipCorner", Vector2(16, 16), Vector2(0, 0))
+	(chip.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_left = 12
+	(chip.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_right = 12
+	(chip.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_top = 4
+	(chip.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_bottom = 4
+	UiKit.label(chip, "地府 · 满分系统　v%s" % ver, 13, UiKit.C_INK)
+
+	# 右上 chips：已历 N 世（N>0 才显示）+ 📖 玩法指南
+	var chip_lives := UiKit.panel(self, "ChipLives", Vector2(0, 16), Vector2(0, 0))
+	var sb_l: StyleBoxFlat = chip_lives.get_theme_stylebox("panel")
+	sb_l.content_margin_left = 12
+	sb_l.content_margin_right = 12
+	sb_l.content_margin_top = 4
+	sb_l.content_margin_bottom = 4
+	UiKit.label(chip_lives, "已历 0 世", 13, UiKit.C_INK)
+	var guide := UiKit.button(self, "📖 玩法指南", 13, UiKit.C_CARD, UiKit.C_INK, true)
+	guide.name = "btn_guide"
+	guide.position = Vector2(1120, 16)
+	guide.pressed.connect(_open_guide)
+	guide.pressed.connect(_sfx.bind("ui_click"))
+
+	# 绶带标题（320,78）640×80：纸卡 + 墨边 + 金尾
+	for pts in [[Vector2(330, 96), Vector2(294, 122), Vector2(330, 148)], [Vector2(950, 96), Vector2(986, 122), Vector2(950, 148)]]:
+		var tail := Polygon2D.new()
+		tail.polygon = PackedVector2Array(pts)
+		tail.color = Color("9e711c")
+		add_child(tail)
+	var card := UiKit.panel(self, "TitleCard", Vector2(320, 78), Vector2(640, 84))
+	var csb: StyleBoxFlat = card.get_theme_stylebox("panel")
+	csb.set_content_margin_all(2)
+	csb.set_corner_radius_all(6)
+	var cvb := VBoxContainer.new()
+	cvb.alignment = BoxContainer.ALIGNMENT_CENTER
+	cvb.add_theme_constant_override("separation", -2)
+	card.add_child(cvb)
+	var main_l := UiKit.title_label(cvb, "重开人生：转盘逆袭", 50, UiKit.C_INK)
+	main_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sub := UiKit.title_label(cvb, "L I F E  R E W I N D :  S P I N  T O  W I N", 15, UiKit.C_GOLD_TX)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_constant_override("outline_size", 0)
+
+	# 手写批注（110,300）楷体 23 旋转 -2°
+	var scrawl := UiKit.kai_label(self, "社畜猝死后\n被地府「满分系统」绑定——\n重开人生，从初一卷到高考。", 23, Color("3a352c"))
+	scrawl.name = "Scrawl"
+	scrawl.position = Vector2(110, 300)
+	scrawl.size = Vector2(330, 130)
+	scrawl.rotation_degrees = -2.0
+
+	# 转盘徽记（490,250）300×300：投影 + 圆形转盘 + 28s 自转
+	wheel = Control.new()
+	wheel.name = "Wheel"
+	wheel.position = Vector2(490, 250)
+	wheel.size = Vector2(300, 300)
+	wheel.pivot_offset = Vector2(150, 150)
+	add_child(wheel)
+	var shadow := Panel.new()
+	var sb_sh := StyleBoxFlat.new()
+	sb_sh.bg_color = Color(0.145, 0.129, 0.102, 0.35)
+	sb_sh.set_corner_radius_all(150)
+	shadow.add_theme_stylebox_override("panel", sb_sh)
+	shadow.position = Vector2(6, 10)
+	shadow.size = Vector2(300, 300)
+	wheel.add_child(shadow)
+	var tex := TextureRect.new()
+	# 圆形裁切：icon.png 是方形图标（转盘圆约占 84%），AtlasTexture 取中心盘区 + shader 内切圆 discard
+	var at := AtlasTexture.new()
+	at.atlas = load("res://icon.png")
+	at.region = Rect2(34, 34, 188, 188)
+	var clip := Shader.new()
+	clip.code = "shader_type canvas_item;\nvoid fragment(){ if (length(UV - vec2(0.5)) > 0.497) discard; COLOR = texture(TEXTURE, UV); }"
+	var mat := ShaderMaterial.new()
+	mat.shader = clip
+	tex.material = mat
+	tex.texture = at
+	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tex.size = Vector2(300, 300)
+	wheel.add_child(tex)
+
+	# 在世档案便签（850,346）250×196 旋转 3° + 红图钉
+	# 图钉必须是纸卡的兄弟节点——PanelContainer 会把子节点拉伸进内容区（图钉会糊成全卡红块）
+	var note_wrap := Control.new()
+	note_wrap.name = "ArchiveNote"
+	note_wrap.position = Vector2(850, 346)
+	note_wrap.size = Vector2(250, 196)
+	note_wrap.rotation_degrees = 3.0
+	note_wrap.pivot_offset = Vector2(125, 98)
+	add_child(note_wrap)
+	var note := UiKit.panel(note_wrap, "NoteCard", Vector2.ZERO, Vector2(250, 196))
+	var nsb: StyleBoxFlat = note.get_theme_stylebox("panel")
+	nsb.bg_color = UiKit.C_NOTE
+	nsb.border_color = UiKit.C_NOTE_EDGE
+	nsb.set_corner_radius_all(4)
+	nsb.set_content_margin_all(14)
+	var pin := Panel.new()
+	var sb_pin := StyleBoxFlat.new()
+	sb_pin.bg_color = UiKit.C_RED
+	sb_pin.set_corner_radius_all(7)
+	pin.add_theme_stylebox_override("panel", sb_pin)
+	pin.position = Vector2(112, -8)
+	pin.size = Vector2(14, 14)
+	note_wrap.add_child(pin)
+	var nvb := VBoxContainer.new()
+	nvb.add_theme_constant_override("separation", 6)
+	note.add_child(nvb)
+	var nt := UiKit.title_label(nvb, "在世档案", 16, UiKit.C_GOLD_TX)
+	nt.name = "LTitle"
+	var ni := UiKit.label(nvb, "", 14, UiKit.C_INK)
+	ni.name = "LInfo"
+	var ns := UiKit.label(nvb, "", 11, UiKit.C_GRAY)
+	ns.name = "LSave"
+	note_wrap.set_meta("title", nt)
+	note_wrap.set_meta("info", ni)
+	note_wrap.set_meta("save", ns)
+
+	# 无档空档案卡（850,346）250×196 旋转 3°（虚线观感：灰细边浅底）
+	var empty := UiKit.panel(self, "EmptyNote", Vector2(850, 346), Vector2(250, 196))
+	var esb: StyleBoxFlat = empty.get_theme_stylebox("panel")
+	esb.bg_color = Color(UiKit.C_CARD.r, UiKit.C_CARD.g, UiKit.C_CARD.b, 0.72)
+	esb.border_color = UiKit.C_GRAY
+	esb.set_border_width_all(2)
+	empty.rotation_degrees = 3.0
+	empty.pivot_offset = Vector2(125, 98)
+	var evb := VBoxContainer.new()
+	evb.alignment = BoxContainer.ALIGNMENT_CENTER
+	evb.add_theme_constant_override("separation", 8)
+	empty.add_child(evb)
+	var e_icon := UiKit.label(evb, "📁", 34, UiKit.C_GOLD_TX)
+	e_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var e1 := UiKit.title_label(evb, "暂无在世档案", 16, UiKit.C_INK)
+	e1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var e2 := UiKit.label(evb, "绑定系统，开始第一世", 12, UiKit.C_GRAY)
+	e2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	# 底部按钮坞（0,624）1280×96 墨底
+	var dock := UiKit.panel(self, "BtnDock", Vector2(0, 624), Vector2(1280, 96), "ink")
+	var dsb: StyleBoxFlat = dock.get_theme_stylebox("panel")
+	dsb.set_corner_radius_all(0)
+	dsb.set_content_margin_all(10)
+	var row := HBoxContainer.new()
+	row.name = "Row"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	dock.add_child(row)
+	var b_cont := UiKit.button(row, "▶ 继续上一世", 18, UiKit.C_GREEN, UiKit.C_CARD, true)
+	b_cont.name = "btn_continue"
+	b_cont.pressed.connect(_on_continue)
+	var b_new := UiKit.button(row, "系统绑定 · 开始新一世", 18, UiKit.C_RED, UiKit.C_CARD, true)
+	b_new.name = "btn_new"
+	b_new.pressed.connect(_on_new_life)
+	var b_gal := UiKit.button(row, "结局图鉴 · 0/13", 16, UiKit.C_NAVY, UiKit.C_CARD, true)
+	b_gal.name = "btn_gallery"
+	b_gal.pressed.connect(_open_gallery)
+	var b_set := UiKit.button(row, "⚙ 设置", 16, UiKit.C_CARD, UiKit.C_INK, true)
+	b_set.name = "btn_settings"
+	b_set.pressed.connect(_open_settings)
+	var b_quit := UiKit.button(row, "退出", 16, Color("3d372d"), UiKit.C_DIM_FG, true)
+	b_quit.name = "btn_quit"
+	b_quit.pressed.connect(func(): get_tree().quit())
+	for b in [b_cont, b_new, b_gal, b_set, b_quit]:
+		b.pressed.connect(_sfx.bind("ui_click"))
+
+
+func _refresh_header() -> void:
+	var lives: Array = meta_data.get("endings") if meta_data.get("endings") is Array else []
+	var chip: Control = get_node("ChipLives")
+	if (lives as Array).size() > 0:
+		chip.visible = true
+		(chip.get_node_in_children("Label") if chip.has_node("Label") else _chip_label(chip)).text = "已历 %d 世" % (lives as Array).size()
+	else:
+		chip.visible = false
+	get_node("ChipLives").position = Vector2(1280 - 16 - (chip.get_combined_minimum_size().x if chip.visible else 0) - 170, 16)
+
+
+func _chip_label(chip: Control) -> Label:
+	for c in chip.get_children():
+		if c is Label:
+			return c
+	return null
+
+
+func _refresh_notes() -> void:
+	var note: Control = get_node("ArchiveNote")
+	var empty: Control = get_node("EmptyNote")
+	note.visible = has_save
+	empty.visible = not has_save
+	if has_save:
+		var life_n := int(float(meta_data.get("life", 1)))
+		(note.get_meta("title") as Label).text = "在世档案 · 第 %d 世" % life_n
+		var hab_n := (run_data.get("habits") as Array).size() if run_data.get("habits") is Array else 0
+		var met_n := (run_data.get("methods") as Array).size() if run_data.get("methods") is Array else 0
+		(note.get_meta("info") as Label).text = "%s\n积分 %d · 习惯 %d · 方法 %d" % [_stage_line(), int(float(run_data.get("sp", 0))), hab_n, met_n]
+		(note.get_meta("save") as Label).text = _save_time_line()
+
+
+func _refresh_dock() -> void:
+	var cont: Button = get_node("BtnDock/Row/btn_continue")
+	var newb: Button = get_node("BtnDock/Row/btn_new")
+	var gal: Button = get_node("BtnDock/Row/btn_gallery")
+	var k := _gallery_unlocked_n()
+	gal.text = "结局图鉴 · %d/13" % k
+	if has_save:
+		cont.disabled = false
+		cont.text = "▶ 继续上一世"
+		newb.text = "系统绑定 · 开始新一世"
+		# 有档序：继续 / 新一世 / 图鉴 / 设置 / 退出
+		_dock_order(["btn_continue", "btn_new", "btn_gallery", "btn_settings", "btn_quit"])
+	else:
+		cont.disabled = true
+		cont.text = "继续上一世"
+		newb.text = "系统绑定 · 开始新一世"
+		# 无档序：新一世（绿主）/ 继续（灰禁用）/ 图鉴 / 设置 / 退出
+		_dock_order(["btn_new", "btn_continue", "btn_gallery", "btn_settings", "btn_quit"])
+		# 主按钮态换色（无档：新一世=绿主按钮）
+		var sb: StyleBoxFlat = newb.get_theme_stylebox("normal")
+		sb.bg_color = UiKit.C_GREEN
+		var sbh: StyleBoxFlat = newb.get_theme_stylebox("hover")
+		sbh.bg_color = UiKit.C_GREEN.lightened(0.10)
+		var sbp: StyleBoxFlat = newb.get_theme_stylebox("pressed")
+		sbp.bg_color = UiKit.C_GREEN.darkened(0.12)
+
+
+func _dock_order(names: Array) -> void:
+	var row: HBoxContainer = get_node("BtnDock/Row")
+	for i in range(names.size()):
+		var c: Node = row.get_node(NodePath(str(names[i])))
+		if c.get_index() != i:
+			row.move_child(c, i)
+
+
+# ============ 行为 ============
+func _on_continue() -> void:
+	if not has_save:
+		return
+	if Game.continue_run():
+		get_tree().change_scene_to_file("res://scenes/main.tscn")
+	else:
+		# 档缺失/损坏 → 留在标题刷新为无档态
+		refresh_all()
+
+
+func _on_new_life() -> void:
+	if has_save:
+		# 有档 → 先确认（覆盖警告）
+		var cf: Control = get_node("ConfirmNew")
+		var life_n := int(float(meta_data.get("life", 1)))
+		if str(run_data.get("phase")) == "story":
+			(cf.get_meta("info") as Label).text = "第 %d 世（序章）还没走完。\n新开一世会覆盖当前自动存档；跨世进度与结局图鉴保留。" % life_n
+		else:
+			(cf.get_meta("info") as Label).text = "第 %d 世（%s）还没走完。\n新开一世会覆盖当前自动存档；跨世进度与结局图鉴保留。" % [life_n, _stage_line()]
+		cf.visible = true
+	else:
+		Game.start_new_life()
+		get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _sfx(key: String) -> void:
+	if not sfx_streams.has(key):
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = sfx_streams[key]
+	p.volume_db = -6.0
+	p.finished.connect(p.queue_free)
+	# 挂 root 播放：切场景瞬间 title 可能已出树（change_scene 延迟释放），
+	# get_tree() 此时为 null —— 用 Engine.get_main_loop() 稳取
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree and not p.is_inside_tree():
+		(loop as SceneTree).root.add_child(p)
+		p.play()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: int = (event as InputEventKey).keycode
+		if key == KEY_F11:
+			Game.SET.set_fullscreen(not Game.SET.fullscreen)
+			get_viewport().set_input_as_handled()
+			return
+		if key == KEY_ESCAPE:
+			# 层级：确认弹层 > 设置内清档确认 > 图鉴/设置/指南
+			for nm in ["ConfirmNew", "WipeConfirm"]:
+				var cf: Control = get_node_or_null(NodePath(nm))
+				if cf != null and cf.visible:
+					(cf.get_meta("cancel") as Button).pressed.emit()
+					get_viewport().set_input_as_handled()
+					return
+			for nm in ["GalleryLayer", "SettingsLayer", "GuideLayer"]:
+				var gl: Control = get_node_or_null(NodePath(nm))
+				if gl != null and gl.visible:
+					gl.visible = false
+					get_viewport().set_input_as_handled()
+					return
+	elif event is InputEventKey and event.pressed and get_node("GalleryLayer").visible:
+		var key2: int = (event as InputEventKey).keycode
+		if key2 == KEY_LEFT:
+			_gallery_move(-1)
+			get_viewport().set_input_as_handled()
+		elif key2 == KEY_RIGHT:
+			_gallery_move(1)
+			get_viewport().set_input_as_handled()
+
+
+# ============ 新开确认 ============
+func _build_confirm_new() -> void:
+	var r := UiKit.confirm_overlay(self, "ConfirmNew", "新开一世？",
+		"", "⚠ 单存档：覆盖后无法找回", "确认新开")
+	var layer: Control = r.layer
+	layer.set_meta("info", r.info)
+	layer.set_meta("cancel", r.cancel)
+	layer.set_meta("ok", r.ok)
+	(r.ok as Button).pressed.connect(func():
+		layer.visible = false
+		Game.start_new_life()
+		get_tree().change_scene_to_file("res://scenes/main.tscn"))
+	(r.cancel as Button).pressed.connect(func(): layer.visible = false)
+
+
+# ============ 结局图鉴 ============
+func _gallery_records() -> Dictionary:
+	## meta.endings 按 id 聚合：{id: {times, first, last, best}}（未知 id / 非字典元素忽略）
+	var recs := {}
+	var arr: Array = meta_data.get("endings") if meta_data.get("endings") is Array else []
+	for e in arr:
+		if not (e is Dictionary) or not Game.F.ENDINGS.has(str(e.get("id"))):
+			continue
+		var id := str(e.get("id"))
+		var life_n := int(float(e.get("life", 1)))
+		var score := float(e.get("score", 0))
+		if not recs.has(id):
+			recs[id] = {"times": 0, "first": life_n, "last": life_n, "best": score}
+		var r: Dictionary = recs[id]
+		r.times = int(r.times) + 1
+		r.first = min(int(r.first), life_n)
+		r.last = max(int(r.last), life_n)
+		r.best = max(float(r.best), score)
+	return recs
+
+
+func _gallery_unlocked_n() -> int:
+	var recs := _gallery_records()
+	var n := 0
+	for id in GALLERY_ORDER:
+		if recs.has(id):
+			n += 1
+	return n
+
+
+func _build_gallery() -> void:
+	var layer := UiKit.panel(self, "GalleryLayer", Vector2(0, 0), Vector2(1280, 720), "bare")
+	layer.visible = false
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	# 纸底
+	var paper := ColorRect.new()
+	paper.color = UiKit.C_PAPER
+	paper.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(paper)
+	# 顶栏墨底：[← 返回] 结局图鉴 | 已收集 k/13 + 金进度条
+	var top := _ink_bar(layer, "Top", Vector2(0, 0), Vector2(1280, 60))
+	var back := UiKit.button(top, "← 返回", 15, UiKit.C_BTN_DARK, UiKit.C_FG_LIGHT, true)
+	back.position = Vector2(12, 8)
+	back.pressed.connect(func(): layer.visible = false)
+	UiKit.title_label(top, "结局图鉴", 20, UiKit.C_FG_LIGHT).position = Vector2(120, 14)
+	var prog := UiKit.label(top, "已收集 0 / 13", 15, UiKit.C_GOLD_HI)
+	prog.position = Vector2(930, 18)
+	var bar_bg := ColorRect.new()
+	bar_bg.name = "BarBg"
+	bar_bg.color = Color("4b4437")
+	bar_bg.position = Vector2(1060, 26)
+	bar_bg.size = Vector2(200, 10)
+	top.add_child(bar_bg)
+	var bar := ColorRect.new()
+	bar.name = "Bar"
+	bar.color = UiKit.C_GOLD
+	bar.position = Vector2(0, 0)
+	bar.size = Vector2(0, 10)
+	bar_bg.add_child(bar)
+	# 底提示条
+	var foot := _ink_bar(layer, "Foot", Vector2(0, 684), Vector2(1280, 36))
+	UiKit.label(foot, "← → 切换条目　Esc 返回标题", 12, UiKit.C_DIM_FG).position = Vector2(16, 6)
+	UiKit.label(foot, "图鉴跨世保留 · 重复达成计入次数", 12, UiKit.C_GOLD_TX).position = Vector2(1020, 6)
+	# 网格 5 列（格 156×168）
+	var grid := GridContainer.new()
+	grid.name = "Grid"
+	grid.columns = 5
+	grid.position = Vector2(16, 76)
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 12)
+	layer.add_child(grid)
+	# 详情面板（868,76）396×532
+	var detail := UiKit.panel(layer, "Detail", Vector2(868, 76), Vector2(396, 532))
+	var dsb: StyleBoxFlat = detail.get_theme_stylebox("panel")
+	dsb.set_content_margin_all(16)
+	dsb.set_corner_radius_all(14)
+	dsb.set_border_width_all(3)
+	_build_detail(detail)
+	layer.set_meta("grid", grid)
+	layer.set_meta("progress", prog)
+	layer.set_meta("detail", detail)
+	layer.set_meta("detail_name", detail.get_meta("name"))
+	layer.set_meta("detail_meta", detail.get_meta("statline"))
+	_refresh_gallery()
+
+
+func _cell_of(layer: Control, id: String) -> Control:
+	return layer.get_node("Grid").get_node_or_null(NodePath("cell_" + id))
+
+
+func _build_cell(layer: Control, id: String, unlocked: bool, hidden_card: bool, rec: Dictionary, ed: Dictionary) -> void:
+	var grid: Container = layer.get_node("Grid")
+	var cell := PanelContainer.new()
+	cell.name = "cell_" + id
+	cell.custom_minimum_size = Vector2(156, 168)
+	var sb := StyleBoxFlat.new()
+	sb.set_content_margin_all(10)
+	sb.set_corner_radius_all(10)
+	if unlocked:
+		sb.bg_color = UiKit.C_CARD
+		sb.set_border_width_all(3)
+		sb.border_color = UiKit.C_GOLD
+	else:
+		sb.bg_color = Color(UiKit.C_CARD.r, UiKit.C_CARD.g, UiKit.C_CARD.b, 0.55)
+		sb.set_border_width_all(2)
+		sb.border_color = UiKit.C_GRAY
+	cell.add_theme_stylebox_override("panel", sb)
+	grid.add_child(cell)
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 4)
+	cell.add_child(vb)
+	var icon := UiKit.label(vb, str(ed.get("icon", "❓")) if unlocked else ("？？" if hidden_card else "？"), 30, UiKit.C_RED)
+	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var nm := UiKit.title_label(vb, str(ed.get("name", id)) if unlocked else ("隐藏结局" if hidden_card else "未达成"), 14, UiKit.C_INK)
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var stars_l := UiKit.label(vb, UiKit.stars(int(float(ed.get("rank", 0)))) if unlocked else "", 11, UiKit.C_GOLD_TX)
+	stars_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var cond_l := UiKit.label(vb, "", 10, UiKit.C_GRAY)
+	cond_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cond_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cond_l.custom_minimum_size = Vector2(136, 0)
+	if unlocked:
+		cond_l.text = "首次 第 %d 世 · 达成 ×%d" % [int(rec.first), int(rec.times)]
+	else:
+		cond_l.text = "多世重开，让判官记住你的名字" if hidden_card else str(ed.get("cond", ""))
+	cell.set_meta("id", id)
+	cell.set_meta("unlocked", unlocked)
+	cell.set_meta("hidden", hidden_card)
+	cell.set_meta("name_label", nm)
+	cell.set_meta("cond_label", cond_l)
+	cell.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			_select(id))
+	cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+func _build_detail(detail: Control) -> void:
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	detail.add_child(vb)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	vb.add_child(head)
+	var d_icon := UiKit.label(head, "", 26, UiKit.C_INK)
+	d_icon.name = "DIcon"
+	var d_name := UiKit.title_label(head, "", 22, UiKit.C_INK)
+	d_name.name = "DName"
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	var badge := UiKit.panel(head, "Badge", Vector2.ZERO, Vector2(0, 0))
+	var bsb: StyleBoxFlat = badge.get_theme_stylebox("panel")
+	bsb.set_border_width_all(2)
+	bsb.border_color = UiKit.C_GOLD
+	bsb.set_corner_radius_all(10)
+	bsb.content_margin_left = 10
+	bsb.content_margin_right = 10
+	bsb.content_margin_top = 3
+	bsb.content_margin_bottom = 3
+	var b_label := UiKit.label(badge, "", 13, UiKit.C_GOLD_TX)
+	b_label.name = "DStamp"
+	var d_stars := UiKit.label(vb, "", 13, UiKit.C_GOLD_TX)
+	d_stars.name = "DStars"
+	var d_stat := UiKit.label(vb, "", 12, UiKit.C_GRAY)
+	d_stat.name = "DStat"
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
+	var body := VBoxContainer.new()
+	body.name = "DBody"
+	body.add_theme_constant_override("separation", 8)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(body)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	vb.add_child(row)
+	var prev := UiKit.button(row, "◀ 上一条", 14, UiKit.C_CARD, UiKit.C_INK, true)
+	prev.pressed.connect(func(): _gallery_move(-1))
+	var next := UiKit.button(row, "下一条 ▶", 14, UiKit.C_CARD, UiKit.C_INK, true)
+	next.pressed.connect(func(): _gallery_move(1))
+	detail.set_meta("name", d_name)
+	detail.set_meta("icon", d_icon)
+	detail.set_meta("stars", d_stars)
+	detail.set_meta("statline", d_stat)
+	detail.set_meta("stamp", b_label)
+	detail.set_meta("body", body)
+
+
+func _section_block(parent: VBoxContainer, title: String, text: String) -> void:
+	UiKit.label(parent, title, 14, UiKit.C_RED)
+	var l := UiKit.label(parent, text, 12, Color("3a352c"))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(340, 0)
+
+
+func _refresh_gallery() -> void:
+	var layer: Control = get_node("GalleryLayer")
+	var grid: Container = layer.get_node("Grid")
+	for c in grid.get_children():
+		c.free()
+	var recs := _gallery_records()
+	var first_unlocked := ""
+	for id in GALLERY_ORDER:
+		var unlocked: bool = recs.has(id)
+		var ed: Dictionary = Game.F.ENDINGS.get(id, {})
+		var hidden_card: bool = (not unlocked) and id == "judge"
+		_build_cell(layer, id, unlocked, hidden_card, recs.get(id, {}), ed)
+		if unlocked and first_unlocked.is_empty():
+			first_unlocked = id
+	var k := _gallery_unlocked_n()
+	(layer.get_meta("progress") as Label).text = "已收集 %d / 13" % k
+	(layer.get_node("Top/BarBg/Bar") as ColorRect).size.x = 200.0 * k / 13.0
+	gallery_ids = GALLERY_ORDER.duplicate()
+	gallery_sel = gallery_ids.find(first_unlocked) if not first_unlocked.is_empty() else 0
+	_select(str(gallery_ids[gallery_sel]))
+
+
+func _select(id: String) -> void:
+	var layer: Control = get_node("GalleryLayer")
+	var detail: Control = layer.get_node("Detail")
+	var recs := _gallery_records()
+	var rec: Dictionary = recs.get(id, {})
+	var unlocked: bool = not rec.is_empty()
+	var ed: Dictionary = Game.F.ENDINGS.get(id, {})
+	gallery_sel = gallery_ids.find(id) if gallery_ids.has(id) else gallery_sel
+	(detail.get_meta("icon") as Label).text = str(ed.get("icon", "❓")) if unlocked else "？"
+	(detail.get_meta("name") as Label).text = str(ed.get("name", id)) if unlocked else ("隐藏结局" if id == "judge" else "未达成")
+	(detail.get_meta("stars") as Label).text = ("评级　" + UiKit.stars(int(float(ed.get("rank", 0))))) if unlocked else ""
+	var stamp: Label = detail.get_meta("stamp")
+	var stat: Label = detail.get_meta("statline")
+	stamp.text = ("已收录 ×%d" % int(rec.times)) if unlocked else "未达成"
+	# 高亮选中格
+	var grid: Container = layer.get_node("Grid")
+	for c in grid.get_children():
+		if not str(c.name).begins_with("cell_"):
+			continue
+		var sb: StyleBoxFlat = c.get_theme_stylebox("panel")
+		if str(c.name) == "cell_" + id:
+			sb.set_border_width_all(4)
+			sb.border_color = UiKit.C_GREEN if unlocked else UiKit.C_INK
+		else:
+			sb.set_border_width_all(3 if bool(c.get_meta("unlocked")) else 2)
+			sb.border_color = UiKit.C_GOLD if bool(c.get_meta("unlocked")) else UiKit.C_GRAY
+	var body: VBoxContainer = detail.get_meta("body")
+	for c in body.get_children():
+		c.free()
+	if unlocked:
+		stat.text = "首次达成 第 %d 世 · 最高 %d 分 · 最近 第 %d 世" % [int(rec.first), int(rec.best), int(rec.last)]
+		_section_block(body, "达成条件", str(ed.get("cond", "")))
+		_section_block(body, "这一世", str(ed.get("text", "")))
+		_section_block(body, "前世对照", str(ed.get("past", "")))
+		var beats: Array = ed.get("epilogue", {}).get("beats", []) if ed.get("epilogue") is Dictionary else []
+		_section_block(body, "判官尾声", str(beats[0]) if not beats.is_empty() else "")
+	else:
+		stat.text = ""
+		_section_block(body, "达成条件", str(ed.get("cond", "")) if id != "judge" else "多世重开，让判官记住你的名字")
+		UiKit.label(body, "尚未达成——再去走一世", 12, UiKit.C_GRAY)
+
+
+func _gallery_move(dir: int) -> void:
+	var layer: Control = get_node("GalleryLayer")
+	if not layer.visible:
+		return
+	gallery_sel = clampi(gallery_sel + dir, 0, gallery_ids.size() - 1)
+	_select(str(gallery_ids[gallery_sel]))
+	_sfx("ui_click")
+
+
+func _open_gallery() -> void:
+	_refresh_gallery()
+	get_node("GalleryLayer").visible = true
+
+
+# ============ 设置 ============
+func _build_settings() -> void:
+	var layer := UiKit.panel(self, "SettingsLayer", Vector2(0, 0), Vector2(1280, 720), "bare")
+	layer.visible = false
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	var paper := ColorRect.new()
+	paper.color = UiKit.C_PAPER
+	paper.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(paper)
+	var top := _ink_bar(layer, "Top", Vector2(0, 0), Vector2(1280, 60))
+	var back := UiKit.button(top, "← 返回", 15, UiKit.C_BTN_DARK, UiKit.C_FG_LIGHT, true)
+	back.position = Vector2(12, 8)
+	back.pressed.connect(func(): layer.visible = false)
+	UiKit.title_label(top, "设置", 20, UiKit.C_FG_LIGHT).position = Vector2(120, 14)
+	UiKit.label(top, "改动即时生效 · 自动保存", 13, UiKit.C_GOLD_HI).position = Vector2(1074, 18)
+	var foot := _ink_bar(layer, "Foot", Vector2(0, 684), Vector2(1280, 36))
+	UiKit.label(foot, "Esc 返回标题", 12, UiKit.C_DIM_FG).position = Vector2(16, 6)
+	var reset := UiKit.button(foot, "恢复默认", 13, UiKit.C_BTN_DARK, UiKit.C_DIM_FG, true)
+	reset.name = "btn_reset"
+	reset.position = Vector2(1186, 2)
+	# 中央卡
+	var card := UiKit.panel(layer, "Card", Vector2(190, 120), Vector2(900, 480))
+	var csb: StyleBoxFlat = card.get_theme_stylebox("panel")
+	csb.set_content_margin_all(24)
+	csb.set_border_width_all(3)
+	csb.set_corner_radius_all(14)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 18)
+	card.add_child(vb)
+	var head := HBoxContainer.new()
+	vb.add_child(head)
+	var hicon := UiKit.label(head, "⚙ 设置", 20, UiKit.C_INK)
+	var hsp := Control.new()
+	hsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(hsp)
+	UiKit.label(head, "存档位置　user://（本机）", 12, UiKit.C_GRAY)
+	# 音量
+	var row_v := HBoxContainer.new()
+	row_v.add_theme_constant_override("separation", 14)
+	vb.add_child(row_v)
+	UiKit.label(row_v, "🔊 音量", 16, UiKit.C_INK).custom_minimum_size = Vector2(150, 0)
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 100
+	slider.step = 1
+	slider.value = Game.SET.volume
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row_v.add_child(slider)
+	var vol_tx := UiKit.label(row_v, "%d%%" % Game.SET.volume, 15, UiKit.C_GOLD_TX)
+	vol_tx.custom_minimum_size = Vector2(52, 0)
+	slider.value_changed.connect(func(v: float):
+		Game.SET.set_volume(v)
+		vol_tx.text = "%d%%" % int(v))
+	# 全屏
+	var row_f := HBoxContainer.new()
+	row_f.add_theme_constant_override("separation", 14)
+	vb.add_child(row_f)
+	UiKit.label(row_f, "🖥 全屏", 16, UiKit.C_INK).custom_minimum_size = Vector2(150, 0)
+	var fsp = Control.new()
+	fsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row_f.add_child(fsp)
+	var check := CheckButton.new()
+	check.button_pressed = Game.SET.fullscreen
+	row_f.add_child(check)
+	check.toggled.connect(func(on: bool): Game.SET.set_fullscreen(on))
+	# 系统入口（meta.uiPro 二段）
+	var row_u := HBoxContainer.new()
+	row_u.add_theme_constant_override("separation", 14)
+	vb.add_child(row_u)
+	var u_vb := VBoxContainer.new()
+	u_vb.custom_minimum_size = Vector2(150, 0)
+	row_u.add_child(u_vb)
+	UiKit.label(u_vb, "⏱ 系统入口", 16, UiKit.C_INK)
+	UiKit.label(u_vb, "底栏功能第一世先藏一部分", 11, UiKit.C_GRAY)
+	var usp = Control.new()
+	usp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row_u.add_child(usp)
+	var u_row := HBoxContainer.new()
+	u_row.add_theme_constant_override("separation", 0)
+	row_u.add_child(u_row)
+	var u_off := UiKit.button(u_row, "渐进解锁", 13, UiKit.C_NAVY, UiKit.C_CARD, true)
+	var u_on := UiKit.button(u_row, "全部显示", 13, UiKit.C_CARD, UiKit.C_INK, true)
+	var u_sync := func():
+		var pro: bool = Game.meta.get("uiPro") if Game.meta.get("uiPro") is bool else false
+		u_off.add_theme_stylebox_override("normal", _seg_sb(UiKit.C_NAVY if not pro else UiKit.C_CARD))
+		u_on.add_theme_stylebox_override("normal", _seg_sb(UiKit.C_NAVY if pro else UiKit.C_CARD))
+		u_off.add_theme_color_override("font_color", UiKit.C_CARD if not pro else UiKit.C_INK)
+		u_on.add_theme_color_override("font_color", UiKit.C_CARD if pro else UiKit.C_INK)
+	u_off.pressed.connect(func(): Game.SET.set_ui_pro(false); u_sync.call())
+	u_on.pressed.connect(func(): Game.SET.set_ui_pro(true); u_sync.call())
+	u_sync.call()
+	# 清除存档
+	var sep := HSeparator.new()
+	vb.add_child(sep)
+	var row_w := HBoxContainer.new()
+	row_w.add_theme_constant_override("separation", 14)
+	vb.add_child(row_w)
+	UiKit.label(row_w, "🗑 清除存档", 16, UiKit.C_RED).custom_minimum_size = Vector2(150, 0)
+	var wsp = Control.new()
+	wsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row_w.add_child(wsp)
+	UiKit.label(row_w, "删除在世档案和全部跨世进度（含结局图鉴），不可恢复", 11, UiKit.C_GRAY)
+	var wipe := UiKit.button(row_w, "清除…", 14, UiKit.C_CARD, UiKit.C_RED, true)
+	wipe.name = "btn_wipe"
+	# 清档确认
+	var wr := UiKit.confirm_overlay(self, "WipeConfirm", "清除存档？",
+		"将删除在世档案和全部跨世进度（含结局图鉴），不可恢复。", "⚠ 不可恢复", "确认清除")
+	var wlayer: Control = wr.layer
+	wlayer.set_meta("cancel", wr.cancel)
+	wlayer.set_meta("ok", wr.ok)
+	(wr.ok as Button).pressed.connect(func():
+		wlayer.visible = false
+		Game.wipe_saves()
+		refresh_all())
+	(wr.cancel as Button).pressed.connect(func(): wlayer.visible = false)
+	wipe.pressed.connect(func(): wlayer.visible = true)
+	# 恢复默认：只重置音量与全屏，不动 uiPro；同步控件
+	reset.pressed.connect(func():
+		Game.SET.reset_audio_video()
+		slider.value = Game.SET.volume
+		vol_tx.text = "%d%%" % Game.SET.volume
+		check.button_pressed = Game.SET.fullscreen)
+	layer.set_meta("volume", slider)
+	layer.set_meta("fullscreen", check)
+	layer.set_meta("wipe", wipe)
+	layer.set_meta("reset", reset)
+
+
+func _seg_sb(bg: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(0)
+	sb.set_border_width_all(2)
+	sb.border_color = UiKit.C_INK
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	return sb
+
+
+func _open_settings() -> void:
+	get_node("SettingsLayer").visible = true
+
+
+# ============ 玩法指南（正文与局内 ⚙系统 RulesLayer 逐字同源） ============
+func _build_guide() -> void:
+	var layer := UiKit.panel(self, "GuideLayer", Vector2(0, 0), Vector2(1280, 720), "bare")
+	layer.visible = false
+	layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	var paper := ColorRect.new()
+	paper.color = UiKit.C_PAPER
+	paper.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(paper)
+	var top := _ink_bar(layer, "Top", Vector2(0, 0), Vector2(1280, 60))
+	var back := UiKit.button(top, "← 返回", 15, UiKit.C_BTN_DARK, UiKit.C_FG_LIGHT, true)
+	back.position = Vector2(12, 8)
+	back.pressed.connect(func(): layer.visible = false)
+	UiKit.title_label(top, "玩法指南", 20, UiKit.C_FG_LIGHT).position = Vector2(120, 14)
+	# 纸卡 + 滚动正文（样式同局内：节标题 15 砖红 / 正文 12 / 表格行「k　v」）
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	card.position = Vector2(90, 74)
+	card.size = Vector2(1100, 632)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf6ec")
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(3)
+	sb.border_color = UiKit.C_INK
+	sb.set_content_margin_all(16)
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	card.add_child(vb)
+	UiKit.label(vb, "《重开人生：转盘逆袭》PC 版 1.0 · 初一到高三 5 学段 · 每世约 12–15 分钟 · 13 种结局 · 学段资产跨世继承", 12, UiKit.C_GRAY)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 10)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(body)
+	var secs: Array = RulesBuilder.sections(Game.F)
+	for sec in secs:
+		var head: Label = UiKit.label(body, str(sec.title), 15, UiKit.C_RED)
+		head.name = "Sec_" + str(body.get_child_count())
+		var sec_vb := VBoxContainer.new()
+		sec_vb.add_theme_constant_override("separation", 3)
+		body.add_child(sec_vb)
+		for r in sec.rows:
+			var txt := ""
+			if r is Array:
+				txt = "%s　%s" % [str(r[0]), str(r[1])]
+			else:
+				txt = str(r)
+			var l := UiKit.label(sec_vb, txt, 12, Color("3a352c"))
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.custom_minimum_size = Vector2(0, 0)
+	layer.set_meta("section_n", secs.size())
+
+
+func _open_guide() -> void:
+	get_node("GuideLayer").visible = true
