@@ -101,9 +101,10 @@ func _initialize() -> void:
 		if readout == null:
 			fails.append("读数窗缺失（reel-readout：黑底金字收益读数）")
 		else:
-			print("PASS  Z2 左盘：读数窗「%s」" % str(readout.get_meta("readout")))
-		# 拉杆（lever：右侧红球拉杆 = 重摇）
-		var lever: Button = _find_lever(bw)
+			var ro_node: Control = readout.get_meta("readout")
+			print("PASS  Z2 左盘：读数窗在位（「%s」）" % (str(ro_node.text) if ro_node is Label else "meta"))
+		# 拉杆（lever：右侧红球拉杆 = 重摇；挂 Main 根——BoardWrap 是 PanelContainer 子节点会被容器布局）
+		var lever: Button = _find_lever(main)
 		if lever == null:
 			fails.append("拉杆缺失（V14 试稿 lever：右侧重摇拉杆）")
 		else:
@@ -170,8 +171,8 @@ func _initialize() -> void:
 		# 独立区：父 = Main 根（不再是 Supervision 流内常驻卡）
 		if th.get_parent() != main:
 			fails.append("TheaterBox 应为根级独立区（V14 Z4），实际父 %s" % str(th.get_parent().name))
-		if th.get_meta("body", null) == null or th.get_meta("head", null) == null:
-			fails.append("TheaterBox 缺 演出叠层 body / 横幅 head meta")
+		if th.get_meta("body", null) == null:
+			fails.append("TheaterBox 缺 演出叠层 body meta")
 		else:
 			print("PASS  Z4 剧场带：独立区 1248×204，教室背景 + 演出叠层在位")
 		# 演出桥仍走 stage_band（Game.play_stage → 剧场带）
@@ -230,12 +231,14 @@ func _initialize() -> void:
 			fails.append("下一周失败：round=%s" % str(G.state.round))
 		else:
 			print("PASS  周流程：结算 → 下一周（round 2）")
-	# 定向抽取桥（物品档卡点击路径 = _on_draw_pressed）
+	# 定向抽取桥（物品档卡点击路径 = _on_draw_pressed；池满 needReplace 为合法态——卡 UI 层提示替换）
 	var r: Dictionary = G.draw_behavior()
-	if not r.get("ok"):
-		fails.append("draw_behavior 失败: %s" % str(r.get("error")))
-	else:
+	if r.get("ok"):
 		print("PASS  定向抽取桥（物品档活动抽取卡后端）")
+	elif r.get("needReplace"):
+		print("PASS  定向抽取桥（池满 → needReplace 合法态）")
+	else:
+		fails.append("draw_behavior 失败: %s" % str(r.get("error")))
 
 	# ===== play_stage 桥（剧场带演出件）=====
 	var th2: Control = main.get_node_or_null("TheaterBox")
@@ -253,8 +256,10 @@ func _initialize() -> void:
 		for c in body.get_children():
 			if c is VBoxContainer:
 				actor_n += 1
-			elif c is Label and str((c as Label).text).begins_with("🎲"):
-				banner_n += 1
+			elif c is PanelContainer:   # V14 金飘带横幅（PanelContainer 金底 + 内 Label）
+				var bl: Label = (c as PanelContainer).get_child(0) as Label if (c as PanelContainer).get_child_count() > 0 else null
+				if bl != null and str(bl.text).begins_with("🎲"):
+					banner_n += 1
 		if actor_n != 2:
 			fails.append("剧场带应 2 个演出件（info 过滤），实际 %d" % actor_n)
 		elif banner_n != 1:
