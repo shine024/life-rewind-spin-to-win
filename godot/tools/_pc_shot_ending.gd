@@ -4,6 +4,8 @@ extends SceneTree
 ## 产出 godot/ui_review/pc_04_ending.png / pc_05_epilogue.png
 
 func _initialize() -> void:
+	DisplayServer.window_set_size(Vector2i(1280, 720))   # 锁目标分辨率（防系统缩放/记忆窗口改帧尺寸）
+	DisplayServer.window_set_position(Vector2i(40, 40))
 	var game_script := load("res://scripts/game.gd")
 	var game = Node.new()
 	game.set_script(game_script)

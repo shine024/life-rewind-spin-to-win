@@ -9,3 +9,5 @@ _tmp*
 _wo_*.md
 godot/release/
 godot/builds/
+
+key/

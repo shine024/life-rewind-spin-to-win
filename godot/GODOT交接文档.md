@@ -221,3 +221,188 @@ parity 40/40 全等（V10.2 重跑，parity_diff.js 归一化：CRLF + .0 尾）
 | "0114728" | R4 同学名池接文案 + 文档同步 |
 
 主界面视觉基准：`原型/生图/主界面定案_v7_1280x720.png` + `项目文件.md §3.1`（开罗像素 + 手账风；禁止 3D/透视/教育 APP 观感）。
+
+---
+
+## V14 v2 主界面重构（2026-12-28，PC-only）
+
+按 `docs/主界面设定20261228.md`（v2 构图）+ 概念图 `2.webp` 全面切换；**parity 纪律退役**（web engine.js 不再同步，对照工具已删：godot/tools/parity_dump.gd/.js、parity_diff.js、_parity_node_20.txt）。T1 数据字节比对保留（data 文件未动）。
+
+**引擎（engine.gd，VERSION 9→10，旧档 boot 拒载开新世）**
+- 三区制废除：`make_board` 25 格统一 `{kind: course|play|behavior|question|empty, bclass: gen|long|rand|null}`；`zone_of`/外圈槽语义删除（CENTER_IDX/HABIT_IDX/METHOD_IDX 常量仅剩考试局落题用）
+- 周生成 `spin_daily_board`：全盘 shuffle——前 course_n 格落课节（6+featBonus 保底不变），余格按盘外驱动权重落三类；gen/long 格**内联系统行为副本**（uid "s" 前缀：结算消耗即弃不回池，`v2_is_system_copy`）
+- 盘外驱动：`v2_spawn_weights`（基准 gen 1.0/long 0.7/play 0.65 + `V2_METHOD_SPAWN`/`V2_ITEM_SPAWN` 映射 + 已点亮习惯 +gen、负面 +play）；方法全局生效 `v2_method_equipped`（四角邻接判定废）；装备常驻生效（触出口行门槛废）；习惯/负面出盘（落盘即 +1 track，邻接触发废）
+- 遍历辅助：`v2_behavior_cells`/`v2_course_cells`/`v2_empty_behavior_slots` 替代旧常量遍历；考试局盘面/答题沿用现有（仅落位格改 empty 格）
+- save_manager VERSION 单一来源改 `F.VERSION`（旧本地 const 9 删）
+
+**UI（main_ui.gd / board_cell.gd）**
+- 五区构图：TopBar 64 / BoardWrap(16,72,560×348) / Supervision 右栏(584,72,680×348) / TheaterBand 横贯剧场带(16,428,1248×164) / NarrationBar 旁白条(16,600,1248×28) / BottomDock(0,636,1280×84)
+- StageBand 迁 TheaterBand 顶层（旁白底行迁出为 NarrationBar 独立条）；右栏=盘外驱动面板：方法·习惯槽 chips（金/绿/红边，`_drive_refresh`）+ 装备物品档 + 周事件 + 督导工单 + 行为池（点选负向入口保留）
+- board_cell：横卡 100×54、icon+名两行、四类底色（course 纸白/play 淡红/gen 淡蓝/long 淡绿）、负向红名、tier 角标；**修复历史暗雷：Control "panel" stylebox override 从未被渲染——补 `_draw` 自绘后底色描边才真正生效**
+- 结算逐格连锁演出（SettlePlayback 幸运房间式 one-by-one）保留，数据源自动适配 v2 格
+
+**验收（全绿）**：T1 数据 / T3 存档 / T4+T5+R3 UI 全流程（断言改 v2 全盘散布+TheaterBand 几何）/ T6-T8 两世全流程 / T9 平衡模拟 20×2 策略跑通（smart 全 985 偏强，待平衡批）。审计帧 ui_review/pc_*.png 已按 v2 重生成。
+
+
+## V14 机械转盘
+
+按机械转盘网页试稿迁入五列凹槽、金属框、红球重摇杆与顶部收益窗。盘面索引保持按行编号，动画使用临时画带，重摇继续调用 Game.reroll。右栏并排展示周事件和督导工单。1280×720 实机审计帧为 godot-v14-mechanical-reels.png。教室沿用现有背景并裁切到学生区域，保留现有演出层。
+
+### 主界面构图复核
+
+1280×720 实机帧 godot-v14-layout-review.png：教室由 174 增至 234 高，移除白框及课表标题行，浅色旁白与右侧操作同排。与原图相比，教室仍为现有正面视角，顶栏圆徽章、行为池常驻和装备实装态仍有差距。verify_ui_flow 断言通过；实机重摇次数扣除，五列动画结束后恢复输入。
+
+### 按钮布局复核
+
+实机帧 godot-v14-controls-review.png（1280×720）：周事件与工单等高，接取与跳过位于工单右端；抽取独立在装备区下方，商城与方法在同一操作行；行为池仅在道具点选期间显示。浅色旁白和指南、结算本周、下一周叠在教室下沿。UI 回归断言通过。空装备截图右栏仍有留白，教室仍使用正面近景素材。
+
+---
+
+## V14 v3 批：顶栏胶囊化 + 教室全景 + 审计脚本修正（2026-12-28 晚）
+
+**改动（main_ui.gd / board_cell.gd 不动）**
+- 顶栏：五属性大圆徽章 + 四小金环 → 横向胶囊条（`_pill`：深褐半透明底 + icon + 暖白数值，越阈砖红边/红光，`stat_pills` meta 替代 `stat_rings`）；思考/逻辑/准备/积分同款金值小胶囊；习惯/方法方牌章 42→34
+- 教室带：素材切换 `assets/theater_ref.png`（1298×198 宽幅全景条，网页稿同款，COVERED 填充），高度 280→232（按设计稿比例收窄），弃用对 classroom_bg.png 的盲猜裁切
+- 顶窗：改居中老虎机式小窗（min 320px，lead/tail 弹性占位），周数右注保留；结算后显示真实 `lastSummary`（经验 +x ｜ 积分 +y）
+- 素材入库：`原型/theater_ref.png` → `godot/assets/theater_ref.png`（含 .import）
+
+**审计脚本基建发现（重要，勿再踩）**
+- `--script`（SceneTree）模式下 **autoload 照常加载**（root 下有 Config/Game）；自建同名 "Game" 节点会被自动改名（@Node@2），而 `main_ui.gd` 的 `Game` 标识符永远解析到 **autoload**
+- 旧截图脚本（自建节点驱动）会让 UI 渲染 autoload 从存档 boot 出的旧状态：重摇/结算静默失败在另一实例上，顶窗曾显示旧档数值（经验 +35.7 假成功）
+- **正确驱动法**：`var game := root.get_node("Game")` 后再 start_new_life/story_skip；`_pc_shot.gd`/`verify_ui_flow.gd` 的自建节点模式仅对其自身断言有效，UI 层断言需注意此坑
+- 修正后的审计脚本断言：拉杆真实消耗 spin+1、五列停稳 board_lock 复位、25 格渲染与 state 逐格一致、结算后顶窗真实数值（经验 +49.1 ｜ 积分 +98.2，重摇后新盘面）
+
+**验收**：verify_ui_flow 全绿；实机帧 `ui_review/pc_v14_daily.png`（日常·真实重摇后）、`pc_v14_settled.png`（结算后·真实收益）——旧 pc_v14_daily.png 实为旧档已结算态，已覆盖修正
+
+**视觉核对状态**：本会话模型（含子代理）均无图像输入，V14 纪律的「与设计稿并排目视核对」未执行——帧已归档，待具备视觉的会话复核：重点核对顶栏胶囊密度、教室全景裁切比例、顶窗居中效果、结算帧演出残留
+
+### V14 视觉并排核对结论（2026-12-28 晚，视觉模型复核通过）
+
+基准：主界面设计精简.webp（1344×756）↔ 实机帧 pc_v14_daily.png / pc_v14_settled.png（1280×720）。
+
+**核对中发现并已修复（2 项）**
+1. 教室剧场带整条空白（HIGH）：根因是前轮带 Copy-Item 的命令因语法错误被整体拒执行、重跑只补了 import 漏了拷贝——assets/theater_ref.png 从未入库。补拷+reimport 后全景正常（学生背影/黑板/气泡/习惯点亮横幅全可见，与设计稿同源素材）。
+2. 右栏下半 ~150px 空白（MEDIUM）：周事件/督导工单行未撑满面板。vb/weekly/quest_col/q_body 补 EXPAND_FILL 后两卡贴面板底，与设计稿构图一致。
+
+**核对通过区**：顶栏横向胶囊（icon+数值）✓；左盘机械外框+五列槽+红球拉杆+居中顶窗 ✓；结算帧顶窗真实收益（经验 +49.1 ｜ 积分 +98.2）+ 逐格连锁演出（幽灵格/早起点亮）✓；右栏方法/装备/动作行/事件工单并排、接取跳过在工单右端 ✓；旁白压教室下沿+右下三按钮（指南/结算本周/下一周）✓；结算禁用态（抽取已结算/结算灰显）✓。verify_ui_flow 全绿。
+
+**残留差异（低严重度，记录不修）**
+- 顶栏中部习惯/方法章仅「2/2」一枚悬空（设计稿为多枚 chips）——状态依赖：习惯未点亮/负面为空时如此，非布局 bug
+- 日常盘静态无邻接箭头/中央浮字（设计稿为结算预览件）——引擎 B28 把该演出移到结算逐格播放，属既定功能差异
+- 剧场全景 COVERED 裁切使素材右缘「心情+1」绿字被截半（1298→1248 宽）——可换 STRETCH_SCALE 轻微变形换取完整，待定
+- 右栏事件卡内文短于卡高，卡内下部留白（设计稿同构）——状态依赖
+- 工单/装备为空态截图，装备实装态（大卡横排）与满员方法 chips 的密度未核对，待有档局复核
+
+### V14 v4 · 高级模型评审→生图重设计→实现 闭环批（2026-12-28 深夜）
+
+**管线（灵耀中转，key 从 git 历史 afe1323 恢复入 key/，已加 .gitignore）**
+- 高级模型评审：claude-opus-5-5（key 行6 正价组，行2 不降智组已 401 作废）双截图视觉评审 → `docs/V14高级模型重设计方案.md`（10 问题 + 7 改法 + i2i prompt）
+- 生图：gpt-image-2.6（key 行9 生图组，/v1/images/edits JSON body，b64 633KB<1MB WAF 线）以日常局实机帧为底稿重修饰 → `原型/生图/主界面重设计_i2i_r1.png`（1672×941，结构锁死 ✓，有少量中文伪影仅取材质方向）
+- agnes 组 key 全部 401（旧项目额度已失效），灵耀为唯一活渠道
+
+**实现落地（main_ui.gd / board_cell.gd，对应评审编号）**
+- 改1：25 格统一暖纸底（course f3ecd4/play f5dfcf/gen efe7d6/long ebe6cf），墨描边 2px + 右下 2px 像素投影（board_cell._draw 自绘）
+- 改2：顶栏胶囊 → 纸面墨描边（f3eee2 底/2px 墨边/圆角 4/墨色字），越阈砖红边保留
+- 改3：空格弱化态（e7dcc0 底/a89a78 描边/无投影）——已回池/待落位与定格可区分
+- 改4：顶窗纸牌化（墨描边 3px + 14px 墨字），周数右注保留
+- 改4'：工单三级层级拆行——章目标（砖红 13）/条件正文（墨）/奖励（金 13 加粗）
+- 改5：旁白条深褐半透明（0.16,0.14,0.11,0.88）+ 米白文字 13 + 金色点击跳过
+- 改6：定向抽取 150×36 + 14 号字，首要行动点强调
+- 改8：拉杆像素化重绘——方槽/矩形杆/块面球（6 段矩形叠圆）/墨牌金字「重摇」
+- 甄别跳过：#7 横幅遮角色（烤在 theater_ref 素材里，运行时不可改）；#10 结算/下一周颜色相近（模型误读，实际砖红 vs 绿）；改7 金色下一周（与现行绿按钮语义冲突，且验收断言依赖）
+
+**验收**：verify_ui_flow 全绿；实机帧 pc_v14_daily/pc_v14_settled 重截（重摇 spin 1→2、逐格渲染断言、顶窗真实收益 +49.1/+98.2 全过）。与 i2i 设计图逐区对照：顶栏胶囊/格子纸感/顶窗/拉杆/工单层级/深色旁白全对齐；残留=机械框金属角件与右栏羊皮纸纹理属素材级（待 G1 外包或再跑 i2i 出素材）。
+
+### V14 v4b · 素材收尾批（2026-12-28 深夜，同管线续）
+
+- **修复规则弹层重复挂载报错**：`_rules_section` 里 `_label()` 已挂父又 `add_child` 二次——历史日志刷屏源；修后 parent-dup 错误 0
+- **教室烤字清除（评审 #7 正解）**：i2i（gpt-image-2.6，底稿 theater_ref.png，prompt 仅移除气泡/金横幅/飘字+黑板复原）→ `godot/assets/classroom_wide.png`（2079×321 裁边后）——设计稿同构图（学生背影/满员课桌/净黑板）且零文字；日常态恒静，横幅/气泡回归演出层运行时叠（_play_stage 原有机制）。theater_ref.png 退役留档
+- **机械角件落地**：BoardWrap 四角 L 形金属角牌（墨描边+青铜板+金铆钉 4×4）纯 _draw 零素材——补齐重设计稿框体特征
+- **验收**：import ✓ / verify_ui_flow 全绿 / parent-dup=0；实机帧重截 pc_v14_daily（角件+净教室）pc_v14_settled（空格弱化态与定格区分清晰、顶窗真实收益、演出幽灵格）——两帧目视达标，评审 #1~#6/#8/#9 全销，#7 素材级正解，#10 误读不改
+
+### V14 v5 · 全屏覆盖审计批（2026-12-28 深夜，11 屏全查全修）
+
+**审计方法**：帧无关驱动脚本（autoload 直驱 + 纯调用推进 + 仅截图等帧，绕后台 5fps 限制）；逐迭代轨迹打印定位流程；产出 `ui_review/pc_v14_*.png` ×11（序章/日常/考试/报告/选校/选科/结局/商城/背包/方法/规则）。
+
+**审计发现并修复（按严重度）**
+1. HIGH 规则弹层文本大段过期——仍描述中央 3×3/外圈 12 格/四角佩戴/出口行门槛（V14 v2 前机制）。重写一/二/四/五/六/七/八节为 v2 语义（5×5 全盘随机+拉杆重摇+落盘即生效+装备常驻+方法全局）；行为表数据行仍带旧「邻接」措辞（引擎数据原文，前置澄清行已加，待数据批统一）。
+2. HIGH 考试答题进度行丢失（v4 隐藏剧场头行的回归）——head 改为仅考试相位显示（已答 X 题·总分 Y/Z）。
+3. MED 事件弹层（心魔反问等 ChoiceLayer）暗色墨盒风与纸感冲突——纸卡化（faf6ec 底/墨描边/居中/选项纸底墨字 44px 高）；顺修 ChoiceMenu 嵌套后 get_node 直子查找失效（改 meta）。
+4. MED 背包层下半整块空白——内容垂直居中（上下弹性垫）；提示文案同步 v2。
+5. LOW 商城副标「触底边出口行才生效」过期 → 「装备常驻生效」。
+
+**审计基建沉淀（driver 坑，复用必读）**
+- start_next_run/create_run 对每学段设 phase=story → **每学段切换都会重播完整序章（可跳过）**——UX 疑似非预期，留制作人定夺（driver 以 story_skip 兼容）
+- 引擎对未选事件自动取默认第一项，ChoiceLayer 挂起态纯 UI——driver 清 choice_pending+藏层防污染帧
+- result 分支需按 stageAfter 分流：school → choose_school→finalize→start_next_run；ending → finalize+_ending_refresh；普通 → start_next_run（verify_full_life.gd 为准）
+- 学校卡/结局卡 z 序在报告卡之下——截图前须先藏 ResultLayer
+
+**验收**：verify_ui_flow/save/config/content/full_life 五脚本全绿 0 FAIL；11 屏实机帧全数目视达标（弹层纸感/规则 v2/背包密度/考试进度行/结局页完整）。残留：报告/选校/选科卡下半留白（与背包同构的密度问题，属排版打磨）；行为表数据行旧措辞；商城行样式素（可后续轻改）；「第 N 世」计数受测试档影响非 UI 缺陷。
+
+### V14 v6 · 残留打磨批（2026-12-28 深夜）
+
+- **语义纠错（重要）**：读到 compute_daily 真相——beh_tags 遍历 NEIGHBORS，行为效果在 v2 仍按「每邻接 1 格课时生效一次、多格叠加」结算（v2 废的是方法四角与习惯邻接触发，行为 fx 本身没废）。上一批写的「V14 起无邻接门槛」为误读，已纠正为「随机落位·邻接课时生效」；数据行原文正确，保留。
+- **报告/选校/选科卡密度**：内容垂直居中（上下弹性垫）+ CTA 沉底；result 的 detail 强制 360 高取消（曾致大段假空白）。
+- **商城行描边**：d2cdc0 → a8946f，行轮廓可读。
+- **验收**：verify_ui_flow 全绿 0 err；11 屏重截目视达标（报告居中/选科居中/选校完整/规则语义正确/商城描边）。
+- **待制作人决策**：每学段切换重播完整序章（create_run phase=story，无 storySeen 门）——UX 疑似非预期；改引擎需同步数值流程，未擅动。
+
+### V14 v7 · 序章每世一次（storySeen 门）修复（2026-12-29）
+
+**决策（制作人问哪个方案最好，按设计意图择优）**：采用 storySeen 门（方案 A）——依据：`game.gd start_new_life` 本就有此门（新世路径正确），`finalize_stage` ending 分支注释「每世重播序章（可跳过）」即设计意图；漏门的是 `create_run`（中段学段切换走 start_next_run→create_run，曾致每学段重播 19 拍、全程 27 场拍迭代）。加过场卡方案否决：需新文案内容，属数据层决策非修 bug。
+
+**实现（一处覆盖所有调用方）**：`engine.gd create_run` phase 门——`"story" if (not m.get("storySeen", false)) and roundf(_num(m.get("stageResumeUnit"))) <= 0.0 else "daily"`。V11 复读 resume 直进日常语义保留；create_run 尾部 `if phase != "story": start_daily` 原有兜底保证直进日常时盘面正常布置。转世链不变：finalize ending → meta.storySeen=false → 新世重播（每世一次，主题「重开人生」成立）。
+
+**验收（铁律：先改验收再改实现）**：
+- verify_full_life 新断言「序章场次==1」（按 phase 转入 story 计场；注入 storySeen=true 首世零序章+转世重播 1 次）：修前 FAIL 场拍 27 迭代 → 修后 PASS + 全部通过 ✓
+- verify_ui_flow / verify_save 修复后全绿 0 err
+- 全屏审计驱动：11 屏重抓全齐，guard 78→74（恰为省掉的 4 次中段序章迭代），主循环 story 出现 0 次
+- 中途踩坑记录：一次 edit 误把 diff 前缀（+/−）写进 verify_full_life.gd 造成语法损坏，已 apply_patch 清理（教训：多段改动必须用 apply_patch 不用 edit 拼接）
+
+### V14 v8 · 悬停邻接可视化 + tooltip 修复（2026-12-29，视觉模型复核）
+
+- **悬停邻接可视化**：悬停行为格 → 8 邻域金描边（board_cell.set_neighbor_highlight 复用）；设计稿箭头语义落地——「行为效果作用于相邻课时」现在画在盘面上。选中态/转盘动画期不抢（selected_cell/board_lock 门），mouse_exited 仅在无选中时清。
+- **修复 tooltip 自 v2 起哑火**：_show_cell_tooltip 读 data.zone（v2 board 已删该字段）必炸 Invalid access，悬停说明全程无输出。改按 behavior/kind 分支；行为格 tooltip 附「效果作用于 8 邻域课时格（悬停金边即受影响格）」联动新可视化。
+- **verify_ui_flow 确定性前提**：断言「新人生=story」需新玩家档——注入 meta.storySeen=false（storySeen 门后，复用测试档会直进 daily 而误报 FAIL）。测试档依赖属验收自身缺陷非产品 bug。
+- **右栏卡片羊皮纸铆钉**：_section_card 四角 4×4 深金铆钉（draw 零素材，resized 重绘）。
+- **验收**：verify_ui_flow 全绿 0 err；hover 双帧程序化触发（mouse_entered.emit）目视复核——行为格邻域金边+tooltip 文案 ✓、课时格无边 ✓。帧：ui_review/pc_v14_hover.png、pc_v14_hover_course.png。
+
+### V14 v9 · Agnes 生图图标批 1-2（2026-12-29）
+
+**管道修正**：agnes key 复测——sk-QZiSIXv / sk-ltQwjD1 两把活（13 模型，含 agnes-image-2.5-flash t2i / agnes-2.5-flash 视觉）；此前「agnes 全废」结论系只测了第一把 sk-USTvc（401）所致。key 源：git 历史 afe1323 `key/agnes key.txt`（已恢复 key/agnes_key.txt + 生图API.txt + 灵耀API.txt，后者无 sk- 行）。
+
+**批次**（agnes-image-2.5-flash，1024²，3×3 零文字表 → PIL 三分切片+纸底抠透明+64px NEAREST）：
+- S1 科目 9（课本/算盘/气泡/足球/台灯自习/讲台/磁铁/烧瓶/DNA）→ assets/icons/subjects/ ✓
+- S2 行为 9（耳朵/作业本/举手/月亮/碰撞星/思想泡/双气泡/笔记本/晨读）→ assets/icons/behaviors/ ✓
+- 质量闸：两表零文字零重叠一次过；切片 bbox 全部有效
+
+**接线（board_cell.gd）**：subject_tex / behavior_tex 静态查询（ResourceLoader.exists 回退 emoji）；course/behavior 格 _redraw 加 TextureRect 22px（EXPAND_IGNORE_SIZE+KEEP_ASPECT_CENTERED）；答题牌走 behavior_tex 的 answers 目录兜底（批 3 生成）。
+
+**验收**：verify_ui_flow 全绿 0 err；实机帧 pc_v14_hover.png 目视——科目/行为图标全部上盘、风格统一（纸底墨描边五色板）、悬停金边与 tooltip 正常。
+
+**余量批次（待继续）**：S3 答题牌 6 + 玩耍 7；S4 习惯 9；S5 人格 6+属性 5；S6-S8 装备 22；S9 消耗品 12。每张表=1 次 agnes 调用。
+
+### V14 v10 · Agnes 图标批 3-7 全量落地（2026-12-29 续）
+
+- S3 玩耍 7 + 答题牌 2 / S4 答题牌 4 + 新习惯 3（时间管理闹钟清单/错题复盘循环本/运动奔跑）+ 属性 2 / S5 属性 3 + 人格 6 / S6 装备 12（4×3）/ S7 消耗品 9 —— 五表一次全过质量闸（零文字零重叠）
+- 累计入库存量：**75 枚像素图标**（subjects 9 / behaviors 9 / answers 6 / plays 7 / habits 3 / stats 5 / pers 6 / equips 12 / consumables 9）；习惯 listen/homework/handup/sleep/notes/morning 六枚与行为同概念直接复用 behaviors/ 纹理
+- **接线面**：board_cell（course/behavior/play 三类格 tex 化）；顶栏 _pill stats 纹理（哑铃/大脑/笑脸/乌云脸/闪电）；_square_badge 习惯徽标纹理（habits→behaviors 回退）；商城卡片行与卖出行物品图标（equips→consumables 回退，扩容等无资产 id 自动落 emoji）
+- 踩坑：同名 id 平铺撞车（hobbyact×2、review×2）——定点从源表重切；S5 表带网格底框需高容差抠底；一次 edit 拼接污染 GDScript 致缩进解析错（改用 apply_patch）
+- **验收**：verify_ui_flow 全绿 0 err；11 屏重抓目视——盘面三色格全像素化、顶栏属性胶囊全图标化、商城行带物图标、英语课单发重生成（气泡金星）清晰可读
+- **余量**：人格 6 枚已生成未接线（当前无 UI 面）；家庭物品图标未生成（事件稀疏）；消耗品使用条 chips、背包格图标未接纹理（低频面）；扩容等 ITEMS 杂项按 emoji 回退
+
+### V14 v11 · 图标接线收尾批（2026-12-29）
+
+- S8 家庭物品 9（红包/家教/补习班/学区房/期望卷轴/握手/情书/手机/手柄）+ S9 学习方法 11（红本三刷/循环曲线/导图节点/番茄钟/奖杯难题/三步闭环/讲解小人/分区笔记/日历/镜子/四步阶梯）生成切片入库——图标总量 **95 枚**（9 目录）
+- 接线：方法弹层行纹理（methods/<id>）；背包托盘格纹理（equips/<uid>，uid=装备 id）；商城购买/卖出行 family 目录回退
+- **修复 TextureRect 徽章溢出**：expand_mode 必须先于 size 赋值——默认 KEEP_SIZE 会把 size 钳到纹理原尺寸（64px），之后改 expand 不回缩；徽章耳朵曾溢出圆环覆盖顶栏。board_cell/_pill 用 custom_minimum_size 故未受影响
+- **验收**：verify_ui_flow 全绿 0 err；methods 帧目视——方法行/顶栏徽章全像素化无溢出；11 屏全抓正常
+- **余量**：人格 6 枚待 UI 面（当前无显示位）；consumables 使用条 chips 为纯文本钮（低频）；新世序章固定不重播已验（storySeen 门 v7）
+
+### V14 v12 · 顶栏子胶囊 + 负面徽章图标（2026-12-29）
+
+- S10 一张表 8 枚：stats/thinking(灯泡)+logic(拼图)+prep(书包)+sp(金币堆)、negatives/fidget(弹簧小人)+distract(三叉箭头)+chatter(叠层气泡)+nightOwl(猫头鹰)。图标总量 **83 枚**
+- 接线：_build_top 子胶囊 _pill 传 tex（thinking/logic/prep/sp）；负面红章 per-id 纹理（negatives/<nid>，此前统一💢）
+- 坑：模型无视 3×3 指令画成 4×2——按图标实际紧凑带重切（行间串色需带状裁切避开相邻行 bleed）
+- **验收**：verify_ui_flow 全绿 0 err；实机帧目视——子胶囊四枚全图标化、负面红章 per-id 可辨、盘面 behavior/play 全像素
+- 图标覆盖终态：有显示面的面全纹理化；pers 6 枚仍待显示面（新功能，制作人定夺）

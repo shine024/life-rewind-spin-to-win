@@ -6,6 +6,10 @@ extends SceneTree
 ## 产出：godot/ui_review/pc_play_1..5.png（帧等待一律 process_frame 循环，不死等固定秒数）
 
 func _initialize() -> void:
+	DisplayServer.window_set_size(Vector2i(1280, 720))   # 锁目标分辨率（防系统缩放/记忆窗口改帧尺寸）
+	DisplayServer.window_set_position(Vector2i(40, 40))
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP, true)   # V14：置顶防后台限帧（演出秒驱 tween 采样失真）
+	DisplayServer.window_move_to_foreground()
 	var game_script := load("res://scripts/game.gd")
 	var game = Node.new()
 	game.set_script(game_script)

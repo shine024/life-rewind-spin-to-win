@@ -6,7 +6,6 @@ extends RefCounted
 
 const RUN_PATH := "user://fmr_run_v9.json"
 const META_PATH := "user://fmr_meta_v9.json"
-const VERSION := 9
 
 var F  # FmrEngine 实例（default_meta/常量/表）
 
@@ -172,7 +171,7 @@ func sanitize_meta(m: Dictionary) -> Dictionary:
 	merged.bestTierRank = float(m.get("bestTierRank") if m.get("bestTierRank") != null else 0.0)
 	merged.bestTierName = str(m.get("bestTierName") if m.get("bestTierName") != null else "")
 	merged.runs = float(m.get("runs") if m.get("runs") != null else 0.0)
-	merged.version = VERSION
+	merged.version = F.VERSION   # V14 v2：版本单一来源=引擎（9→10 旧档拒载开新世）
 	return merged
 
 
@@ -187,7 +186,7 @@ func load_run():
 	var s: Variant = _read_json(RUN_PATH)
 	if s is Dictionary and not (s as Dictionary).is_empty():
 		var sd: Dictionary = s
-		if int(sd.get("version")) == VERSION and sd.get("board") is Array and sd.board.size() == 25 and sd.get("phase") != null:
+		if int(sd.get("version")) == F.VERSION and sd.get("board") is Array and sd.board.size() == 25 and sd.get("phase") != null:
 			return sd
 	return null
 

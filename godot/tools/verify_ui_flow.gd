@@ -27,6 +27,8 @@ func _initialize() -> void:
 	await process_frame  # _ready 跑完
 
 	# ---- 1) 序章 ----
+	G.meta.storySeen = false   # V14 v7：断言前提=新玩家档（storySeen 门后，复用测试档 meta 会直进 daily）
+	G.SV.save_meta(G.meta)
 	G.start_new_life(1234)
 	await process_frame
 	if G.state.get("phase") != "story":
@@ -47,22 +49,30 @@ func _initialize() -> void:
 	else:
 		print("PASS  序章 %d beats 推进 → 进入 %s 第 %s 周" % [beats_total, G.F.stage_of(G.state).get("name"), str(int(G.state.round))])
 
-	# ---- 2) 盘面结构 ----
+	# ---- 2) 盘面结构（V14 v2 全随机：全盘散布断言，无固定分区） ----
 	var board: Array = G.state.board
 	if board.size() != 25:
 		fails.append("board 不是 25 格: %d" % board.size())
 	var course_n := 0
 	var play_n := 0
-	for idx in [6, 7, 8, 11, 12, 13, 16, 17, 18]:
-		var c: Dictionary = board[idx]
+	var gen_n := 0
+	var long_n := 0
+	for c in board:
 		if c.kind == "course":
 			course_n += 1
 		elif c.kind == "play":
 			play_n += 1
-	if course_n + play_n != 9:
-		fails.append("中央 3×3 应 9 格，实际课时 %d + 玩耍 %d" % [course_n, play_n])
+		elif c.kind == "behavior":
+			if c.bclass == "gen":
+				gen_n += 1
+			elif c.bclass == "long":
+				long_n += 1
+	if course_n < 4 or course_n > 10:
+		fails.append("v2 课时数越界: %d" % course_n)
+	elif gen_n + long_n < 3:
+		fails.append("v2 行为格过少: gen %d + long %d" % [gen_n, long_n])
 	else:
-		print("PASS  中央 3×3：%d 课时 + %d 玩耍" % [course_n, play_n])
+		print("PASS  v2 全随机盘面：%d 课时 + %d 玩耍 + gen %d / long %d（全盘散布）" % [course_n, play_n, gen_n, long_n])
 
 	# ---- 3) 周流程 ----
 	var stage_events := {"n": 0}
@@ -277,21 +287,16 @@ func _initialize() -> void:
 
 	# ---- 10) R9：playStage 演出带（小人/飘字/横幅 + info 过滤 + 点击跳过清场）----
 	var band: Control = main.get("stage_band")
-	# R9.1 常驻卡几何断言：StageBand 须为 Supervision 流内子孙（非 root 第一层浮层）
-	var anc: Node = band.get_parent()
-	var in_super := false
-	while anc != null:
-		if str(anc.name) == "Supervision":
-			in_super = true
-			break
-		anc = anc.get_parent()
-	if not in_super:
-		fails.append("StageBand 应挂 Supervision 流内（常驻卡），实际父链顶层: %s" % str(band.get_parent().name))
-	elif int(band.global_position.y + band.size.y) > 616:
-		fails.append("StageBand 底边 %s 超 BottomDock 顶 616（常驻卡须收纳于 Supervision 流内）" % str(int(band.global_position.y + band.size.y)))
+	# V14 v2 几何断言：StageBand 挂 TheaterBand 顶层（横贯全宽剧场带），底边不压 NarrationBar(600)
+	var parent_name := str(band.get_parent().name)
+	var narr_top: float = (main.narration_bar as Control).global_position.y
+	if parent_name != "TheaterBand":
+		fails.append("StageBand 应挂 TheaterBand 顶层（v2 横贯剧场带），实际父: %s" % parent_name)
+	elif narr_top < band.global_position.y or narr_top + main.narration_bar.size.y > band.global_position.y + band.size.y:
+		fails.append("旁白未落在剧场底部（剧场底边 %s，旁白顶边 %d）" % [str(int(band.global_position.y + band.size.y)), int(narr_top)])
 	else:
-		print("PASS  StageBand 常驻卡几何：Supervision 流内（非浮层，不压 BottomDock 616 线）")
-	print("INFO  StageBand 几何：global_y=%s 高=%s 底边=%s（Supervision 500 高流内布局）" % [
+		print("PASS  StageBand v2 剧场带几何：TheaterBand 顶层横贯（旁白位于剧场底部）")
+	print("INFO  StageBand 几何：global_y=%s 高=%s 底边=%s" % [
 		str(int(band.global_position.y)), str(int(band.size.y)), str(int(band.global_position.y + band.size.y))])
 	var body: Control = band.get_meta("body")
 	var lines_in: Array = [

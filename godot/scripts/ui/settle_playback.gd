@@ -22,7 +22,8 @@ var _on_done: Callable = Callable()
 var _fired := false            # on_done 只发一次
 var _master: Tween = null      # 步进节拍链
 var _spawned: Array = []        # 本场自建 tween（skip 时统一 kill；finish 后留残尾自清）
-var _arcs: Array = []          # _draw 用弧线状态：{from,to,color,progress,alpha}
+var _arcs: Array = []          # _draw 用弧线状态：{from,to,color,progress,alpha,label}
+var _summary: Dictionary = {}  # V14 v2：收尾中央汇总（totalExp/spGain）
 
 
 func _ready() -> void:
@@ -32,11 +33,13 @@ func _ready() -> void:
 
 # ============ API ============
 ## steps = engine.settle_steps 产物；cells = main_ui.board_cells；on_done 全链跑完/跳过时回调一次
-func play(steps: Array, cells: Array, on_done: Callable) -> void:
+## summary（V14 v2 可选）：{totalExp, spGain}——演出收尾时盘中央金色汇总飘字（概念图「语文课·经验 +10.7 / +3 积分」）
+func play(steps: Array, cells: Array, on_done: Callable, summary: Dictionary = {}) -> void:
 	if playing:
 		return
 	playing = true
 	_fired = false
+	_summary = summary
 	mouse_filter = MOUSE_FILTER_STOP
 	_cells = cells
 	_on_done = on_done
@@ -72,6 +75,7 @@ func _skip() -> void:
 			(c as Control).scale = Vector2.ONE
 	playing = false
 	mouse_filter = MOUSE_FILTER_IGNORE
+	_spawn_center_summary()   # V14 v2：跳过也立见汇总
 	_fire_done()
 
 
@@ -180,6 +184,7 @@ func _do_step(step: Dictionary) -> void:
 				"color": col,
 				"progress": 0.0,
 				"alpha": 1.0,
+				"label": str(tgt.get("tag", "")),   # V14 v2：弧线中点「+加成/−减益」标注（概念图修饰）
 			})
 		if not entries.is_empty():
 			_arcs.append_array(entries)
@@ -314,22 +319,31 @@ func _spawn_float(step: Dictionary, rect: Rect2) -> void:
 	tw.tween_callback(free_float)
 
 
-# ============ 横幅步（习惯点亮/负面固化） ============
+# ============ 横幅步（习惯点亮/负面固化）——V14 v2 缎带化：点亮金底墨字 / 负面红底米字 ============
 func _do_banner(step: Dictionary) -> void:
 	var bad := str(step.get("tone", "bad")) == "bad"
 	_play_sfx("bad" if bad else "habit")   # B33：点亮琶音 / 负向闷响
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = INK
-	sb.border_color = RED if bad else GOLD
+	if bad:
+		sb.bg_color = RED
+		sb.border_color = Color("7d211d")
+	else:
+		sb.bg_color = GOLD
+		sb.border_color = Color("8a6a1c")
 	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(12)
-	sb.set_content_margin_all(10)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 26
+	sb.content_margin_right = 26
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 8
 	p.add_theme_stylebox_override("panel", sb)
 	var l := Label.new()
 	l.text = str(step.get("text", ""))
-	l.add_theme_font_size_override("font_size", 16)
-	l.add_theme_color_override("font_color", CREAM)
+	l.add_theme_font_size_override("font_size", 18)
+	l.add_theme_color_override("font_color", CREAM if bad else Color("2a2109"))
 	p.add_child(l)
 	p.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(p)
@@ -338,12 +352,77 @@ func _do_banner(step: Dictionary) -> void:
 	p.position = Vector2(size.x / 2.0 - sz.x / 2.0, size.y / 2.0 - sz.y / 2.0)
 	p.pivot_offset = sz / 2.0
 	p.scale = Vector2(0.8, 0.8)
+	# V14 v2 缎带翼：左右三角旗端（亮金/暗红，Poly 贴缎带两端）
+	var wing_col := RED if bad else Color("8a6a1c")
+	for side in [-1.0, 1.0]:
+		var wing := Polygon2D.new()
+		var tip := Vector2(size.x / 2.0 + side * (sz.x / 2.0 + 18.0), size.y / 2.0)
+		var top := Vector2(size.x / 2.0 + side * (sz.x / 2.0 - 2.0), size.y / 2.0 - sz.y / 2.0 + 6.0)
+		var bot := Vector2(size.x / 2.0 + side * (sz.x / 2.0 - 2.0), size.y / 2.0 + sz.y / 2.0 - 6.0)
+		wing.polygon = PackedVector2Array([top, tip, bot])
+		wing.color = wing_col
+		add_child(wing)
+		var wtw := create_tween()
+		_spawned.append(wtw)
+		wtw.tween_interval(BANNER_LEN)
+		wtw.tween_property(wing, "modulate:a", 0.0, 0.15)
+		wtw.tween_callback(wing.queue_free)
 	var tw := create_tween()
 	_spawned.append(tw)
 	tw.tween_property(p, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(0.6)
 	tw.tween_property(p, "modulate:a", 0.0, 0.15)
 	tw.tween_callback(p.queue_free)
+
+
+# ============ V14 v2：盘中央金色汇总飘字（「📖 经验 +10.7 ⭐ 积分 +3」，概念图修饰） ============
+func _spawn_center_summary() -> void:
+	if _summary.is_empty():
+		return
+	var parts := PackedStringArray()
+	var te = _summary.get("totalExp")
+	if te != null:
+		parts.append("📖 经验 %s%s" % ["+" if float(te) >= 0.0 else "", str(r1c(float(te)))])
+	var sg = _summary.get("spGain")
+	if sg != null and float(sg) != 0.0:
+		parts.append("⭐ 积分 %s%d" % ["+" if float(sg) >= 0.0 else "", int(float(sg))])
+	if parts.is_empty():
+		return
+	var lbl := Label.new()
+	lbl.text = "  ".join(parts)
+	lbl.add_theme_font_size_override("font_size", 22)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 0.99, 0.97, 0.94)
+	sb.border_color = GOLD
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(12)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	sb.shadow_color = Color(0.72, 0.51, 0.12, 0.45)
+	sb.shadow_size = 10
+	lbl.add_theme_stylebox_override("normal", sb)
+	lbl.add_theme_color_override("font_color", Color("8a6a1c"))
+	lbl.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(lbl)
+	lbl.reset_size()
+	var sz := lbl.size
+	lbl.position = Vector2(size.x / 2.0 - sz.x / 2.0, size.y / 2.0 - sz.y / 2.0 - 10.0)
+	lbl.pivot_offset = sz / 2.0
+	lbl.scale = Vector2(0.7, 0.7)
+	var tw := create_tween()
+	_spawned.append(tw)
+	tw.tween_property(lbl, "scale", Vector2.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.6)
+	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(lbl.queue_free)
+
+
+## r1 局部副本（不依赖引擎）
+func r1c(v: float) -> String:
+	var s := str(snappedf(v, 0.1))
+	return s.trim_suffix(".0")
 
 
 # ============ 收尾/清场 ============
@@ -366,6 +445,7 @@ func _finish() -> void:
 	queue_redraw()
 	playing = false
 	mouse_filter = MOUSE_FILTER_IGNORE
+	_spawn_center_summary()   # V14 v2：中央金色汇总收尾
 	_fire_done()
 
 
@@ -388,7 +468,7 @@ func _clear_overlays() -> void:
 	queue_redraw()
 
 
-# ============ 弧线绘制（overlay 自定义 _draw） ============
+# ============ 弧线绘制（overlay 自定义 _draw；V14 v2 加中点标注） ============
 func _draw() -> void:
 	for a in _arcs:
 		var p := float(a.get("progress", 0.0))
@@ -409,3 +489,11 @@ func _draw() -> void:
 			pts[i] = omt * omt * from + 2.0 * omt * t * ctrl + t * t * to   # 二次贝塞尔
 		draw_polyline(pts, col, 3.0, true)
 		draw_circle(pts[n], 4.0, col)   # 端点小圆点
+		# V14 v2：弧线中点数值标注（tag 随弧线画出，色同弧、描米底衬保证可读）
+		var lbl := str(a.get("label", ""))
+		if lbl != "" and p >= 0.6:
+			var mid := pts[n / 2] + Vector2(0, -6)
+			var fs := 11
+			var w := lbl.length() * fs + 8.0
+			draw_rect(Rect2(mid - Vector2(w / 2.0, fs), Vector2(w, fs + 4)), Color(1, 0.99, 0.97, 0.85 * float(a.get("alpha", 1.0))), true)
+			draw_string(ThemeDB.fallback_font, mid - Vector2(w / 2.0 - 4.0, 1.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)

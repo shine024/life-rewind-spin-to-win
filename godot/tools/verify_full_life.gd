@@ -24,7 +24,7 @@ func _initialize() -> void:
 	# V10：注入干净 meta（模拟新玩家），隔离 user:// 历史存档的跨世继承——
 	# V9 布局的继承属性会让初一开局严重垫底，留级循环打乱学段序列断言
 	var fresh_meta: Dictionary = G.F.default_meta()
-	fresh_meta.storySeen = true
+	fresh_meta.storySeen = true   # V14 v7：首世=看过序章的老玩家（应零序章直进日常）；转世后 storySeen 复位应重播恰好 1 次
 	# V11 R11-3：34 回合压缩后空驱动（无行为落位）得分密度不足，注入语数英 C 档开局知识保证流程通路断言可达
 	fresh_meta.exp["chinese"] = 300.0
 	fresh_meta.exp["math"] = 300.0
@@ -45,6 +45,8 @@ func _initialize() -> void:
 	var ending_id := ""
 	var ending_seen: Array = []
 	var lifetimes := 0
+	var story_sessions := 0   # V14 v7：序章每世一次断言（按场次计：phase 转入 story；主循环逐拍推进，1 场=19 拍迭代）
+	var prev_phase := ""
 	var g2 := 0
 	while lifetimes < 2 and g2 < 9000:
 		g2 += 1
@@ -54,6 +56,8 @@ func _initialize() -> void:
 			break
 		var phase = s.get("phase")
 		if phase == "story":
+			if prev_phase != "story":
+				story_sessions += 1
 			G.story_advance()
 		elif phase == "daily" or phase == "exam":
 			# 高二选科
@@ -138,10 +142,15 @@ func _initialize() -> void:
 			# 未知 phase
 			fails.append("未知 phase=%s" % str(phase))
 			break
+		prev_phase = str(phase)
 	if ending_id.is_empty():
 		fails.append("未到达结局（steps=%d lifetimes=%d）" % [g2, lifetimes])
 	else:
 		print("PASS  到达结局：%s（历经学段 %s）" % [ending_id, ", ".join(stage_seq)])
+	if story_sessions != 1:
+		fails.append("序章场次=%d（期望 1：首世 storySeen=true 跳过、转世后重播一次；中段学段重播=回归）" % story_sessions)
+	else:
+		print("PASS  序章每世一次：首世跳过、转世重播 1 次（中段学段零重播）")
 	# V10：留级是合法路径（rank=0 → 同学段重跑），学段总数不定长。
 	# 结构断言：① 每世到达结局 ② 全 5 学段序列在 2 世内各出现 ≥1 次。
 	var seq_txt := "," + ", ".join(stage_seq).replace(" ", "") + ","

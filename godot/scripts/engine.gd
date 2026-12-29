@@ -5,7 +5,7 @@ extends RefCounted
 ## 注意：Godot JSON 解析数字一律为 float；本引擎全程按 f64 运算，与 JS Number 一致。
 
 # ============ 可调参数（冻结数值） ============
-const VERSION := 9
+const VERSION := 10   # V14 v2 全随机盘面：盘结构/方法/习惯/装备语义变更，旧档不兼容（boot 侧按版本开新世）
 const FULL_SCORE := 1000.0 # 语数英各 1000，总分 3000
 const SP_PER_EXP := 2.0
 const EXAM_ROUNDS := 6
@@ -615,33 +615,146 @@ func school_feature(state: Dictionary) -> Dictionary:
 	}
 
 
-# ============ 棋盘几何 ============
-static func zone_of(r: int, c: int) -> String:
-	if r >= 1 and r <= 3 and c >= 1 and c <= 3:
-		return "course"
-	if (r == 0 or r == 4) and (c == 0 or c == 4):
-		return "method"
-	return "habit"
-
-
-func make_board(methods) -> Array:
+# ============ 棋盘几何（V14 v2：zone 分区已废，见 make_board / v2_* 辅助） ============
+## V14 v2 构图：5×5 全随机盘面——废三区（中央课节/四角方法槽/外圈习惯区）。
+## 25 格统一 {kind: course|play|behavior|question|empty, bclass: gen|long|rand|null}；
+## 方法/习惯出盘（盘外驱动：权重/事件/全局修正，见 v2_method_mod / habit track-by-id）。
+func make_board(_methods) -> Array:
 	var board: Array = []
 	for i in range(25):
 		var r := i / 5
 		var c := i % 5
-		var zone := zone_of(r, c)
 		board.append({
-			"idx": i, "r": r, "c": c, "zone": zone,
-			"kind": "method" if zone == "method" else ("habit" if zone == "habit" else "empty"),
-			"method": null,
+			"idx": i, "r": r, "c": c,
+			"kind": "empty", "bclass": null,
+			"content": null, "behavior": null, "method": null,
+			"replacedBy": null,
 		})
-	var list: Array = methods if methods is Array else []
-	for i in range(METHOD_IDX.size()):
-		if i >= list.size():
-			break
-		# JS list[i].id：元素为字符串时取到 undefined → null（与 oracle 行为一致：日常盘方法角为空）
-		board[METHOD_IDX[i]].method = list[i].get("id") if list[i] is Dictionary else null
 	return board
+
+
+# ============ V14 v2 盘外驱动（方法/习惯/物品出盘后的全局修正） ============
+## 佩戴中的方法（id 命中 equippedMethods 即全局生效——原四角槽邻接判定废除）
+func v2_method_equipped(state: Dictionary, id: String) -> bool:
+	var eq: Array = state.get("equippedMethods") if state.get("equippedMethods") is Array else []
+	for m in eq:
+		if (str(m) if m is String else str(m.get("id"))) == id:
+			return true
+	return false
+
+## 方法 → 行为类别生成权重修正（spec「+刷新加成」；引擎内映射表，data 文件不动保 T1 字节同源）
+const V2_METHOD_SPAWN := {
+	"cuotiben": {"gen": 0.15},
+	"mindmap": {"long": 0.15},
+	"pomodoro": {"gen": 0.10},
+	"cornell": {"long": 0.10},
+	"feynman": {"gen": 0.10},
+	"polya": {"gen": 0.10},
+	"xueba": {"gen": 0.15},
+}
+
+## 背包装备 → 行为类别生成权重修正（spec「+行为概率」；书房套装=长期、健身角=随机、活页夹=一般）
+const V2_ITEM_SPAWN := {
+	"bookset": {"long": 0.30},
+	"gym": {"play": 0.30},
+	"printer": {"gen": 0.25},
+	"labkit": {"gen": 0.15},
+	"artset": {"play": 0.15},
+}
+
+## 三类行为格生成权重（spec 基准 gen 1.0 / long 0.7 / play 0.65 + 盘外驱动；习惯/负面微调）
+func v2_spawn_weights(state: Dictionary) -> Dictionary:
+	var w := {"gen": 1.0, "long": 0.7, "play": 0.65}
+	var eq: Array = state.get("equippedMethods") if state.get("equippedMethods") is Array else []
+	for m in eq:
+		var mid := str(m) if m is String else str(m.get("id"))
+		for k in V2_METHOD_SPAWN.get(mid, {}).keys():
+			w[k] = float(w[k]) + float(V2_METHOD_SPAWN[mid][k])
+	for p in (state.get("bag", {}).get("placed", []) if state.get("bag", {}) is Dictionary else []):
+		for k in V2_ITEM_SPAWN.get(str(p.get("id")), {}).keys():
+			w[k] = float(w[k]) + float(V2_ITEM_SPAWN[str(p.get("id"))][k])
+	# 习惯盘外驱动：已点亮习惯 +gen；负面固化 +play（更多玩耍/负向机会）
+	var habits: Array = state.get("habits") if state.get("habits") is Array else []
+	w.gen += 0.05 * float(habits.size())
+	var negs: Array = state.get("negativeHabits") if state.get("negativeHabits") is Array else []
+	w.play += 0.05 * float(negs.size())
+	return w
+
+## 加权抽行为格类别（rng 注入保确定性）
+func v2_pick_behavior_class(state: Dictionary, rng: Callable) -> String:
+	var w := v2_spawn_weights(state)
+	var total := 0.0
+	for k in w.keys():
+		total += float(w[k])
+	var r := float(rng.call()) * total
+	var acc := 0.0
+	for k in ["gen", "long", "play"]:
+		acc += float(w[k])
+		if r <= acc:
+			return k
+	return "gen"
+
+
+## V14 v2：全盘「有行为」的格 idx（替代旧 HABIT_IDX 外圈遍历；考试局 empty 格落牌后同样命中）
+func v2_behavior_cells(state: Dictionary) -> Array:
+	var out: Array = []
+	for i in range(25):
+		if state.board[i].get("behavior") != null:
+			out.append(i)
+	return out
+
+
+## V14 v2：全盘课节格 idx（替代旧 CENTER_IDX 课节遍历；考试局仍用 CENTER_IDX 落题）
+func v2_course_cells(state: Dictionary) -> Array:
+	var out: Array = []
+	for i in range(25):
+		if str(state.board[i].get("kind")) == "course":
+			out.append(i)
+	return out
+
+
+## V14 v2：可落行为的空格（behavior 预留格 / 考试局 empty 格，且 behavior 为空）
+func v2_empty_behavior_slots(state: Dictionary) -> Array:
+	var out: Array = []
+	for i in range(25):
+		var c: Dictionary = state.board[i]
+		var k := str(c.get("kind"))
+		if (k == "behavior" or k == "empty") and not (c.get("behavior") != null):
+			out.append(i)
+	return out
+
+
+## V14 v2：gen/long 格内联系统行为抽取——gen 用 BEHAVIOR_OFFER_W 全表（含负向），long 用习惯源行为
+func v2_pick_behavior_id(state: Dictionary, bclass: String, rng: Callable) -> String:
+	var weights: Dictionary = {}
+	if bclass == "long":
+		for id in HABIT_SOURCE_ORDER:
+			weights[id] = float(_or(BEHAVIOR_OFFER_W.get(id), 10.0))
+	else:
+		weights = BEHAVIOR_OFFER_W.duplicate()
+		# gen 格：正/负都出（负面权重随负面习惯微调，与 draw_behavior_pick 同源思路）
+		var neg_mod := 1.15 if state.get("negativeHabits", []).size() > 0 else 1.0
+		for id in weights.keys():
+			if not BEHAVIORS[id].positive:
+				weights[id] = float(weights[id]) * neg_mod
+	var total := 0.0
+	for k in weights.keys():
+		total += float(weights[k])
+	var x := float(rng.call()) * total
+	var pick: String = weights.keys()[0]
+	for k in weights.keys():
+		x -= float(weights[k])
+		if x <= 0.0:
+			pick = k
+			break
+	return pick
+
+
+## 系统副本判定（uid "s" 前缀——周生成内联行为；结算消耗后即弃，不回池）
+func v2_is_system_copy(b) -> bool:
+	if b == null or not (b is Dictionary):
+		return false
+	return str(b.get("uid", "")).begins_with("s")
 
 
 # ============ meta / state 桥 ============
@@ -889,14 +1002,8 @@ func bag_effects(state: Dictionary) -> Dictionary:
 		if not BAG_EQUIPS.has(p.id):
 			continue
 		var d: Dictionary = BAG_EQUIPS[p.id]
-		var ec := equip_cells(p)
-		var touch := false
-		for cell in ec.cells:
-			if cell[1] == h - 1.0:
-				touch = true
-				break
-		if not touch:
-			continue
+		# V14 v2：装备常驻驱动——摆放即生效（原「触底边出口行」门槛废除；h 保留供装备校验）
+		var _unused_depth := h
 		var fx: Dictionary = d.get("fx") if d.get("fx") is Dictionary else {}
 		if fx.get("replace") is Dictionary:
 			for k in fx.replace:
@@ -935,7 +1042,7 @@ func behavior_interactions(state: Dictionary, idx: int, bid: String) -> int:
 		var n := 0
 		for m in NEIGHBORS[idx]:
 			var c: Dictionary = state.board[m]
-			if c.zone == "course" and c.kind == "course" and fn.call(c.content):
+			if c.kind == "course" and fn.call(c.content):
 				n += 1
 		return n
 	if bid == "listen" or bid == "notes":
@@ -954,14 +1061,15 @@ func behavior_interactions(state: Dictionary, idx: int, bid: String) -> int:
 func compute_habit_interactions(state: Dictionary) -> Dictionary:
 	var out := {}
 	var habits: Array = state.get("habits", [])
-	for idx in HABIT_IDX:
+	for idx in v2_behavior_cells(state):
 		var cell: Dictionary = state.board[idx]
 		var b = cell.get("behavior")
 		if b == null:
 			continue
 		if habits.has(b.id):
 			continue
-		var pts := behavior_interactions(state, idx, b.id)
+		# V14 v2：习惯出盘——习惯源行为落盘即 +1（原「外圈格邻接课时」触发废除）
+		var pts: int = 1 if behavior_interactions(state, idx, b.id) >= 0 and HABIT_SOURCE_ORDER.has(b.id) else 0
 		if pts > 0:
 			out[b.id] = _or0(out.get(b.id)) + pts
 	for k in out:
@@ -1096,7 +1204,7 @@ func _neg_by_source(bid: String):
 
 func compute_negative_interactions(state: Dictionary) -> Dictionary:
 	var out := {}
-	for idx in HABIT_IDX:
+	for idx in v2_behavior_cells(state):
 		var cell: Dictionary = state.board[idx]
 		var b = cell.get("behavior")
 		if b == null:
@@ -1104,14 +1212,7 @@ func compute_negative_interactions(state: Dictionary) -> Dictionary:
 		var def: Dictionary = BEHAVIORS.get(b.id, {})
 		if def.is_empty() or def.positive:
 			continue
-		var touches := false
-		for n in NEIGHBORS[idx]:
-			var c: Dictionary = state.board[n]
-			if c.zone == "course" and c.kind == "course":
-				touches = true
-				break
-		if not touches:
-			continue
+		# V14 v2：负面习惯出盘——负向行为落盘即累计（原「邻接课时」触发废除）
 		if _neg_by_source(b.id) == null:
 			continue
 		out[b.id] = _or0(out.get(b.id)) + 1.0
@@ -1543,7 +1644,7 @@ func behavior_pool_landing(state: Dictionary, copies: Variant, rng: Callable, ma
 	var list: Array = copies.duplicate() if copies is Array else []
 	if list.size() > max_slots:
 		list = shuffle(list, rng).slice(0, max_slots)
-	var slots := shuffle(HABIT_IDX.duplicate(), rng).slice(0, list.size())
+	var slots := shuffle(v2_empty_behavior_slots(state), rng).slice(0, list.size())
 	for i in range(list.size()):
 		state.board[slots[i]].behavior = {"uid": list[i].uid, "id": list[i].id, "tier": _or(list[i].get("tier"), 1.0)}
 	return slots.duplicate()
@@ -1551,12 +1652,7 @@ func behavior_pool_landing(state: Dictionary, copies: Variant, rng: Callable, ma
 
 ## ============ V11 R11-2 手牌放置制：每周从池抽 3 张，玩家放置；负向必打；用后回池 ============
 func empty_habit_slots(state: Dictionary) -> Array:
-	var out: Array = []
-	for i in HABIT_IDX:
-		var cell: Dictionary = state.board[i]
-		if not (cell is Dictionary and cell.get("behavior") != null):
-			out.append(i)
-	return out
+	return v2_empty_behavior_slots(state)
 
 
 func has_unplaced_negative(state: Dictionary) -> bool:
@@ -1578,8 +1674,11 @@ func has_unplaced_negative(state: Dictionary) -> bool:
 func land_behaviors(state: Dictionary, rng: Callable) -> void:
 	var pool := pool_of(state)
 	var empties: Array = []
-	for i in HABIT_IDX:
-		if not (state.board[i].get("behavior") != null):
+	for i in range(25):
+		# V14 v2：行为落位格 = 全盘 behavior 格（日常周生成预留）+ 考试局 empty 格（沿用现有题面制）
+		var c: Dictionary = state.board[i]
+		var k := str(c.get("kind"))
+		if (k == "behavior" or k == "empty") and not (c.get("behavior") != null):
 			empties.append(i)
 	var keys := {}
 	var adj := {}
@@ -1673,8 +1772,9 @@ func place_hand_card(state: Dictionary, uid, idx) -> Dictionary:
 		return {"ok": false, "error": "本周已结算"}
 	if state.phase != "daily" and state.phase != "exam":
 		return {"ok": false, "error": "当前阶段不能放置"}
-	if not HABIT_IDX.has(idx):
-		return {"ok": false, "error": "只能放在外圈格"}
+	var k := str(state.board[idx].get("kind")) if idx >= 0 and idx < 25 else ""
+	if not (k == "behavior" or k == "empty"):
+		return {"ok": false, "error": "只能放在行为格"}
 	var cell: Dictionary = state.board[idx]
 	if cell.get("behavior") != null:
 		return {"ok": false, "error": "该格已有行为"}
@@ -1732,10 +1832,11 @@ func redraw_hand(state: Dictionary, rng: Callable) -> Dictionary:
 	var hand: Array = state.get("hand") if state.get("hand") is Array else []
 	for c in hand:
 		pool.append({"uid": c.uid, "id": c.id, "tier": _or(c.get("tier"), 1.0)})
-	for hi in HABIT_IDX:
+	for hi in v2_behavior_cells(state):
 		var b = state.board[hi].get("behavior")
 		if b != null:
-			pool.append({"uid": b.uid, "id": b.id, "tier": _or(b.get("tier"), 1.0)})
+			if not v2_is_system_copy(b):   # V14 v2：系统副本即弃不回池
+				pool.append({"uid": b.uid, "id": b.id, "tier": _or(b.get("tier"), 1.0)})
 			state.board[hi].behavior = null
 	state.behaviorLanding = []
 	draw_hand(state, rng)
@@ -1749,10 +1850,11 @@ func reclaim_hand(state: Dictionary) -> void:
 	for c in hand:
 		pool.append({"uid": c.uid, "id": c.id, "tier": _or(c.get("tier"), 1.0)})
 	state.hand = []
-	for hi in HABIT_IDX:
+	for hi in v2_behavior_cells(state):
 		var b = state.board[hi].get("behavior")
 		if b != null:
-			pool.append({"uid": b.uid, "id": b.id, "tier": _or(b.get("tier"), 1.0)})
+			if not v2_is_system_copy(b):   # V14 v2：系统副本即弃不回池
+				pool.append({"uid": b.uid, "id": b.id, "tier": _or(b.get("tier"), 1.0)})
 			state.board[hi].behavior = null
 	state.behaviorLanding = []
 
@@ -1821,27 +1923,41 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 	var feat := school_feature(state)
 	var base_course_n: float = 6.0 + _or0(feat.get("courseBonus"))
 	var course_n := base_course_n - 1.0 if (ev_id == "sick" or ev_id == "activity" or ev_id == "phone") else base_course_n
-	var play_n := CENTER_IDX.size() - course_n
 	var course_pool := build_week_course_pool(state, rng).slice(0, int(course_n))
-	var shuffled := shuffle(CENTER_IDX.duplicate(), rng)
-	var play_set := {}
-	for idx in shuffled.slice(0, int(play_n)):
-		play_set[idx] = true
+	# V14 v2 全随机落位：25 格统一 shuffle——前 course_n 格落课节，余格按盘外驱动加权落三类
+	#（play=随机行为[玩耍符号] / behavior+gen=一般行为 / behavior+long=长期行为）
+	var order: Array = shuffle(range(25), rng)
 	var course_set: Array = []
 	var ci := 0
-	for idx in CENTER_IDX:
+	var placed_kinds := {}
+	for k in range(25):
+		var idx: int = order[k]
 		var cell: Dictionary = state.board[idx]
-		if play_set.has(idx):
-			cell.kind = "play"
-			cell.content = play_weight_pick(rng)
-			cell.replacedBy = null
-		else:
+		if k < int(course_n):
 			var course: String = course_pool[ci] if ci < course_pool.size() else "self"
 			ci += 1
 			cell.kind = "course"
+			cell.bclass = null
 			cell.content = course
 			cell.replacedBy = null
 			course_set.append(course)
+			placed_kinds[idx] = "course"
+		else:
+			var kind := v2_pick_behavior_class(state, rng)
+			if kind == "play":
+				cell.kind = "play"
+				cell.bclass = "rand"
+				cell.content = play_weight_pick(rng)
+				cell.behavior = null
+			else:
+				# V14 v2：gen/long 格内联系统行为副本（uid "s" 前缀——结算消耗、不回池；玩家池行为可落位/交换覆盖）
+				cell.kind = "behavior"
+				cell.bclass = kind   # "gen" | "long"
+				var bid := v2_pick_behavior_id(state, kind, rng)
+				cell.behavior = {"uid": "s%d" % int(state.nextUid), "id": bid, "tier": 1.0}
+				state.nextUid = float(state.nextUid) + 1.0
+			cell.replacedBy = null
+			placed_kinds[idx] = cell.kind
 	state.weekCourses = course_set
 
 	# 1) 玩耍替换：背包装备效果（触出口）+ 锁定夹/锁定券
@@ -1849,7 +1965,7 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 	var locked := {}
 	var lock_n: float = _or0(fx.get("lockCells")) + (1.0 if state.get("lockTicketActive") else 0.0)
 	var play_idxs: Array = []
-	for i in CENTER_IDX:
+	for i in range(25):
 		if state.board[i].kind == "play":
 			play_idxs.append(i)
 	var lock_pick := shuffle(play_idxs.duplicate(), rng).slice(0, int(lock_n))
@@ -1902,7 +2018,7 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 		if not state.hobbies.has(hid):
 			continue
 		var candidates: Array = []
-		for idx in CENTER_IDX:
+		for idx in range(25):
 			var c: Dictionary = state.board[idx]
 			if c.kind == "play" and c.get("replacedBy") == null:
 				candidates.append(idx)
@@ -1945,7 +2061,7 @@ func describe_course_list(state: Dictionary, cell_idx: int, filter_fn: Callable 
 	var counts := {}
 	for n in NEIGHBORS[cell_idx]:
 		var c: Dictionary = state.board[n]
-		if c.zone != "course" or c.kind != "course":
+		if c.kind != "course":
 			continue
 		if filter_fn.is_valid() and not filter_fn.call(c.content):
 			continue
@@ -2093,7 +2209,7 @@ func compute_daily(state: Dictionary) -> Dictionary:
 	var play_cells := 0.0
 	var placed: Array = []
 	var by_cell := {}
-	for idx in HABIT_IDX:
+	for idx in v2_behavior_cells(state):
 		var cell: Dictionary = state.board[idx]
 		var b = cell.get("behavior")
 		if b == null:
@@ -2110,12 +2226,9 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		else:
 			neg_placed_count += 1.0
 	var cell_info := {}
-	var has_method_at := func(idx: int, id: String) -> bool:
-		for n in NEIGHBORS[idx]:
-			var c: Dictionary = state.board[n]
-			if c.zone == "method" and c.method == id:
-				return true
-		return false
+	# V14 v2：方法出盘——佩戴中的方法即全局生效（原四角槽邻接判定废除）
+	var has_method_at := func(_idx: int, id: String) -> bool:
+		return v2_method_equipped(state, id)
 	# 任务统计
 	var math_boost_tiles := 0.0
 	var lang_acc_tiles := 0.0
@@ -2171,7 +2284,7 @@ func compute_daily(state: Dictionary) -> Dictionary:
 				out.append("🙋思考+" + str(b.tier))
 		return out
 
-	for idx in CENTER_IDX:
+	for idx in v2_course_cells(state):
 		var cell: Dictionary = state.board[idx]
 		if cell.kind != "course":
 			continue
@@ -2196,15 +2309,9 @@ func compute_daily(state: Dictionary) -> Dictionary:
 			agg.self.tiles += 1.0
 			var self_base := float(COURSES.self.base)
 			var mult := 1.0
-			var has_cuo := false
-			var has_pomo := false
+			var has_cuo: bool = v2_method_equipped(state, "cuotiben")   # V14 v2：方法出盘全局生效
+			var has_pomo: bool = v2_method_equipped(state, "pomodoro")
 			for n in NEIGHBORS[idx]:
-				var c: Dictionary = state.board[n]
-				if c.zone == "method":
-					if c.method == "cuotiben":
-						has_cuo = true
-					if c.method == "pomodoro":
-						has_pomo = true
 				var b = by_cell.get(n)
 				if b == null:
 					continue
@@ -2359,7 +2466,7 @@ func compute_daily(state: Dictionary) -> Dictionary:
 
 	# 玩耍 / 被替换的玩耍格
 	var play_counts := {}
-	for idx in CENTER_IDX:
+	for idx in range(25):
 		var cell: Dictionary = state.board[idx]
 		if cell.kind != "play":
 			continue
@@ -2834,7 +2941,7 @@ func apply_daily(state: Dictionary, summary: Dictionary) -> void:
 		state.exp.english = r1(float(state.exp.english) + float(summary.gains.english) * (float(summary.pendingEngMult) - 1.0))
 	# counters
 	var placed_ids: Array = []
-	for i in HABIT_IDX:
+	for i in v2_behavior_cells(state):
 		var b = state.board[i].get("behavior")
 		if b != null:
 			placed_ids.append(b.id)
@@ -2853,7 +2960,7 @@ func apply_daily(state: Dictionary, summary: Dictionary) -> void:
 	if state.get("weekCourses", []).has("self"):
 		state.genericTrack.review = _or0(state.genericTrack.get("review")) + 1.0
 	var sports_plays := 0
-	for i in CENTER_IDX:
+	for i in range(25):
 		var c: Dictionary = state.board[i]
 		if c.kind == "play" and c.content == "sports":
 			sports_plays += 1
@@ -2861,12 +2968,12 @@ func apply_daily(state: Dictionary, summary: Dictionary) -> void:
 		state.genericTrack.exercise = _or0(state.genericTrack.get("exercise")) + sports_plays
 	# 熬夜成瘾：连续 3 周刷题格 ≥2 固化；固化后连续 3 周早睡自愈
 	var grind_n := 0
-	for i in CENTER_IDX:
+	for i in range(25):
 		var c: Dictionary = state.board[i]
 		if c.kind == "play" and c.content == "grind":
 			grind_n += 1
 	var sleep_n := 0
-	for i in HABIT_IDX:
+	for i in v2_behavior_cells(state):
 		var b = state.board[i].get("behavior")
 		if b != null and b.id == "sleep":
 			sleep_n += 1
@@ -2887,7 +2994,7 @@ func apply_daily(state: Dictionary, summary: Dictionary) -> void:
 		state.roundNotes.append({"type": "negative", "text": "🌅 连续 3 周早睡：「熬夜成瘾」自愈，转化为思考 +2", "tone": "gain"})
 	# 沉迷手机统计：本周未替换的玩耍格过半
 	var play_cells: Array = []
-	for i in CENTER_IDX:
+	for i in range(25):
 		if state.board[i].kind == "play":
 			play_cells.append(i)
 	var unreplaced := 0
@@ -3145,7 +3252,7 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 	var stamina_left := float(st.stamina)
 	var behavior_infos: Array = []
 
-	for idx in HABIT_IDX:
+	for idx in v2_behavior_cells(state):
 		var b = state.board[idx].get("behavior")
 		if b == null:
 			continue
@@ -3465,7 +3572,7 @@ func settle_steps(state: Dictionary, summary: Dictionary) -> Array:
 				var touches := false
 				for n in NEIGHBORS[idx]:
 					var cn: Dictionary = state.board[n]
-					if cn.zone == "course" and cn.kind == "course":
+					if cn.kind == "course":
 						touches = true
 						break
 				var src2 = _neg_by_source(bid)
@@ -3737,7 +3844,7 @@ func remove_negative_copy(state: Dictionary, uid) -> Dictionary:
 				hand_ref = c
 				break
 	var board_ref: Dictionary = {}
-	for ci in HABIT_IDX:
+	for ci in v2_behavior_cells(state):
 		var b = state.board[ci].get("behavior")
 		if b != null and b.uid == uid:
 			board_ref = b
@@ -3756,7 +3863,7 @@ func remove_negative_copy(state: Dictionary, uid) -> Dictionary:
 			if c.uid != uid:
 				nh2.append(c)
 		state.hand = nh2
-	for ci in HABIT_IDX:
+	for ci in v2_behavior_cells(state):
 		var b = state.board[ci].get("behavior")
 		if b != null and b.uid == uid:
 			state.board[ci].behavior = null
@@ -3776,7 +3883,7 @@ func remove_negative_copy(state: Dictionary, uid) -> Dictionary:
 				still_has = true
 				break
 	if not still_has:
-		for ci in HABIT_IDX:
+		for ci in v2_behavior_cells(state):
 			var b2 = state.board[ci].get("behavior")
 			if b2 != null and b2.id == copy.id:
 				still_has = true
@@ -4771,7 +4878,7 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"trackChanged": false,
 		"retainedThisLife": clamp(_num(m.get("retainedThisLife")), 0.0, 9.0),
 		"dailyIndex": 0.0,
-		"phase": "daily" if roundf(_num(m.get("stageResumeUnit"))) > 0.0 else "story", # V11 R11-3：复读跳过序章
+		"phase": "story" if (not m.get("storySeen", false)) and roundf(_num(m.get("stageResumeUnit"))) <= 0.0 else "daily", # V14 v7：序章每世一次（storySeen 门；V11 R11-3 复读 resume 直进日常保留）——修复中段学段切换重播 19 拍序章
 		"round": 0.0,
 		"maxRound": _or(STAGE_CONFIG[stage_id].units[int(clampf(roundf(_num(m.get("stageResumeUnit"))), 0.0, float(STAGE_CONFIG[stage_id].units.size() - 1)))].get("weeks"), 8.0),
 		"equipSlots": clamp(_num(m.get("equipSlots")) if m.get("equipSlots") != null else 2.0, 2.0, 4.0),

@@ -8,10 +8,11 @@ var idx := 0
 var cell_data: Dictionary = {}
 var cell_style := StyleBoxFlat.new()
 var neighbor_hl := false  # R3：8 邻域高亮（选中行为卡时）
+var is_empty := false     # V14 v4：空格（已回池/待落位）扁平弱化态
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(100, 100)
+	custom_minimum_size = Vector2(86, 44)   # V14 v2 横卡（5×5 全随机盘：25 格 348 高区内 5 行）
 	focus_mode = Control.FOCUS_NONE
 
 
@@ -21,71 +22,114 @@ func setup(p_idx: int, data: Dictionary) -> void:
 	_redraw()
 
 
+## V14 v2：底色/描边自绘——Control 无 "panel" stylebox 主题项，旧 override 从未被渲染（格底一直透明）
+func _draw() -> void:
+	if not is_empty:
+		draw_rect(Rect2(Vector2(2, 2), size), Color(0.145, 0.13, 0.1, 0.32))   # 像素右下投影（对齐重设计稿浮雕感）
+	draw_style_box(cell_style, Rect2(Vector2.ZERO, size))
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		queue_redraw()
+
+
 func _redraw() -> void:
 	for c in get_children():
 		c.queue_free()
-	var zone: String = str(cell_data.get("zone", ""))
 	var kind: String = str(cell_data.get("kind", ""))
-	# 底色（B29：分区可读——外圈空槽淡蓝、方法角淡金、中央空槽纸白，空点浅化）
-	var bg := Color("fffdf8")
+	var bclass: String = str(cell_data.get("bclass", ""))
+	# V14 v2 大卡：底色按格类（课节纸白/玩耍淡暖/一般淡蓝/长期淡绿/答题纸白/空格灰点）
+	var bg := Color("f3ecd4")   # V14 v4：全盘统一暖纸底（评审改1：消除冷白 APP 表感）
 	var border := Color("25211a")
-	var dot := Color("c8c2b4")   # 空点默认色
-	if zone == "course":
-		if kind == "course":
-			bg = Color("fffdf8")
-		elif kind == "play":
-			bg = Color("fbe8e5")
-		elif kind == "question":
-			bg = Color("fffdf8")
-		else:
-			bg = Color("f7f3e6")
-			dot = Color("d8d0bc")
-	elif zone == "habit":
-		bg = Color("e7edf6")
-		dot = Color("b9c2cf")
-	elif zone == "method":
-		bg = Color("f5edd9")
-		dot = Color("d3bd92")
+	var dot := Color("c8c2b4")
+	var flat := false
+	if kind == "play":
+		bg = Color("f5dfcf")
+	elif kind == "behavior":
+		bg = Color("efe7d6") if bclass == "gen" else Color("ebe6cf")
+	elif kind == "empty" or (kind == "" and cell_data.get("behavior") == null and cell_data.get("question") == null):
+		bg = Color("e7dcc0")   # 空格弱化：待结算/已回池状态可读（评审改3）
+		dot = Color("c4b694")
+		border = Color("a89a78")
+		flat = true
+	is_empty = flat
 	cell_style.bg_color = bg
 	cell_style.border_color = Color("d4b95e") if neighbor_hl else border
 	cell_style.set_border_width_all(3 if neighbor_hl else 2)
-	cell_style.set_corner_radius_all(10)
-	add_theme_stylebox_override("panel", cell_style)
-	# 内容
-	var label := Label.new()
-	label.add_theme_color_override("font_color", Color("25211a")) # B26b：深色墨字（原默认白压浅底不可读）
-	label.add_theme_font_size_override("font_size", 12)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.position = Vector2(4, 4)
-	label.size = Vector2(92, 92)   # B26b：定尺寸（原锚点在 cell 未入树时取 0 → 文字竖排溢出）
-	var txt := ""
+	cell_style.set_corner_radius_all(3)
+	queue_redraw()   # V14 v2：_draw 自绘 stylebox
+	# 内容：VBox（icon 上 / 名下），负向行为红名
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 2)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(vb)
+	var icon_lbl := Label.new()
+	icon_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	icon_lbl.add_theme_font_size_override("font_size", 15)
+	var name_lbl := Label.new()
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_lbl.add_theme_font_size_override("font_size", 12)
+	name_lbl.add_theme_color_override("font_color", Color("25211a"))
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_lbl.custom_minimum_size = Vector2(82, 0)
+	var icon_txt := ""
+	var name_txt := ""
+	var is_neg := false
 	var b = cell_data.get("behavior")
 	if kind == "course":
 		var subject: String = str(cell_data.get("content", ""))
-		var icon := subject_icon(subject)
-		var name := subject_name(subject)
-		txt = "%s %s" % [icon, name]
+		icon_txt = subject_icon(subject)
+		name_txt = subject_name(subject)
 		if cell_data.get("replacedBy") != null:
-			txt = "↻ " + txt
+			name_txt = "↻ " + name_txt
 	elif kind == "play":
 		var sym: String = str(cell_data.get("content", "play"))
-		txt = "%s %s" % [play_icon(sym), play_name(sym)]
+		icon_txt = play_icon(sym)
+		name_txt = play_name(sym)
 	elif kind == "question":
 		var q: Dictionary = cell_data.get("question", {})
-		txt = "%s\n%s" % [str(q.get("name", "题")), str(q.get("base", 0.0))]
+		icon_txt = str(q.get("icon", "📝"))
+		name_txt = "%s %s" % [str(q.get("name", "题")), str(q.get("base", 0.0))]
 	elif b != null:
 		var bid: String = str(b.get("id", ""))
 		var def: Dictionary = behaviors_cache.get(bid, {})
 		if def.is_empty():
-			def = answers_cache.get(bid, {})   # B33：考试答题牌走 ANSWER_POOL 中文名（此前裸显示英文 key）
-		txt = "%s %s" % [str(def.get("icon", "")), str(def.get("name", bid))]
+			def = answers_cache.get(bid, {})   # B33：考试答题牌走 ANSWER_POOL 中文名
+		icon_txt = str(def.get("icon", ""))
+		name_txt = str(def.get("name", bid))
+		is_neg = (not def.get("positive", true)) if def.has("positive") else (str(def.get("kind")) == "negative")
+		var tier := float(b.get("tier", 1.0))
+		if tier > 1.0:
+			name_txt += " ·%d" % int(tier)
 	else:
-		txt = "·"
-	label.text = txt
-	if txt == "·":
-		label.add_theme_color_override("font_color", dot)   # B29：空点浅化（有内容时保持墨字）
-	add_child(label)
+		icon_txt = "·"
+		name_txt = ""
+	icon_lbl.text = icon_txt
+	name_lbl.text = name_txt
+	if is_neg:
+		name_lbl.add_theme_color_override("font_color", Color("b83730"))
+	if icon_txt == "·" and name_txt == "":
+		icon_lbl.add_theme_color_override("font_color", dot)
+	# V14 v8/v9：科目/行为/玩耍格优先像素图标纹理（agnes 生图切片），无纹理回退 emoji
+	var tex: Texture2D = subject_tex(str(cell_data.get("content", ""))) if kind == "course" else null
+	if tex == null and b != null:
+		tex = behavior_tex(str(b.get("id", "")))   # V14 v8：行为/答题牌像素图标
+	if tex == null and kind == "play":
+		tex = play_tex(str(cell_data.get("content", "play")))   # V14 v9：玩耍像素图标
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.custom_minimum_size = Vector2(22, 22)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(tr)
+	else:
+		vb.add_child(icon_lbl)
+	vb.add_child(name_lbl)
 
 
 static func subject_name(s: String) -> String:
@@ -106,6 +150,27 @@ static func subject_icon(s: String) -> String:
 	return icons.get(s, "📘")
 
 
+## V14 v8：agnes 生图切片的科目像素图标（无则 null → 调用方回退 emoji）
+static func subject_tex(s: String) -> Texture2D:
+	var path := "res://assets/icons/subjects/%s.png" % s
+	return load(path) if ResourceLoader.exists(path) else null
+
+
+## V14 v8：行为/答题牌像素图标（behaviors 目录优先，answers 目录兜底）
+static func behavior_tex(bid: String) -> Texture2D:
+	for dir in ["behaviors", "answers"]:
+		var path := "res://assets/icons/%s/%s.png" % [dir, bid]
+		if ResourceLoader.exists(path):
+			return load(path)
+	return null
+
+
+## V14 v9：玩耍格像素图标
+static func play_tex(sym: String) -> Texture2D:
+	var path := "res://assets/icons/plays/%s.png" % sym
+	return load(path) if ResourceLoader.exists(path) else null
+
+
 static func play_name(s: String) -> String:
 	var names := {"play": "课间玩耍", "daze": "发呆", "chat": "闲聊", "reading": "阅读", "sports": "运动", "grind": "刷题机", "hobbyact": "爱好活动"}
 	return names.get(s, s)
@@ -121,14 +186,14 @@ static var behaviors_cache := {}
 static var answers_cache := {}
 
 
-## R3：8 邻域高亮开关（浅金描边；stylebox 属性变更即刻触发重绘）
+## R3：8 邻域高亮开关（浅金描边；v2 _draw 自绘，queue_redraw 即刻生效）
 func set_neighbor_highlight(on: bool) -> void:
 	if neighbor_hl == on:
 		return
 	neighbor_hl = on
 	cell_style.border_color = Color("d4b95e") if on else Color("25211a")
 	cell_style.set_border_width_all(3 if on else 2)
-	add_theme_stylebox_override("panel", cell_style)
+	queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
