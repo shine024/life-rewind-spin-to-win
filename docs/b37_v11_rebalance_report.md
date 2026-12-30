@@ -114,4 +114,9 @@ intl 结局随之成为合并第 2 大结局——源于 V11 国际 uni 带本�
 
 ## 六、exe 重导出
 
-（待填）
+- 路径：`godot/release/LifeRewindSpinToWin.exe`（preset「Windows」，嵌 PCK 单文件）
+- 双轮导出：两轮 exit=0，SHA1 一致 `917e9fc4fe24afbd101f6a0534e6675b2516037e`（确定性导出 ✓），
+  113,331,456 B ≈ 108.1 MB（B33 版 97.9MB → 增量为小剧场批 AI 生图资产）
+- 冒烟两轮：20s+/22s 常驻无崩溃；内存 WorkingSet 238.7→238.6 MB / 237.8 MB（平稳无泄漏增长）；
+  本机 Intel iGPU 走 ANGLE(D3D11) 回退正常渲染；测试 user:// 零残留（exe 起动不落盘）
+- 导出注意：`release/` 目录须先存在（Godot 不自建父目录，缺失报「准备模板: 给定的导出路径不存在」）
