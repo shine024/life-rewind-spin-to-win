@@ -3077,18 +3077,37 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 		var cond: Dictionary = F.METHOD_UNLOCK.get(id, {})
 		_label(mid, str(cond.get("desc", "尚未解锁")), 12, C_GRAY)
 		var c: Dictionary = Game.meta.get("counters", {})
+		# B37：解锁进度文本通用化（cond.countersGe 首键直读；per-id 特写保留）
 		var prog_txt: String = ""
+		var cond_d: Dictionary = cond.get("cond") if cond.get("cond") is Dictionary else {}
 		if id == "mindmap":
 			prog_txt = "数学思考 %d/30" % int(float(c.get("mathThink", 0)))
 		elif id == "pomodoro":
 			prog_txt = "连续平静周 %d/3" % int(float(c.get("calmStreak", 0)))
 		elif id == "contest":
 			prog_txt = "佩戴竞赛结算周 %d/2" % int(float(c.get("contestEvents", 0)))
+		elif cond_d.get("countersGe") is Dictionary and not (cond_d.countersGe as Dictionary).is_empty():
+			var cg: Dictionary = cond_d.countersGe
+			var k0: String = str((cg.keys())[0])
+			prog_txt = "%s %d/%d" % [k0, int(float(c.get(k0, 0))), int(float(cg[k0]))]
 		else:
 			prog_txt = "晨读落位 %d/6" % int(float(c.get("morningPlaced", 0)))
 		_label(mid, prog_txt, 11, C_GOLD_TX)
 	else:
-		var prog_txt2: String = "满级" if float(cur.get("lv")) >= float(m.get("maxLv", 3)) else "顿悟进度 %d/%d" % [int(float(cur.get("progress", 0))), int(F.method_up_need(float(cur.get("lv", 1))))]
+		# B37：Lv 名（入门→大师）+ Lv4/Lv5 配方门提示
+		var lv_names: Array = F.METHOD_LV_NAMES
+		var lv_i := int(float(cur.get("lv", 1)))
+		var lv_disp: String = str(lv_names[lv_i - 1]) if lv_i >= 1 and lv_i <= lv_names.size() else str(lv_i)
+		var max_lv := float(m.get("maxLv", F.METHOD_LV_MAX))
+		var prog_txt2: String
+		if float(cur.get("lv")) >= max_lv:
+			prog_txt2 = "满级 · 大师"
+		elif lv_i >= 3:
+			var gate_need: int = int(F.METHOD_UP_RECIPE_NEED.lv4) if lv_i == 3 else int(F.METHOD_UP_RECIPE_NEED.lv5)
+			var hits_src: Dictionary = Game.state if (Game.state is Dictionary and not Game.state.is_empty()) else Game.meta
+			prog_txt2 = "%s · 顿悟 %d/%d（配方达成 %d/%d）" % [lv_disp, int(float(cur.get("progress", 0))), int(F.method_up_need(float(cur.get("lv", 1)))), int(F.method_recipe_hits_total(hits_src, id)), gate_need]
+		else:
+			prog_txt2 = "%s · 顿悟进度 %d/%d" % [lv_disp, int(float(cur.get("progress", 0))), int(F.method_up_need(float(cur.get("lv", 1))))]
 		var description := _label(mid, str(m.get("desc", "")), 14, Color("4b463c"))
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_label(mid, prog_txt2, 11, C_GOLD_TX)

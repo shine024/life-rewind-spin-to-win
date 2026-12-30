@@ -57,7 +57,7 @@ func new_state(seed: int = 5000) -> Dictionary:
 
 # V1 VERSION
 func _v1_version() -> void:
-	check(int(F.VERSION) == 11, "V1 VERSION==11（实际 %s）" % str(F.VERSION))
+	check(int(F.VERSION) == 12, "V1 VERSION==12（实际 %s）" % str(F.VERSION))
 	check(F.get("REVIEW_PRICES") is Dictionary and not (F.REVIEW_PRICES as Dictionary).is_empty(), "V1 REVIEW_PRICES 表存在")
 	var _g = F.get("SUBJECT_BASE_GRANT")
 	check(_g != null and float(_g) > 0.0, "V1 SUBJECT_BASE_GRANT>0")
@@ -367,14 +367,16 @@ func _v12_link_pick() -> void:
 	# 未选兜底：settle 时静默选选项 0
 	var s_b := new_state()
 	s_b.pendingChoiceOptions = {"id": "linkPick", "options": pco.options}
+	# B37 适配：方法进展复合分（progress + lv×10）——settle 链配方评估（H1 熟练度 S）与升级清零都会动 progress，
+	# 纯 progress 差不再等价「选项 0 落地」；复合分对升级/进度两形态都单调
 	var psum_b0 := 0.0
 	for m in s_b.methods:
-		psum_b0 += float(m.get("progress", 0.0))
+		psum_b0 += float(m.get("progress", 0.0)) + float(m.get("lv", 1.0)) * 10.0
 	var rb: Dictionary = F.settle_round(s_b, rng)
 	var psum_b1 := 0.0
 	for m in s_b.methods:
-		psum_b1 += float(m.get("progress", 0.0))
-	check(bool(rb.get("ok")) and psum_b1 - psum_b0 >= 1.0, "V12 未选兜底：settle 默认选项 0（方法进度落地）")
+		psum_b1 += float(m.get("progress", 0.0)) + float(m.get("lv", 1.0)) * 10.0
+	check(bool(rb.get("ok")) and psum_b1 - psum_b0 >= 1.0, "V12 未选兜底：settle 默认选项 0（方法进展落地，复合分）")
 
 
 # V13 spinCount

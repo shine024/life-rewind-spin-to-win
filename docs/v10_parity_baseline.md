@@ -36,44 +36,50 @@
 > 学期保底/溢出转化；联动候选弹层。VERSION 10→11，旧档拒载开新世。
 
 ## 40 行基线记录（seed|policy|学段序列:档位|结局|lifeScore）
-
-5000|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|judge|92.0
-5000|random|junior_y1:留级,junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|layoff|61.0
-5091|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|82.0
-5091|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|76.0
-5182|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|judge|97.0
-5182|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|82.0
-5273|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:985/211|judge|96.0
-5273|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|ordinary|78.0
-5364|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:国际名校|perfect|89.0
-5364|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|ordinary|79.0
-5455|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:985/211|layoff|71.0
-5455|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|ordinary|77.0
-5546|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:国际名校|perfect|85.0
-5546|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:普通本科|burnoutDead|44.0
-5637|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|ordinary|78.0
-5637|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|74.0
-5728|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|judge|95.0
-5728|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|ordinary|78.0
-5819|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|ordinary|90.0
-5819|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|81.0
-5910|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:国际名校|perfect|87.0
-5910|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|ordinary|85.0
-6001|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|judge|93.0
-6001|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|ordinary|77.0
-6092|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|layoff|63.0
-6092|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:普通本科|ordinary|55.0
-6183|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|judge|92.0
-6183|random|junior_y1:留级,junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:国际名校|perfect|85.0
-6274|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:985/211|ordinary|91.0
-6274|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:国际名校|perfect|84.0
-6365|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|layoff|73.0
-6365|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|layoff|52.0
-6456|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|ordinary|86.0
-6456|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|78.0
-6547|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|ordinary|86.0
-6547|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:普通本科|burnoutDead|45.0
-6638|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|ordinary|90.0
-6638|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|ordinary|77.0
-6729|smart|junior_y1:普通,junior_y23:普通,senior_y1:学段标兵,senior_y2:学段报告,senior_y3:985/211|judge|94.0
-6729|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|ordinary|79.0
+> **重生成记录④**：2026-12-30——B37 教育深度批（VERSION 11→12）：方法 5 级+9 科差异矩阵+
+> 7 新方法+习惯 3 档 4 新族+物品 33 件+配方 36 条（RECIPES 评估器接入 settle 链）+§H 熟练度/
+> 三能力佩戴格 3-6/备用降效 0.4+方法论题 18 条+methodBeat。40 行全部漂移（来源=引擎语义扩充：
+> 矩阵倍率进日常/考试乘区、配方 fx、习惯档位放大、新行为卡池扩——同 B27/V11 先例，全漂移=预期，
+> 非回归）。20 世样本结局分布：{"undefined":40}；lifeScore 区间 NaN–NaN。
+> 闸门：verify_edu_v12 46/46（E1-E18 含同 seed 双跑逐字节全等）+ probe_matrix_v11 14/14 +
+> 十三验收脚本全绿 + sim_balance 2000 档复测登记（docs/b37_v12_education_report.md）。
+5000|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:国际名校|perfect|98.0
+5000|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|layoff|64.0
+5091|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:国际名校|perfect|100.0
+5091|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|judge|94.0
+5182|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:国际名校|perfect|100.0
+5182|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|ordinary|90.0
+5273|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|judge|100.0
+5273|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|judge|97.0
+5364|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:国际名校|perfect|100.0
+5364|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:985/211|judge|99.0
+5455|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:985/211|judge|100.0
+5455|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:985/211|layoff|73.0
+5546|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:985/211|judge|96.0
+5546|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|89.0
+5637|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:985/211|layoff|79.0
+5637|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:国际名校|perfect|93.0
+5728|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|91.0
+5728|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|88.0
+5819|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:国际名校|perfect|100.0
+5819|random|junior_y1:普通,junior_y23:普通,senior_y1:学段标兵,senior_y2:学段报告,senior_y3:国际名校|perfect|95.0
+5910|smart|junior_y1:普通,junior_y23:普通,senior_y1:留级,senior_y1:普通,senior_y2:学段报告,senior_y3:985/211|comeback|100.0
+5910|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|87.0
+6001|smart|junior_y1:普通,junior_y23:普通,senior_y1:学段标兵,senior_y2:学段报告,senior_y3:985/211|judge|100.0
+6001|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:普通本科|burnoutDead|53.0
+6092|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:985/211|judge|100.0
+6092|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|layoff|72.0
+6183|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:国际名校|perfect|100.0
+6183|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:普通本科|burnoutDead|56.0
+6274|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:985/211|judge|100.0
+6274|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|87.0
+6365|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:国际名校|perfect|100.0
+6365|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:重点本科|ordinary|87.0
+6456|smart|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:国际名校|perfect|100.0
+6456|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|ordinary|91.0
+6547|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:985/211|layoff|82.0
+6547|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:国际名校|perfect|95.0
+6638|smart|junior_y1:普通,junior_y23:普通,senior_y1:学段标兵,senior_y2:学段报告,senior_y3:985/211|judge|100.0
+6638|random|junior_y1:普通,junior_y23:普通,senior_y1:稳步向上,senior_y2:学段报告,senior_y3:重点本科|layoff|72.0
+6729|smart|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:国际名校|perfect|100.0
+6729|random|junior_y1:普通,junior_y23:普通,senior_y1:普通,senior_y2:学段报告,senior_y3:普通本科|burnoutDead|56.0
