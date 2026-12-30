@@ -164,7 +164,7 @@ func _fixture_run() -> Dictionary:
 	var cr: Dictionary = G.F.create_run(meta, rng)
 	var state: Dictionary = cr.state
 	G.F.begin_life(state, rng)
-	# 推到第 3 周（日常 3 周走 2 次 next_round）
+	# 推到第 3 天（V12 日循环：日常 3 天走 2 次 next_round=天推进）
 	for i in range(2):
 		if state.get("questOffer") != null:
 			G.F.accept_quest(state, state.questOffer)
@@ -239,8 +239,8 @@ func _t2_with_save() -> void:
 	var info_s: String = str(note.get_meta("info").text)
 	if not title_s.contains("训练轮次 · 第 3 轮"):
 		fails.append("2 有档：便签应含「训练轮次 · 第 3 轮」，实际「%s」" % title_s)
-	if not info_s.contains("初一") or not info_s.contains("第 3 周"):
-		fails.append("2 有档：便签应含学段与周数，实际「%s」" % info_s)
+	if not info_s.contains("初一") or not info_s.contains("第 3 天"): # V12：一转=一天（便签日粒度）
+		fails.append("2 有档：便签应含学段与天数，实际「%s」" % info_s)
 	var save_s: String = str(note.get_meta("save").text)
 	if not save_s.contains("自动存档"):
 		fails.append("2 有档：便签应有自动存档时间行，实际「%s」" % save_s)

@@ -43,7 +43,7 @@ func _initialize() -> void:
 	check(tex_all and fails.is_empty(), "资产完整性(静态 5 + sheet 25 帧,尺寸全对)")
 
 	# ---- 2) 映射表:定向断言 + 笛卡尔完整性 ----
-	var stage: TheaterStage = load("res://scripts/ui/theater_stage.gd").new()
+	var stage: Control = load("res://scripts/ui/theater_stage.gd").new() # --script 模式 class_name 不入全局缓存：注解改 Control
 	var cases := [
 		["course", "pe", "", "junior_y1", false, "sports_day"],
 		["course", "math", "", "junior_y1", false, "chalk_dust"],

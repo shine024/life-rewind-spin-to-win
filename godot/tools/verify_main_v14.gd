@@ -254,10 +254,10 @@ func _initialize() -> void:
 		enter.pressed = true
 		root.push_input(enter, true)
 		await process_frame
-		if int(G.state.round) != 2 or week_btn.text != "结算本周":
-			fails.append("回车应推进到第 2 周，并恢复「结算本周」")
+		if int(G.state.dayIndex) != 2 or week_btn.text != "结算本周": # V12 日循环：回车=天推进（dayIndex+1）
+			fails.append("回车应推进到第 2 天，并恢复「结算」按钮")
 		else:
-			print("PASS  周流程：主按钮同位切换，点击结算，回车推进")
+			print("PASS  日流程：主按钮同位切换，点击结算，回车推进到下一天")
 	# 定向抽取桥（物品档卡点击路径 = _on_draw_pressed；池满 needReplace 为合法态——卡 UI 层提示替换）
 	var r: Dictionary = G.draw_behavior()
 	if r.get("ok"):

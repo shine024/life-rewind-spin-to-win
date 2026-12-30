@@ -5,7 +5,10 @@ extends RefCounted
 ## 注意：Godot JSON 解析数字一律为 float；本引擎全程按 f64 运算，与 JS Number 一致。
 
 # ============ 可调参数（冻结数值） ============
-const VERSION := 12   # B37 教育深度：方法 5 级+9 科差异矩阵+7 新方法+习惯 3 档 4 新族+物品 33+配方 36+熟练度/三能力佩戴格（旧档 boot 侧按版本拒载开新世）
+const VERSION := 13   # V12 日循环批 1：一转=一天/学期制（12 学期×30 天+中考高考 Boss≈372 转）/天周两级结算守恒（WEEK_SCALE=25/66≈0.38；旧档拒载开新世——B37 V12=12 已拒载链承接）
+const DAYS_PER_SEMESTER := 30 # V12 §15.10：一学期=30 天回合（一转=一天）；初中 6 周×5 天、高中 5 周×6 天=学期 30 天
+const WEEK_SCALE := 25.0 / 66.0 # V12 §15.10.1 守恒系数：66 教学周（初中 6 学期×6 周+高中 6 学期×5 周）vs 原日常周 25——天结摊派=(1/weekDays)×WEEK_SCALE≈0.38，一世经验总量锚定原 34 周结构（批 3 全量复测）
+const WEEK_DAYS_BY_STAGE := {"junior": 5, "senior": 6} # V12 §3.1：学段天/周定数（高中 6 天含周日喘息日；sick/sars 周事件按 DAY_DELTA 修）
 const FULL_SCORE := 300.0 # B27 口径换算：单科基准 300（总分 900 = 海南 900 分制同构；出分同步 ×EXAM_SCORE_SCALE，比率/分档逐位不变）
 const EXAM_SCORE_SCALE := 0.3 # B27 口径换算：与 FULL_SCORE 1000→300 等比配对（300/1000），档线比率不受影响
 const SP_PER_EXP := 1.4 # B27 平衡批：2.0→1.4——SP 产出乘区收紧（晚期通胀主阀；报告 P2-11 建议口径）
@@ -338,7 +341,7 @@ func _init(files: Dictionary) -> void:
 	STORY = D.story
 	SYS_LINES = D.system_lines
 	ENDINGS = D.endings.endings
-	JUNIOR_PLUS = ["junior_y1", "junior_y23"]
+	JUNIOR_PLUS = ["junior_y1", "junior_y2", "junior_y3"] # V12 §15.9.4：初中 6 章拆分（同学关系从初一就有）
 	for s in SENIOR_IDS:
 		JUNIOR_PLUS.append(s)
 
@@ -427,7 +430,7 @@ func _init(files: Dictionary) -> void:
 		{"id": "seat", "name": "换座位", "icon": "🔄", "desc": "本周行为落位强制重摇一次"},
 		{"id": "activity", "name": "课外活动", "icon": "🎨", "desc": "本周多 1 个玩耍格"},
 		{"id": "praise", "name": "老师表扬", "icon": "🌟", "desc": "本周心情 +5，思考 +1"},
-		{"id": "sick", "name": "生病请假", "icon": "🤒", "desc": "本周课时少 1 格，体力 -5"},
+		{"id": "sick", "name": "生病请假", "icon": "🤒", "desc": "本周课时少 1 格，体力 -5", "dayDelta": -1.0}, # V12 D8：病假周少上 1 天（weekDays-1）
 		{"id": "parent", "name": "家长会", "icon": "🏫", "desc": "本周压力 +3，下周积分获取 +20%"},
 		# V10.2 A 批（无条件池，温和档）
 		{"id": "buddyHelp", "name": "同学互助", "icon": "🤝", "desc": "本周积分 +10，心情 +3"},
@@ -458,7 +461,7 @@ func _init(files: Dictionary) -> void:
 			{"id": "love_note", "label": "递纸条", "desc": "心情 +10、效率 -5", "fx": {"mood": 10.0, "eff": -5.0}},
 			{"id": "love_hold", "label": "憋着", "desc": "压力 +8、思考 +2", "fx": {"stress": 8.0, "think": 2.0}}
 		]},
-		{"id": "peExam", "name": "体育中考", "icon": "🏅", "desc": "初三体测：突击特训还是保文化课？（体力 ≥60 结算心情 +5；<40 心情 -3）", "cond": func(s): return s.stageId == "junior_y23", "choices": [
+		{"id": "peExam", "name": "体育中考", "icon": "🏅", "desc": "初三体测：突击特训还是保文化课？（体力 ≥60 结算心情 +5；<40 心情 -3）", "cond": func(s): return s.stageId == "junior_y3", "choices": [
 			{"id": "pe_train", "label": "突击特训", "desc": "体力 +6、压力 +3", "fx": {"stamina": 6.0, "stress": 3.0}},
 			{"id": "pe_keep", "label": "保文化课", "desc": "思考 +2、心情 -2", "fx": {"think": 2.0, "mood": -2.0}}
 		]},
@@ -743,14 +746,101 @@ func unit_of(state: Dictionary) -> Dictionary:
 	return stage_of(state).units[int(_or0(state.get("unitIndex")))]
 
 
-## 选科后课表：三门各加 scheduleTrackEach（键顺序：原课表 + 新增）
+## 选科后课表：三门各加 scheduleTrackEach（键顺序：原课表 + 新增）；V12：unit 级 schedule 覆盖优先（高三下 S12 纯冲刺课表）
 func schedule_of(state: Dictionary) -> Dictionary:
 	var stg := stage_of(state)
-	var sch: Dictionary = stg.schedule.duplicate()
+	var unit: Dictionary = unit_of(state)
+	var sch: Dictionary = (unit.get("schedule") if unit.get("schedule") is Dictionary else stg.schedule).duplicate()
 	if stg.get("scheduleTrackEach") and state.get("track") is Array:
 		for sid in state.track.slice(0, 3):
 			sch[sid] = _or0(sch.get(sid)) + float(stg.scheduleTrackEach)
 	return sch
+
+
+# ============ V12 日循环：时间地基（一转=一天；学期=30 天；天/周两级） ============
+## unit 天数：daily unit=weeks×weekDays（初中 6×5=30 / 高中 5×6=30）；exam unit（Boss）=weeks=6 天
+func _unit_days(unit: Dictionary, stage_id: String = "") -> float:
+	if str(unit.get("kind")) == "exam":
+		return _or(unit.get("weeks"), 6.0)
+	return _or(unit.get("weeks"), 6.0) * week_days_of_stage(stage_id)
+
+
+## 学段天/周定数（junior 5 / senior 6；高中含周日喘息日）
+func week_days_of_stage(stage_id: String) -> float:
+	return float(WEEK_DAYS_BY_STAGE.senior) if str(stage_id).begins_with("senior") else float(WEEK_DAYS_BY_STAGE.junior)
+
+
+## 本周上课天数：学段定数+sick 周事件 dayDelta-1+sars 停课周=2 天（D8 断言锚）
+func week_days_of(state: Dictionary) -> float:
+	var wd := week_days_of_stage(str(state.stageId))
+	var ev: Dictionary = state.weekEvent if state.weekEvent is Dictionary else {}
+	wd += _or0(ev.get("dayDelta"))
+	if _or0(state.get("sarsWeeks")) > 0.0:
+		wd = minf(wd, 2.0) # 非典停课：本周只上 2 天（其余在家自习，产出 ×0.8 由 sars_mult 管）
+	return max(1.0, wd)
+
+
+## 本 unit 已过天数（exam unit=round 即天；daily unit=(round-1)×weekDays+dayIndex）
+func era_unit_day_of(state: Dictionary) -> float:
+	var unit: Dictionary = unit_of(state)
+	if str(unit.get("kind")) == "exam":
+		return _or0(state.get("round"))
+	var wd := week_days_of(state)
+	return (_or0(state.get("round")) - 1.0) * wd + _or0(state.get("dayIndex"))
+
+
+## 天结摊派系数=(1/weekDays)×WEEK_SCALE≈0.38（§15.10.1 守恒：初中≈0.0758/高中≈0.0631）
+func daily_share_of(state: Dictionary) -> float:
+	return (1.0 / week_days_of(state)) * WEEK_SCALE
+
+
+## 学期日历：天类型（§15.8.2 学年日历=学期日历；确定性查表零 rng）
+##   junior 30 天=[teach×24|月考①(W3 周五)|复习×3|期末×2]；senior 30 天=[上课21|喘息5(每周第6天)|月考①(W3 周五)|复习①|期末×2]
+##   分班考=高一 S7 第 1 周第 1 天（考试日，非 Boss）
+func day_kind_of(state: Dictionary) -> String:
+	var unit: Dictionary = unit_of(state)
+	if str(unit.get("kind")) == "exam":
+		return "exam"
+	var junior := not str(state.stageId).begins_with("senior")
+	var w := int(_or0(state.get("round")))
+	var d := int(_or0(state.get("dayIndex")))
+	if not junior:
+		if str(state.stageId) == "senior_y1" and w == 1 and d == 1:
+			return "placement" # 分班考：高一第 1 学期第 1 天（占上课 1 天，总量 21 不破）
+		if d >= int(week_days_of(state)):
+			if w == 5 and (d == 4 or d == 5):
+				return "final" # 期末考试日（W5 周四五；第 6 天仍喘息）
+			return "rest" # 周日喘息日（高中专属，每周第 6 天）
+		if w == 3 and d == 5:
+			return "monthly" # 月考：第 3 周周五（1 天制）
+		if w == 5 and d == 3:
+			return "review" # 期末前复习日（W5 周三）
+		return "teach"
+	# 初中
+	if w == 3 and d == 5:
+		return "monthly"
+	if w == 6:
+		return "review" if d <= 3 else "final" # W6：复习 3 天+期末考试日 2 天
+	return "teach"
+
+
+## 当天在本学期的期末考试日序号（1=语数英日/2=综合日）——W 内 final 天计数
+func _final_day_no_now(state: Dictionary) -> int:
+	var d := int(_or0(state.get("dayIndex")))
+	return 1 if d <= 4 else 2 # W6(junior)/W5(senior)：D4=期末①，D5=期末②
+
+
+## 期末考试日考题科目（day1 语数英/day2 综合：初中物化、高中物化+选科第 1 门）
+func final_day_subjects(state: Dictionary, day_no: int) -> Array:
+	if day_no == 1:
+		return ["chinese", "math", "english"]
+	var subs: Array = ["physics", "chemistry"]
+	if str(state.stageId).begins_with("senior"):
+		var trk: Array = state.get("track") if state.get("track") is Array else []
+		for s in trk.slice(0, 3):
+			if not subs.has(s):
+				subs.append(s)
+	return subs
 
 
 ## 考试计分科目：gaokao = 语数英 + 选科 3；只考本学段课表开过的科目
@@ -1724,7 +1814,7 @@ func draw_quest_offer(state: Dictionary, rng: Callable) -> Array:
 	var events: Array = []
 	var r: Callable = rng if rng.is_valid() else Callable(self, "_randf")
 	# V11 R11-1 章节制：每章第 1 周注入章目标（零 rng，不进随机池）
-	var chapter_goals := {"junior_y1": "chAdj3", "junior_y23": "chLock", "senior_y1": "chSwap", "senior_y2": "chTrack", "senior_y3": "chSprint"}
+	var chapter_goals := {"junior_y1": "chAdj3", "junior_y2": "chLock", "junior_y3": "chSprint", "senior_y1": "chSwap", "senior_y2": "chTrack", "senior_y3": "chSprint"} # V12 §15.9.2：6 章重排——初二=分化定位(chLock)/初三=中考冲刺(chSprint)；chLock 原 junior_y23 拆双锁的初二半
 	var goal_id: String = str(chapter_goals.get(str(state.stageId), ""))
 	var done_goals: Array = state.get("chapterGoalsDone") if state.get("chapterGoalsDone") is Array else []
 	if goal_id != "" and float(_or0(state.get("round"))) <= 1.0 and state.get("quest") == null and state.get("questOffer") == null and not done_goals.has(goal_id):
@@ -1894,24 +1984,26 @@ static func to_fixed(v, d: int) -> String:
 static func era_range_of(stage_id: String) -> Dictionary:
 	match stage_id:
 		"junior_y1": return {"y0": 2001, "m0": 9, "y1": 2002, "m1": 7}
-		"junior_y23": return {"y0": 2002, "m0": 9, "y1": 2004, "m1": 6}
+		"junior_y2": return {"y0": 2002, "m0": 9, "y1": 2003, "m1": 7} # V12：6 章拆分（原 junior_y23 2002.9-2004.6 一段拆两学年）
+		"junior_y3": return {"y0": 2003, "m0": 9, "y1": 2004, "m1": 7}
 		"senior_y1": return {"y0": 2004, "m0": 9, "y1": 2005, "m1": 7}
 		"senior_y2": return {"y0": 2005, "m0": 9, "y1": 2006, "m1": 7}
 		"senior_y3": return {"y0": 2006, "m0": 9, "y1": 2007, "m1": 6}
 	return {"y0": 2001, "m0": 9, "y1": 2002, "m1": 7}
 
 
-# 当前周在学段内的进度 0~1（修正版：total=全学段总周数；cur=round-1）
+# 当前天在学年内的进度 0~1（V12 日循环：total=全学年总天数=Σ unit 天数；cur=已过天数——
+# 单位从「周」换「天」，插值粒度对齐一转=一天；exam unit（Boss 6 天）也计天）
 func era_progress(state: Dictionary) -> float:
 	var units: Array = STAGE_CONFIG.get(state.stageId, {}).get("units", [{}])
 	var ui := clampi(int(state.get("unitIndex", 0)), 0, units.size() - 1)
 	var before := 0.0
 	var total := 0.0
 	for i in range(units.size()):
-		total += _or(units[i].get("weeks"), 8.0)
+		total += _unit_days(units[i], str(state.stageId))
 	for i in range(ui):
-		before += _or(units[i].get("weeks"), 8.0)
-	var cur: float = min(_or(state.get("round"), 1.0) - 1.0, _or(units[ui].get("weeks"), 8.0))
+		before += _unit_days(units[i], str(state.stageId))
+	var cur: float = min(era_unit_day_of(state), _unit_days(units[ui], str(state.stageId)))
 	return min(1.0, (before + cur) / max(1.0, total))
 
 
@@ -2190,8 +2282,8 @@ func redraw_hand(state: Dictionary, rng: Callable) -> Dictionary:
 		return {"ok": false, "error": "本周已经结算"}
 	if state.phase != "daily" and state.phase != "exam":
 		return {"ok": false, "error": "当前阶段不能重抽"}
-	if _or0(state.get("rerollsThisWeek")) > 0.0:
-		state.rerollsThisWeek = float(state.rerollsThisWeek) - 1.0
+	if _or0(state.get("rerollsThisDay")) > 0.0: # V12 §7.4：免费加转 1 次/天
+		state.rerollsThisDay = float(state.rerollsThisDay) - 1.0
 	elif float(state.consumables.reroll) > 0.0:
 		state.consumables.reroll = float(state.consumables.reroll) - 1.0
 	else:
@@ -2264,7 +2356,7 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 				break
 		state.roundNotes.append({"type": "event", "text": "📒 关系弧·第 1 拍：" + mate0 + " 借走了你的笔记（羁绊 +1）", "tone": "hobby"})
 		state.counters.classBond = float(_or0(state.counters.get("classBond"))) + 1.0
-	if str(state.stageId) == "junior_y23" and int(state.round) == 2 and not era_once(state, "arc2"):
+	if str(state.stageId) == "junior_y2" and int(state.round) == 2 and not era_once(state, "arc2"): # V12 §15.9.4：arc2=初二第 2 周（原 junior_y23）
 		era_mark(state, "arc2")
 		for e2 in EXTRA_WEEK_EVENTS:
 			if str(e2.get("id")) == "dutyTogether":
@@ -2354,58 +2446,21 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 			placed_kinds[idx] = cell.kind
 		state.roundNotes.append({"type": "event", "text": "🔄 换座位生效：本周行为落位已强制重摇一次", "tone": "event"})
 
-	# 1) 玩耍替换：背包装备效果（触出口）+ 锁定夹/锁定券
+	# 1) 玩耍替换（V12 §7.2 例外①/D14）：锁定=周级；替换=每天至多 1 格确定性轮转（周一为本周第 1 次）
 	var fx := bag_effects(state)
-	var locked := {}
 	var lock_n: float = _or0(fx.get("lockCells")) + (1.0 if state.get("lockTicketActive") else 0.0)
 	var play_idxs: Array = []
 	for i in range(25):
 		if state.board[i].kind == "play":
 			play_idxs.append(i)
 	var lock_pick := shuffle(play_idxs.duplicate(), rng).slice(0, int(lock_n))
+	var locked_cells: Dictionary = state.get("lockedCells") if state.get("lockedCells") is Dictionary else {}
 	for i in lock_pick:
-		locked[i] = true
+		locked_cells[int(i)] = true
+		state.roundNotes.append({"type": "replace", "text": "🔒 锁定：%s 本周不被替换" % str(PLAY_SYMBOLS[state.board[int(i)].content].name), "tone": "info", "cellIdx": int(i)})
+	state.lockedCells = locked_cells
 	state.lockTicketActive = false
-	for idx in play_idxs:
-		var cell: Dictionary = state.board[idx]
-		if locked.has(idx):
-			state.roundNotes.append({"type": "replace", "text": "🔒 锁定：%s 本周不被替换" % str(PLAY_SYMBOLS[cell.content].name), "tone": "info", "cellIdx": idx})
-			continue
-		var replaceable: bool = cell.content == "play" or cell.content == "daze" or cell.content == "chat"
-		if not replaceable:
-			continue
-		for sym in fx.replace:
-			var rate := float(fx.replace[sym])
-			if rng.call() < rate:
-				var from: String = cell.content
-				cell.content = sym
-				cell.replacedBy = "bag:" + str(sym)
-				var eq_id = null
-				for e in BAG_EQUIP_ORDER:
-					var e_def: Dictionary = BAG_EQUIPS[e]
-					var e_fx: Dictionary = e_def.get("fx") if e_def.get("fx") is Dictionary else {}
-					if e_fx.get("replace") is Dictionary and e_fx.replace.has(sym):
-						eq_id = e
-						break
-				if eq_id != null:
-					var eq: Dictionary = BAG_EQUIPS[eq_id]
-					var placed_p = null
-					for p in state.bag.placed:
-						if p.id == eq_id:
-							placed_p = p
-							break
-					if placed_p != null:
-						placed_p.prof = _or0(placed_p.get("prof")) + 1.0
-						if eq.get("hobby") and float(placed_p.prof) >= float(_or(eq.get("profNeed"), 10.0)) and not state.hobbies.has(eq.hobby):
-							state.hobbies.append(eq.hobby)
-							var h: Dictionary = HOBBIES[eq.hobby]
-							state.roundNotes.append({"type": "habit", "text": "✨ 爱好觉醒：%s —— %s" % [str(h.name), str(h.desc)], "tone": "hobby"})
-							events.append({"type": "hobby", "hobby": eq.hobby})
-				if sym == "reading":
-					state.counters.readingHits = _or0(state.counters.get("readingHits")) + 1.0
-				state.roundNotes.append({"type": "replace", "text": "🎒 装备生效：%s → %s" % [str(PLAY_SYMBOLS[from].name), str(PLAY_SYMBOLS[sym].name)], "tone": "item", "cellIdx": idx})
-				events.append({"type": "replace", "to": sym, "from": from})
-				break
+	_replace_day_pass(state, rng, events)
 
 	# 2) 已觉醒爱好：每周自动把 1 个尚未替换的玩耍格变成对应符号
 	for hid in HOBBY_ORDER:
@@ -2432,20 +2487,33 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 	return events
 
 
-func setup_daily_round(state: Dictionary, rng: Callable) -> Array:
+# ============ V12 日循环：周/日两设置（原 setup_daily_round 三拆——§9.3 实施地图 T1.3） ============
+func _empty_week_accum() -> Dictionary:
+	return {"totalExp": 0.0, "negPlacedCount": 0.0, "exclaimCount": 0.0, "gainsBySubject": {}, "statDelta": {}, "spGain": 0.0, "thinkingGain": 0.0, "logicGain": 0.0, "mathThinkGain": 0.0, "morningPlaced": 0.0}
+
+
+## 周一（周设置=唯一重决策日，§3.2）：事件判定/课表周驻留（spin_daily_board 全盘=含事件/锁定/爱好/替换首轮/land_behaviors）/
+## 任务/保底/weekAccum 清零/周键重置。round=周号语义不变（maxRound=unit weeks）。
+func setup_week(state: Dictionary, rng: Callable) -> Array:
 	var events := spin_daily_board(state, rng, [])
+	state.weekDays = week_days_of(state) # 事件落定后定天/周（sick dayDelta -1/sars 停课周=2 天，D8）
+	state.dayIndex = 1.0
+	state.dayKind = day_kind_of(state)
+	state.weekAccum = _empty_week_accum() # 周累计缓存清零（§7.3 五键+扩展键）
 	state.settled = false
 	state.lastSummary = null
 	state.lastSteps = null
 	state.energyUsedThisRound = false
 	var fx := bag_effects(state)
 	state.weeklyDraws = DRAW_FREE_PER_WEEK
-	state.rerollsThisWeek = 1.0 + _or0(fx.get("rerollBonus")) # V11 R11-2：免费重摇 1 次/周（两键共享），重摇核心 +1
-	state.paidSpinsThisWeek = 0.0 # B36/V11：付费加转计数周重置
+	state.rerollsThisDay = 1.0 + _or0(fx.get("rerollBonus")) # V12 §7.4：免费加转 1 次/天（重摇核心 +1 折算每天）；rerollsThisWeek 键退役保留
+	state.rerollsThisWeek = 0.0
+	state.paidSpinsThisWeek = 0.0 # B36/V11：付费加转计数周重置（评价分经济口不动）
 	state.weekLockUsed = false # V11 R11-1 章节周标志
 	state.weekSwapUsed = false
-	# B36/V11 M2 学期基础保底：「每学期固定可得一个基础分」——每学段首周注入一次（grantStage 幂等门，
-	# 重摇/续档不重复发；9 科全发，含未开考科目）。roundNotes 播报一次。
+	state.lockedCells = {}
+	# B36/V11 M2 学期基础保底：「每学年开学第 1 天」每科基础保底（§15.8.4 新锚；grantStage 幂等门照用——
+	# 一学年 1 次/世 6 次，9 科全发含未开考科目）
 	if str(state.get("grantStage", "")) != str(state.stageId):
 		state.grantStage = str(state.stageId)
 		for sid in SUBJECT_IDS:
@@ -2457,6 +2525,148 @@ func setup_daily_round(state: Dictionary, rng: Callable) -> Array:
 	state.spin = _or0(state.get("spin")) + 1.0
 	state.counters.spinCount = float(_or0(state.counters.get("spinCount"))) + 1.0 # B36/V11：转盘计数（M4 联动窗口）
 	return events
+
+
+## 周二..weekDays（日设置=日摇核，§3.3①）：course 格+玩家卡驻留不动，play/gen/long 重摇（核=spin_extra_board）；
+## 日变体：周日喘息日（高中第 6 天全空白格）/月考 1 天制/期末 2 考试日/分班考（半考半课考题格盘）；装备替换日轮转
+func setup_day(state: Dictionary, rng: Callable) -> Array:
+	var events: Array = []
+	var kind := day_kind_of(state)
+	state.dayKind = kind
+	if kind == "rest":
+		_setup_rest_day(state, events) # 周日喘息日（高中专属）：全空白格盘
+	elif kind == "monthly" or kind == "final" or kind == "placement":
+		_setup_exam_day(state, rng, events, kind) # 考试日（天结形态）：半考半课考题格盘，不动 spin_exam_board
+	else:
+		spin_extra_board(state, rng) # 普通教学日/复习日：课节驻留+软内容重摇
+		_replace_day_pass(state, rng, events)
+		if kind == "review":
+			state.roundNotes.append({"type": "event", "text": "✏️ 复习日：期末临近，照常上课（复习周）", "tone": "info"})
+	state.settled = false
+	state.lastSummary = null
+	state.lastSteps = null
+	state.energyUsedThisRound = false
+	var fx := bag_effects(state)
+	state.rerollsThisDay = 1.0 + _or0(fx.get("rerollBonus")) # V12 §7.4：免费加转 1 次/天
+	state.spin = _or0(state.get("spin")) + 1.0
+	state.counters.spinCount = float(_or0(state.counters.get("spinCount"))) + 1.0
+	return events
+
+
+## 周日喘息日（高中每周第 6 天，§15.8.5）：全空白格盘（课格 0）——冲动 ×2/惯性卡主场批 2 落地；
+## 恢复 fx（体力 +5/压力 -3）在天结发放（settle_day），语义=「休息也是时间管理」
+func _setup_rest_day(state: Dictionary, events: Array) -> void:
+	state.board = make_board(state.equippedMethods)
+	state.weekCourses = []
+	for i in range(25):
+		var cell: Dictionary = state.board[i]
+		cell.kind = "empty"
+		cell.bclass = null
+		cell.content = null
+		cell.behavior = null
+		cell.replacedBy = null
+	state.roundNotes.append({"type": "event", "text": "☀️ 周日喘息日：一整天空白时间——怎么分配就是时间管理题本身（体力 +5、压力 -3）", "tone": "stat"})
+	events.append({"type": "restDay"})
+
+
+## 考试日（月考/期末/分班考=天结形态，红线：考试局不动）：在当日盘上落考题格（kind="question"，复用 exam 盘格种）——
+## 月考=半考半课 1 天制（3 考题格+课表照常缩）；期末=考题格盘（day1 语数英/day2 综合）；分班考=高一 S7 第 1 天
+func _setup_exam_day(state: Dictionary, rng: Callable, events: Array, kind: String) -> void:
+	spin_extra_board(state, rng) # 先照常日摇（课格驻留+软内容），再把部分格转考题格
+	var subs: Array = []
+	if kind == "monthly":
+		var sch := schedule_of(state)
+		var learnable: Array = []
+		for s in sch:
+			if _or0(sch[s]) > 0.0 and SUBJECT_IDS.has(s):
+				learnable.append(s)
+		for q in range(3):
+			subs.append(str(weighted_subject_pick(_uniform_w(learnable), rng))) # 月考 3 题抽当期在修科
+	elif kind == "placement":
+		subs = exam_subjects_of(state, {"subjects": ["chinese", "math", "english", "physics", "chemistry"]}).slice(0, 3)
+	else: # final：day1 语数英/day2 综合（初中物化、高中物化+选科）
+		var day_no := 2 if int(_or0(state.get("dayIndex"))) >= 5 else 1
+		state.finalDayNo = float(day_no)
+		subs = final_day_subjects(state, day_no)
+	var order: Array = shuffle(range(25), rng)
+	var qi := 0
+	for k in range(25):
+		if qi >= subs.size():
+			break
+		var idx: int = order[k]
+		var cell: Dictionary = state.board[idx]
+		if cell.kind == "course" or cell.kind == "question":
+			continue
+		cell.kind = "question"
+		cell.content = subs[qi]
+		cell.behavior = null
+		cell.replacedBy = null
+		qi += 1
+	state.examDay = kind
+	var names := {"monthly": "月考", "final": "期末考试", "placement": "分班考"}
+	state.roundNotes.append({"type": "event", "text": "📝 %s日：%s（半考半课，天结出成绩）" % [str(names[kind]), "、".join(subs)], "tone": "event"})
+	events.append({"type": "examDay", "kind": kind, "subjects": subs.duplicate()})
+
+
+func _uniform_w(arr: Array) -> Dictionary:
+	var w := {}
+	for a in arr:
+		w[str(a)] = 1.0
+	return w
+
+
+## V12 §7.2 例外①/D14：装备玩耍替换=每天至多 1 格（确定性轮转：候选格按 idx 升序取首个未替换未锁定格；
+## 装备间按 fx.replace 表序 roll（率值保留=竞争优先序）；爱好觉醒链随命中可达）
+func _replace_day_pass(state: Dictionary, rng: Callable, events: Array) -> void:
+	var locked: Dictionary = state.get("lockedCells") if state.get("lockedCells") is Dictionary else {}
+	var target := -1
+	for i in range(25):
+		var c0: Dictionary = state.board[i]
+		if c0.kind != "play" or locked.has(i) or c0.get("replacedBy") != null:
+			continue
+		if not (c0.content == "play" or c0.content == "daze" or c0.content == "chat"):
+			continue
+		target = i
+		break
+	if target < 0:
+		return
+	var cell: Dictionary = state.board[target]
+	var fx: Dictionary = bag_effects(state)
+	for sym in fx.replace:
+		var rate := float(fx.replace[sym])
+		if rng.call() < rate:
+			var from: String = str(cell.content)
+			cell.content = sym
+			cell.replacedBy = "bag:" + str(sym)
+			var eq_id = null
+			for e in BAG_EQUIP_ORDER:
+				var e_def: Dictionary = BAG_EQUIPS[e]
+				var e_fx: Dictionary = e_def.get("fx") if e_def.get("fx") is Dictionary else {}
+				if e_fx.get("replace") is Dictionary and e_fx.replace.has(sym):
+					eq_id = e
+					break
+			if eq_id != null:
+				var eq: Dictionary = BAG_EQUIPS[eq_id]
+				var placed_p = null
+				for p in state.bag.placed:
+					if p.id == eq_id:
+						placed_p = p
+						break
+				if placed_p != null:
+					placed_p.prof = _or0(placed_p.get("prof")) + 1.0
+					if eq.get("hobby") and float(placed_p.prof) >= float(_or(eq.get("profNeed"), 10.0)) and not state.hobbies.has(eq.hobby):
+						state.hobbies.append(eq.hobby)
+						var h: Dictionary = HOBBIES[eq.hobby]
+						state.roundNotes.append({"type": "habit", "text": "✨ 爱好觉醒：%s —— %s" % [str(h.name), str(h.desc)], "tone": "hobby"})
+						events.append({"type": "hobby", "hobby": eq.hobby})
+			if sym == "reading":
+				state.counters.readingHits = _or0(state.counters.get("readingHits")) + 1.0
+			state.roundNotes.append({"type": "replace", "text": "🎒 装备生效：%s → %s" % [str(PLAY_SYMBOLS[from].name), str(PLAY_SYMBOLS[sym].name)], "tone": "item", "cellIdx": target})
+			events.append({"type": "replace", "to": sym, "from": from})
+			break
+	return
+
+
 
 
 # ============ B36/V11 M1 加转核：课节保位 + 玩家行为驻留，play/gen/long 重摇 ============
@@ -2555,7 +2765,10 @@ func _describe_daily_behavior_inner(state: Dictionary, b: Dictionary) -> Diction
 	return {"text": "%s %s·F" % [str(def.get("icon", "")), str(def.get("name", ""))], "tone": "gain" if def.get("positive") else "bad"}
 
 # ============ 日常结算（纯函数） ============
-func compute_daily(state: Dictionary) -> Dictionary:
+func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
+	## V12 日循环：share=天结摊派系数（(1/weekDays)×WEEK_SCALE≈0.38；默认 1.0=周公式全量，兼容悬停预览/V11 语义）。
+	## 守恒原则（§7.2）：乘区系数（邻接/方法 mult/习惯 expAll/事件倍率）数值不动；经验/flat/状态/思考/积分按 share 摊派。
+	## share==1.0 时输出与 V11 周公式逐位相等（D3 铁证的「单周」侧）。
 	var st: Dictionary = state.stats
 	var pers := get_personalities(state)
 	var pers_ids: Array = []
@@ -3441,33 +3654,52 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		total_exp += float(gains[s])
 	total_exp = r1(total_exp)
 	# B36/V11 M3 日常评价分：周表现折算（公式全用既有 summary 字段；纯函数，apply_daily 入账）
-	var review_gain := r1(2.0 + total_exp * 0.04
-		+ (1.0 if neg_placed_count == 0 else 0.0)
-		+ minf(2.0, float(exclaim_count) * 0.5))
+	# V12 日循环：评价分=周级结算物（输入换源 weekAccum，§7.3）——天结（share<1.0）不算不计；
+	# share==1.0（周公式全量，V11 语义/悬停对照）保持逐位
+	var review_gain := 0.0
+	if share >= 1.0:
+		review_gain = r1(2.0 + total_exp * 0.04
+			+ (1.0 if neg_placed_count == 0 else 0.0)
+			+ minf(2.0, float(exclaim_count) * 0.5))
+		lines.append({"type": "event", "text": "🎓 日常评价分 +%s（表现折算：基础 2 + 经验产出 + 零负向 +1 + 感叹号加成）" % to_fixed(review_gain, 1), "tone": "gain"})
 	var neg_sp_mult := 0.95 if state.negativeHabits.has("chatter") else 1.0
 	var sp_gain: float = r1(total_exp * SP_PER_EXP * float(habit_fx.spMult) * neg_sp_mult * sp_event_mod * ebing_sp_base * _or(sch_bonus.get("spMult"), 1.0) * (1.05 if fam_items.has("phone") else 1.0) + sp_bonus)
 	var stat_delta := {"stamina": r1(d_stat.stamina), "brain": r1(d_stat.brain), "mood": r1(d_stat.mood), "stress": r1(d_stat.stress), "efficiency": r1(d_stat.efficiency)}
 	var thinking_gain := r1(d_think)
+	# V12 日循环：天结摊派——量类（经验/SP/状态/思考/逻辑/数学思考）×share；计数类（感叹号/落位数/格数）不摊派；
+	# 弱科钩子（月考最弱科→下周该科经验 +5%，§15.5/E9）在摊派后终乘（乘区后一次，语义=「下周该科经验 +5%」）
+	if share < 1.0:
+		for s2 in SUBJECT_IDS:
+			gains[s2] = r1(float(gains[s2]) * share)
+		total_exp = r1(total_exp * share)
+		sp_gain = r1(sp_gain * share)
+		for k2 in stat_delta:
+			stat_delta[k2] = r1(float(stat_delta[k2]) * share)
+		thinking_gain = r1(thinking_gain * share)
+		var weak := str(state.get("weakSubjectTag", ""))
+		if weak != "" and int(_or0(state.get("weakSubjectWeek", 0.0))) == int(_or0(state.get("round", 0.0))) and gains.has(weak):
+			var weak_before: float = float(gains[weak])
+			gains[weak] = r1(weak_before * 1.05)
+			total_exp = r1(total_exp + weak_before * 0.05) # 弱科钩子：下周该科经验 +5%（E9；对总量的增量=原值×0.05）
 
 	var week_event_out = null
 	if state.weekEvent is Dictionary and not state.weekEvent.is_empty():
 		var we: Dictionary = state.weekEvent
 		week_event_out = {"id": we.id, "name": we.name, "icon": we.icon, "desc": we.desc, "neg": (true if we.get("neg") else false)}
 
-	lines.append({"type": "event", "text": "🎓 日常评价分 +%s（表现折算：基础 2 + 经验产出 + 零负向 +1 + 感叹号加成）" % to_fixed(review_gain, 1), "tone": "gain"})
-
 	return {
 		"round": state.round, "weekEvent": week_event_out,
 		"weekCourses": (state.get("weekCourses", []) if state.get("weekCourses") is Array else []).duplicate(),
-		"gains": gains, "totalExp": total_exp, "spGain": sp_gain, "spBonus": r1(sp_bonus), "statDelta": stat_delta, "thinkingGain": thinking_gain, "logicGain": r1(d_logic),
+		"gains": gains, "totalExp": total_exp, "spGain": sp_gain, "spBonus": r1(sp_bonus * share), "statDelta": stat_delta, "thinkingGain": thinking_gain, "logicGain": r1(d_logic * share),
 		"reviewGain": review_gain,
 		"lines": lines, "expMod": r2(exp_mod), "effEff": eff_eff, "spring": spring,
 		"habits": habits_on.map(func(h): return h.id), "personalities": pers_ids.duplicate(),
 		"playCounts": play_counts, "cellInfo": cell_info, "placedCount": placed.size(),
-		"mathThinkGain": r1(math_think_gain), "morningPlaced": morning_placed, "exclaimCount": exclaim_count,
+		"mathThinkGain": r1(math_think_gain * share), "morningPlaced": morning_placed, "exclaimCount": exclaim_count,
 		"mathBoostCount": math_boost_tiles, "langAccCount": lang_acc_tiles,
 		"negPlacedCount": neg_placed_count, "posNeighborCount": pos_neighbor_count, "engAdjCount": eng_adj_count, "playCells": play_cells,
 		"comboOk": combo_kewai and combo_math,
+		"dayShare": share, # V12：摊派系数随 summary 走（验收 D3/D7 断言锚）
 	}
 
 
@@ -3500,13 +3732,15 @@ func apply_daily(state: Dictionary, summary: Dictionary) -> void:
 			state.counters.classBond = float(_or0(state.counters.get("classBond"))) + float(wfx2.classBond)
 
 	for s in SUBJECT_IDS:
-		state.exp[s] = r1(float(state.exp[s]) + float(summary.gains[s]))
+		var gsum: Dictionary = summary.get("gains") if summary.get("gains") is Dictionary else {}
+		state.exp[s] = r1(float(state.exp[s]) + float(_or0(gsum.get(s))))
 	state.sp = r1((float(state.sp) + float(summary.spGain)) * float(_or(summary.get("spMultEvent"), 1.0)))
 	state.review = r1(float(state.get("review", 0.0)) + float(summary.get("reviewGain", 0.0))) # B36/V11 M3：评价分入账
 	state.thinking = clamp(r1(float(state.thinking) + float(summary.thinkingGain)), 0.0, 100.0)
 	state.logic = clamp(r1(_or0(state.get("logic")) + _or0(summary.get("logicGain"))), 0.0, 100.0)
+	var sd0: Dictionary = summary.get("statDelta") if summary.get("statDelta") is Dictionary else {}
 	for k in STAT_KEYS:
-		state.stats[k] = clamp(r1(float(state.stats[k]) + float(summary.statDelta[k])), 0.0, 100.0)
+		state.stats[k] = clamp(r1(float(state.stats[k]) + float(_or0(sd0.get(k)))), 0.0, 100.0)
 	if state.energyRounds > 0:
 		state.energyRounds -= 1.0
 	state.pendingSpMult = 1.0
@@ -3656,11 +3890,22 @@ func spin_exam_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 	state.roundNotes = []
 	var subs: Array = state.examSubjects if state.examSubjects is Array else ["chinese", "math", "english"]
 	var weights := {}
+	var per_day: Array = state.get("examPerDay") if state.get("examPerDay") is Array else []
+	var day_subj := ""
+	if not per_day.is_empty() and int(_or0(state.get("round"))) >= 1 and int(_or0(state.get("round"))) <= per_day.size():
+		day_subj = str(per_day[int(_or0(state.get("round"))) - 1]) # V12 §15.10.3 连打：Boss 6 天每天换单科权重（数据层）
+	if day_subj == "pe":
+		# 体育中考 Boss 天（第 6 天）：纯考场不抽题（不计入总分链；体力判定挂 setup_exam_round）
+		state.examPeDay = true
+		return events
+	state.examPeDay = false
 	for s in subs:
 		if state.exam.full.get(s):
 			weights[s] = 0.0
+		elif day_subj != "" and s == day_subj:
+			weights[s] = 1.0 # 当日单科权重集中，其余趋零（§15.10.3）
 		else:
-			weights[s] = BOSS_MATH_WEIGHT if s == "math" else 1.0
+			weights[s] = 0.0 if day_subj != "" else (BOSS_MATH_WEIGHT if s == "math" else 1.0)
 	var mock_star: bool = state.get("mockEvent") is Dictionary and state.mockEvent.id == "mockStar"
 	var week_base: float = exam_week_base(state.round) * (1.2 if mock_star else 1.0)
 	for idx in CENTER_IDX:
@@ -3707,6 +3952,12 @@ func spin_exam_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 
 func setup_exam_round(state: Dictionary, rng: Callable) -> Array:
 	spin_exam_board(state, rng, [])
+	# 体育中考 Boss 天（perDay 第 6 天=pe，§15.10.3）：零抽题；体力判定即出（批 1 简化——peExam 事件语义「结算」时点）
+	if state.get("examPeDay"):
+		var stm := float(state.stats.stamina)
+		var pe_txt := "🏅 体育中考：体测通过，状态不错（心情 +5）" if stm >= 60.0 else ("🏅 体育中考：勉强及格（无额外影响）" if stm >= 40.0 else "🏅 体育中考：体力不济（心情 -3）")
+		state.stats.mood = clamp(r1(float(state.stats.mood) + (5.0 if stm >= 60.0 else (-3.0 if stm < 40.0 else 0.0))), 0.0, 100.0)
+		state.roundNotes.append({"type": "exam", "text": pe_txt, "tone": "gain" if stm >= 60.0 else ("info" if stm >= 40.0 else "bad")})
 	state.settled = false
 	state.lastSummary = null
 	state.lastSteps = null
@@ -3722,6 +3973,18 @@ func start_exam(state: Dictionary, rng: Callable) -> Array:
 	state.maxRound = _or(unit.get("weeks"), 6.0)
 	state.examType = _or(unit.get("examType"), "final")
 	state.examSubjects = exam_subjects_of(state, unit)
+	var per_day_u = unit.get("perDay")
+	state.examPerDay = (per_day_u.duplicate() if per_day_u is Array else []) # V12 Boss 连打：每天单科权重表（zhongkao 语数英物化+pe/gaokao 语数英+选科 3）
+	if str(state.examType) == "gaokao":
+		var trk_g: Array = state.get("track") if state.get("track") is Array else []
+		var resolved_g: Array = []
+		for pd in state.examPerDay:
+			var ps := str(pd)
+			if ps.begins_with("track") and trk_g.size() > 0:
+				var ti := int(ps.substr(5)) - 1
+				ps = str(trk_g[minf(ti, trk_g.size() - 1)])
+			resolved_g.append(ps)
+		state.examPerDay = resolved_g
 	# V11 R11-3：满分口径随考试周数缩放（6 周基准；与 web engine.startExam 同构）
 	state.examFull = float(state.examSubjects.size()) * FULL_SCORE * (float(_or(unit.get("weeks"), 6.0)) / 6.0)
 	# 考前休整
@@ -4178,7 +4441,10 @@ func apply_exam(state: Dictionary, summary: Dictionary) -> void:
 		if not state.exam.full[s]:
 			all_full = false
 			break
-	if all_full:
+	var per_day2: Array = state.get("examPerDay") if state.get("examPerDay") is Array else []
+	if not per_day2.is_empty():
+		state.exam.finished = float(state.round) >= float(state.maxRound) # Boss 连打（§15.10.3）：6 天按轮数走（第 6 天=体育中考收尾，单科天 day 满不提前结束）
+	elif all_full:
 		state.exam.finished = true
 	state.exam.sprintSubject = null
 	summary.totalAfter = float(state.exam.total)
@@ -4191,19 +4457,23 @@ func apply_exam(state: Dictionary, summary: Dictionary) -> void:
 
 # ============ 推进 / 结算 ============
 func advance(state: Dictionary, rng: Callable) -> Dictionary:
+	# V12 日循环：天推进分支（T1.3）——dayIndex<weekDays → 下一天 setup_day；
+	# dayIndex 达 weekDays（最后一天已天结）→ 周结并入推进（settle_week）→ 下周一 setup_week / 学期收口 end_daily。
+	# 翻周键（recipeFx/usedItemsWeek/腺苷债等）已挪 settle_week 末尾（周级翻，天推进不触碰）。
 	var events: Array = []
-	state.recipeFx = null # B37：配方当周加成只活一周（评估于 settle_round）
-	state.usedItemsWeek = [] # B37：消耗品「当周用过」记录翻周
-	state.equipSwappedFlag = 0.0 # B37：佩戴轮换标记翻周
-	if _or0(state.get("nextWeekStamina")) != 0.0: # B37：腺苷债（coffee/R30）——下周体力结算
-		state.stats.stamina = clamp(r1(float(state.stats.stamina) + _or0(state.nextWeekStamina)), 0.0, 100.0)
-		state.nextWeekStamina = 0.0
-	state.eyedropUsed = false # B37：一次性 debuff 清除翻周
-	state.milkUsed = false
 	if state.phase == "daily":
+		var wd := int(week_days_of(state))
+		if int(_or0(state.get("dayIndex"))) < wd:
+			state.dayIndex = float(int(_or0(state.get("dayIndex"))) + 1)
+			for e in setup_day(state, rng):
+				events.append(e)
+			return {"ok": true, "events": events}
+		for e in settle_week(state, rng):
+			events.append(e)
+		state.dayIndex = 1.0
 		if float(state.round) < float(state.maxRound):
 			state.round = float(state.round) + 1.0
-			for e in setup_daily_round(state, rng):
+			for e in setup_week(state, rng):
 				events.append(e)
 			return {"ok": true, "events": events}
 		for e in end_daily(state, rng):
@@ -4311,41 +4581,435 @@ func settle_steps(state: Dictionary, summary: Dictionary) -> Array:
 	return steps
 
 
+# ============ V12 天/周两级结算（§7 分工总表——T1.5：weekAccum 五键+reviewGain 输入换源） ============
+## 周累计合并（Σ 量类 / max 盘面峰值类 / OR 组合类——D13 构造断言锚）
+func week_accumulate(state: Dictionary, summary: Dictionary) -> void:
+	var wa: Dictionary = state.weekAccum if state.weekAccum is Dictionary else _empty_week_accum()
+	wa.totalExp = r1(float(_or0(wa.get("totalExp"))) + float(_or0(summary.get("totalExp"))))
+	wa.spGain = r1(float(_or0(wa.get("spGain"))) + float(_or0(summary.get("spGain"))))
+	wa.thinkingGain = r1(float(_or0(wa.get("thinkingGain"))) + float(_or0(summary.get("thinkingGain"))))
+	wa.logicGain = r1(float(_or0(wa.get("logicGain"))) + float(_or0(summary.get("logicGain"))))
+	wa.mathThinkGain = r1(float(_or0(wa.get("mathThinkGain"))) + float(_or0(summary.get("mathThinkGain"))))
+	wa.morningPlaced = float(_or0(wa.get("morningPlaced"))) + float(_or0(summary.get("morningPlaced")))
+	wa.negPlacedCount = float(_or0(wa.get("negPlacedCount"))) + float(_or0(summary.get("negPlacedCount")))
+	wa.exclaimCount = float(_or0(wa.get("exclaimCount"))) + float(_or0(summary.get("exclaimCount")))
+	wa.mathBoostCount = maxf(float(_or0(wa.get("mathBoostCount"))), float(_or0(summary.get("mathBoostCount")))) # 课格类峰值=本周单日最大（课格驻留，V11 一次扫描同值）
+	wa.langAccCount = maxf(float(_or0(wa.get("langAccCount"))), float(_or0(summary.get("langAccCount"))))
+	wa.posNeighborCount = maxf(float(_or0(wa.get("posNeighborCount"))), float(_or0(summary.get("posNeighborCount"))))
+	wa.engAdjCount = maxf(float(_or0(wa.get("engAdjCount"))), float(_or0(summary.get("engAdjCount"))))
+	wa.playCells = maxf(float(_or0(wa.get("playCells"))), float(_or0(summary.get("playCells"))))
+	if summary.get("comboOk"):
+		wa.comboOk = true
+	var gb: Dictionary = wa.get("gainsBySubject") if wa.get("gainsBySubject") is Dictionary else {}
+	var gains: Dictionary = summary.get("gains") if summary.get("gains") is Dictionary else {}
+	for s in SUBJECT_IDS:
+		gb[s] = r1(float(_or0(gb.get(s))) + float(_or0(gains.get(s))))
+	wa.gainsBySubject = gb
+	var sd: Dictionary = wa.get("statDelta") if wa.get("statDelta") is Dictionary else {}
+	var sum_sd: Dictionary = summary.get("statDelta") if summary.get("statDelta") is Dictionary else {}
+	for k in STAT_KEYS:
+		sd[k] = r1(float(_or0(sd.get(k))) + float(_or0(sum_sd.get(k))))
+	wa.statDelta = sd
+	state.weekAccum = wa
+
+
+## 周结 pseudo summary：weekAccum 合成（公式输入换源 §7.3；evaluate_quest/apply_daily 原函数消费，公式一字不动）
+func _week_summary_of(state: Dictionary) -> Dictionary:
+	var wa: Dictionary = state.weekAccum if state.weekAccum is Dictionary else _empty_week_accum()
+	var gb_full: Dictionary = {}
+	for s0 in SUBJECT_IDS:
+		gb_full[s0] = float(_or0((wa.get("gainsBySubject") if wa.get("gainsBySubject") is Dictionary else {}).get(s0)))
+	return {
+		"round": state.round, "weekEvent": state.weekEvent,
+		"weekCourses": (state.get("weekCourses", []) if state.get("weekCourses") is Array else []).duplicate(),
+		"gains": gb_full,
+		"totalExp": float(_or0(wa.get("totalExp"))),
+		"spGain": float(_or0(wa.get("spGain"))),
+		"spBonus": 0.0,
+		"statDelta": (wa.get("statDelta") if wa.get("statDelta") is Dictionary else {}).duplicate(),
+		"thinkingGain": float(_or0(wa.get("thinkingGain"))),
+		"logicGain": float(_or0(wa.get("logicGain"))),
+		"reviewGain": 0.0, # settle_week 在 evaluate 后按 weekAccum 重算（§7.3）
+		"lines": [], "expMod": 1.0, "effEff": 0.0, "spring": false,
+		"habits": [], "personalities": [], "playCounts": {}, "cellInfo": {}, "placedCount": 0,
+		"mathThinkGain": float(_or0(wa.get("mathThinkGain"))),
+		"morningPlaced": float(_or0(wa.get("morningPlaced"))),
+		"exclaimCount": float(_or0(wa.get("exclaimCount"))),
+		"mathBoostCount": float(_or0(wa.get("mathBoostCount"))),
+		"langAccCount": float(_or0(wa.get("langAccCount"))),
+		"negPlacedCount": float(_or0(wa.get("negPlacedCount"))),
+		"posNeighborCount": float(_or0(wa.get("posNeighborCount"))),
+		"engAdjCount": float(_or0(wa.get("engAdjCount"))),
+		"playCells": float(_or0(wa.get("playCells"))),
+		"comboOk": wa.get("comboOk") == true,
+	}
+
+
+## V12：天结数值类入账（经验/SP/思考/逻辑/状态——§7.1 天结算管；评价分/任务/counters/习惯=周级）
+func apply_daily_day(state: Dictionary, summary: Dictionary) -> void:
+	for s in SUBJECT_IDS:
+		state.exp[s] = r1(float(state.exp[s]) + float(_or0(summary.gains.get(s))))
+	state.sp = r1(float(state.sp) + float(_or0(summary.get("spGain"))))
+	state.thinking = clamp(r1(float(state.thinking) + float(_or0(summary.get("thinkingGain")))), 0.0, 100.0)
+	state.logic = clamp(r1(_or0(state.get("logic")) + _or0(summary.get("logicGain"))), 0.0, 100.0)
+	var sd: Dictionary = summary.get("statDelta") if summary.get("statDelta") is Dictionary else {}
+	for k in STAT_KEYS:
+		state.stats[k] = clamp(r1(float(state.stats[k]) + float(_or0(sd.get(k)))), 0.0, 100.0)
+
+
+## V12：周结流程应用（apply_daily 的周级子集；V12 主链用本函数——数值类 exp/sp/thinking/逻辑/状态由天结按摊派
+## 入账，周结不重复；评价分/任务奖励/周键翻转/counters/习惯 track/三能力/负面固化/prep 保留 V11 逐位语义）
+func apply_week_flows(state: Dictionary, summary: Dictionary) -> void:
+	var wc_ev2: Dictionary = state.weekEvent if state.weekEvent is Dictionary else {}
+	if not wc_ev2.is_empty() and wc_ev2.get("choices") is Array: # 选项化事件数值 fx：周结消费一次（V11 每周一次语义）
+		var chosen_id3: String = str(state.weekChoice.get("chosen")) if (state.get("weekChoice") is Dictionary and state.weekChoice.get("chosen")) else str((wc_ev2.choices as Array)[0].id)
+		var wopt2: Dictionary = {}
+		for o in wc_ev2.choices:
+			if str(o.get("id")) == chosen_id3:
+				wopt2 = o
+				break
+		if wopt2.is_empty() and not (wc_ev2.choices as Array).is_empty():
+			wopt2 = wc_ev2.choices[0]
+		var wfx2: Dictionary = wopt2.get("fx") if wopt2.get("fx") is Dictionary else {}
+		if float(_or0(wfx2.get("mood"))):
+			state.stats.mood = clamp(r1(float(state.stats.mood) + float(wfx2.mood)), 0.0, 100.0)
+		if float(_or0(wfx2.get("stress"))):
+			state.stats.stress = clamp(r1(float(state.stats.stress) + float(wfx2.stress)), 0.0, 100.0)
+		if float(_or0(wfx2.get("stamina"))):
+			state.stats.stamina = clamp(r1(float(state.stats.stamina) + float(wfx2.stamina)), 0.0, 100.0)
+		if float(_or0(wfx2.get("eff"))):
+			state.stats.efficiency = clamp(r1(float(state.stats.efficiency) + float(wfx2.eff)), 0.0, 100.0)
+		if float(_or0(wfx2.get("think"))):
+			state.thinking = clamp(r1(float(state.thinking) + float(wfx2.think)), 0.0, 100.0)
+		if float(_or0(wfx2.get("sp"))):
+			state.sp = r1(float(state.sp) + float(wfx2.sp))
+		if float(_or0(wfx2.get("classBond"))):
+			state.counters.classBond = float(_or0(state.counters.get("classBond"))) + float(wfx2.classBond)
+	state.review = r1(float(state.get("review", 0.0)) + float(summary.get("reviewGain", 0.0))) # B36/V11 M3：评价分入账（周结一次）
+	if state.energyRounds > 0:
+		state.energyRounds -= 1.0
+	state.pendingSpMult = 1.0
+	if _or0(state.get("sarsWeeks")) > 0.0: # V10.2 sars：本周已按停课结算，剩余停课周数 -1
+		state.sarsWeeks = _or0(state.get("sarsWeeks")) - 1.0
+	if summary.get("pendingMathMult"):
+		var gmath: Dictionary = summary.get("gains") if summary.get("gains") is Dictionary else {}
+		state.exp.math = r1(float(state.exp.math) + float(_or0(gmath.get("math"))) * (float(summary.pendingMathMult) - 1.0)) # 任务奖励：数学强化（按周累计差额）
+	if summary.get("pendingEngMult"):
+		var geng: Dictionary = summary.get("gains") if summary.get("gains") is Dictionary else {}
+		state.exp.english = r1(float(state.exp.english) + float(_or0(geng.get("english"))) * (float(summary.pendingEngMult) - 1.0)) # V10.2 任务奖励：英语角
+	var placed_ids: Array = []
+	for i in v2_behavior_cells(state):
+		var b = state.board[i].get("behavior")
+		if b != null:
+			placed_ids.append(b.id)
+	if placed_ids.has("listen") or placed_ids.has("homework"):
+		state.counters.listenHomework = _or0(state.counters.get("listenHomework")) + 1.0
+	if placed_ids.has("handup"):
+		state.counters.handupPlaced = _or0(state.counters.get("handupPlaced")) + 1.0
+	if placed_ids.has("notes"):
+		state.counters.notesPlaced = _or0(state.counters.get("notesPlaced")) + 1.0
+	if placed_ids.has("homework"):
+		state.counters.homeworkPlaced = _or0(state.counters.get("homeworkPlaced")) + 1.0 # B37：A3-N01 交叉学习 unlock 独立计数
+	state.counters.mathThink = r1(_or0(state.counters.get("mathThink")) + _or0(summary.get("mathThinkGain")))
+	state.counters.morningPlaced = _or0(state.counters.get("morningPlaced")) + _or0(summary.get("morningPlaced"))
+	if state.get("equippedMethods", []).has("contest"):
+		state.counters.contestEvents = _or0(state.counters.get("contestEvents")) + 1.0
+	state.counters.calmStreak = _or0(state.counters.get("calmStreak")) + 1.0 if state.stats.stress <= 50.0 else 0.0
+	var sleep_n37 := 0
+	var neg_n37 := 0
+	for i2 in v2_behavior_cells(state):
+		var b2 = state.board[i2].get("behavior")
+		if b2 == null:
+			continue
+		if str(b2.id) == "sleep":
+			sleep_n37 += 1
+		if not (BEHAVIORS.get(str(b2.id), {}).get("positive", false)):
+			neg_n37 += 1
+	if sleep_n37 > 0:
+		state.genericTrack.nap = _or0(state.genericTrack.get("nap")) + float(sleep_n37)
+	if neg_n37 == 0:
+		state.genericTrack.digitalDetox = _or0(state.genericTrack.get("digitalDetox")) + 1.0
+	var mem_gain := 0.0
+	if placed_ids.has("morning"):
+		mem_gain += 1.0
+	if placed_ids.has("eveningReview"):
+		mem_gain += 1.0
+	if v2_method_equipped(state, "kewai") or v2_method_equipped(state, "gongdian"):
+		mem_gain += 0.5
+	var lrn_gain := 0.0
+	var rh37: Dictionary = state.counters.get("recipeHits") if state.counters.get("recipeHits") is Dictionary else {}
+	if not rh37.is_empty():
+		lrn_gain += 1.0
+	if _or0(state.get("equipSwappedFlag")) > 0.0:
+		lrn_gain += 1.0
+	state.memory = clamp(r1(_num(state.get("memory")) + mem_gain), 0.0, 100.0)
+	state.learning = clamp(r1(_num(state.get("learning")) + lrn_gain), 0.0, 100.0)
+	if state.get("weekCourses", []).has("self"):
+		state.genericTrack.review = _or0(state.genericTrack.get("review")) + 1.0
+	var sports_plays := 0
+	for i in range(25):
+		var c: Dictionary = state.board[i]
+		if c.kind == "play" and c.content == "sports":
+			sports_plays += 1
+	if sports_plays > 0:
+		state.genericTrack.exercise = _or0(state.genericTrack.get("exercise")) + sports_plays
+	var grind_n := 0
+	for i in range(25):
+		var c2: Dictionary = state.board[i]
+		if c2.kind == "play" and c2.content == "grind":
+			grind_n += 1
+	var sleep_n := 0
+	for i in v2_behavior_cells(state):
+		var b3 = state.board[i].get("behavior")
+		if b3 != null and b3.id == "sleep":
+			sleep_n += 1
+	state.counters.nightStreak = _or0(state.counters.get("nightStreak")) + 1.0 if grind_n >= 2 else 0.0
+	state.counters.earlySleepStreak = _or0(state.counters.get("earlySleepStreak")) + 1.0 if sleep_n >= 1 else 0.0
+	if not state.negativeHabits.has("nightOwl") and _or0(state.counters.get("nightStreak")) >= 2.0:
+		state.negativeHabits.append("nightOwl")
+		state.counters.nightStreak = 0.0
+		state.roundNotes.append({"type": "negative", "text": "💢 负面固化：「熬夜成瘾」——效率 -5%，连续 3 周早睡可自愈", "tone": "bad"})
+	elif state.negativeHabits.has("nightOwl") and _or0(state.counters.get("earlySleepStreak")) >= 3.0:
+		var nh: Array = []
+		for h in state.negativeHabits:
+			if h != "nightOwl":
+				nh.append(h)
+		state.negativeHabits = nh
+		state.counters.earlySleepStreak = 0.0
+		state.thinking = clamp(r1(float(state.thinking) + 2.0), 0.0, 100.0)
+		state.roundNotes.append({"type": "negative", "text": "🌅 连续 3 周早睡：「熬夜成瘾」自愈，转化为思考 +2", "tone": "gain"})
+	var play_cells: Array = []
+	for i in range(25):
+		if state.board[i].kind == "play":
+			play_cells.append(i)
+	var unreplaced := 0
+	for i in play_cells:
+		if state.board[i].get("replacedBy") == null:
+			unreplaced += 1
+	if not play_cells.is_empty() and unreplaced >= ceil(float(play_cells.size()) / 2.0):
+		state.counters.playHeavyStreak = _or0(state.counters.get("playHeavyStreak")) + 1.0
+	else:
+		state.counters.playHeavyStreak = 0.0
+	var has_neg := false
+	var landing: Array = state.get("behaviorLanding") if state.get("behaviorLanding") is Array else []
+	for idx in landing:
+		var b4 = state.board[idx].get("behavior")
+		if b4 != null and BEHAVIORS.get(b4.id, {}).get("positive") == false:
+			has_neg = true
+			break
+	if not has_neg and state.stats.stress <= 50.0 and state.stats.mood >= 50.0 and float(state.prep) < PREP_MAX:
+		state.prep = float(state.prep) + 1.0
+		summary.prepGain = 1.0
+		state.roundNotes.append({"type": "prep", "text": "🎒 学习准备度 +%s（%s/%s）：本周无负向行为、压力≤50、心情≥50" % [str(int(state.prep)), str(int(state.prep)), str(int(PREP_MAX))], "tone": "gain"})
+
+
+## 天结算（每天 1 次；share=(1/weekDays)×WEEK_SCALE≈0.38——D3/D7 断言主体；天结纯读不算 rng，考试日判卷除外）
+func settle_day(state: Dictionary, rng: Callable) -> Dictionary:
+	if state.settled:
+		return {"ok": false, "error": "今天已经结算过了"}
+	if has_unplaced_negative(state):
+		return {"ok": false, "error": "负向手牌必须放置后才能结算（正向可弃）"}
+	var events: Array = []
+	# B36/V11 M4：linkPick 联动候选未选 → 静默选选项 0（「未选默认第一项」既有语义；sim/parity 零改动）
+	var lco: Dictionary = state.get("pendingChoiceOptions") if state.get("pendingChoiceOptions") is Dictionary else {}
+	if str(lco.get("id", "")) == "linkPick" and (lco.get("options") is Array) and not (lco.options as Array).is_empty():
+		apply_choice(state, str((lco.options as Array)[0].id))
+	var summary := compute_daily(state, daily_share_of(state))
+	apply_daily_day(state, summary)
+	week_accumulate(state, summary)
+	var kind := str(state.get("dayKind", ""))
+	if kind == "monthly" or kind == "final" or kind == "placement":
+		_exam_day_judge(state, rng, events) # 考试日：判卷+学力快照+排名反馈+弱科标记（抽题走注入 rng）
+	if kind == "rest":
+		state.stats.stamina = clamp(r1(float(state.stats.stamina) + 5.0), 0.0, 100.0) # 周日喘息日恢复（§15.8.5）
+		state.stats.stress = clamp(r1(float(state.stats.stress) - 3.0), 0.0, 100.0)
+		summary.statDelta.stamina = r1(float(_or0(summary.statDelta.get("stamina"))) + 5.0)
+		summary.statDelta.stress = r1(float(_or0(summary.statDelta.get("stress"))) - 3.0)
+		summary.totalExp = float(summary.get("totalExp", 0.0))
+	state.counters.daySettles = float(_or0(state.counters.get("daySettles"))) + 1.0 # 探针/成就钩子（§9.1）
+	state.lastSummary = summary
+	state.lastSteps = null # 天结轻放：不做 25 格逐格演出（settle_steps=周结演出数据，§11.3 天结 ≤3 行）
+	state.settled = true
+	# 系统副本（gen/long uid "s"）天结即弃不回池（D7）：次日日摇重摇覆盖，uid 不复用
+	var day_lines: Array = ((summary.get("lines") as Array) if summary.get("lines") is Array else []).slice(0, 3)
+	state.sessionLog.append({"round": "%d-%d" % [int(state.round), int(state.dayIndex)], "title": "第 %d 周 第 %d 天 · 天结算" % [int(state.round), int(state.dayIndex)], "lines": day_lines, "summary": {"totalExp": summary.totalExp, "spGain": summary.spGain, "statDelta": summary.statDelta, "thinkingGain": summary.thinkingGain, "gains": summary.gains}})
+	return {"ok": true, "summary": summary, "events": events}
+
+
+## 周结算（每周 1 次，周五天结后由 advance 并入推进——不单独停顿，§15.10.5 达标杠杆）：
+## 习惯点亮/负面固化/配方评估/任务/评价分（读 weekAccum）/周薪/burnout 周线/回池——公式逐位照 V11（D13）
+func settle_week(state: Dictionary, rng: Callable) -> Array:
+	var events: Array = []
+	var pseudo := _week_summary_of(state)
+	accumulate_habits(state, events) # 习惯点亮/升档（周五盘面扫描一次=V11 频率；每日吸收=批 2 HABIT_ABSORB）
+	accumulate_negative_habits(state, events)
+	eval_recipes(state, events) # B37 D0：配方评估（周级）
+	evaluate_quest(state, pseudo, events) # 任务（输入=weekAccum 合成，公式不动）
+	# B36/V11 M3 评价分：公式不变、输入换源 weekAccum（§7.3/D13 逐位断言锚）
+	pseudo.reviewGain = r1(2.0 + float(_or0(state.weekAccum.get("totalExp"))) * 0.04
+		+ (1.0 if float(_or0(state.weekAccum.get("negPlacedCount"))) == 0.0 else 0.0)
+		+ minf(2.0, float(_or0(state.weekAccum.get("exclaimCount"))) * 0.5))
+	apply_week_flows(state, pseudo) # 周级流程（评价分入账/任务奖励/周键翻转/counters/习惯 track/三能力/负面固化/prep——V11 语义逐位；exp/sp/状态数值类天结已按摊派入账，不重复）
+	check_method_unlocks(state, rng, events)
+	check_logic_unlocks(state, events)
+	state.counters.weekClears = 0.0
+	state.lastSteps = settle_steps(state, pseudo) # B28：周结演出数据（天结轻放对比）
+	state.lastSummary = pseudo
+	reclaim_hand(state) # V11 R11-2：结算后手牌/盘上行为回池
+	var wk_lines: Array = pseudo.get("lines") if pseudo.get("lines") is Array else []
+	state.sessionLog.append({"round": state.round, "title": "第 %s 周 · 周结算" % str(int(state.round)), "lines": wk_lines.slice(0, 6), "summary": {"totalExp": pseudo.totalExp, "spGain": pseudo.spGain, "statDelta": pseudo.statDelta, "thinkingGain": pseudo.thinkingGain, "gains": pseudo.gains}})
+	# V12 R12-1 透支暗线：压力 ≥50 或体力 ≤35 的周 +1（封顶 7）——B27 阈值照用
+	if float(state.stats.stress) >= 50.0 or float(state.stats.stamina) <= 35.0:
+		state.burnout = minf(7.0, float(_or0(state.get("burnout"))) + 1.0)
+	# V11 R11-6：每 4 周阶段周薪 +20（可预期收入）
+	if int(state.round) % 4 == 0:
+		state.sp = r1(float(state.sp) + 20.0)
+		state.roundNotes.append({"type": "event", "text": "💰 阶段周薪 +20 积分（每 4 周发放）", "tone": "gain"})
+	if int(state.round) % SHOP_EVERY == 0:
+		events.append({"type": "shopHint"})
+	# 翻周键（原 advance 开头周级段——日推进不再触碰）：配方当周 fx/消耗品周记录/佩戴轮换标记/腺苷债结算/一次性 debuff
+	state.recipeFx = null
+	state.usedItemsWeek = []
+	state.equipSwappedFlag = 0.0
+	if _or0(state.get("nextWeekStamina")) != 0.0:
+		state.stats.stamina = clamp(r1(float(state.stats.stamina) + _or0(state.nextWeekStamina)), 0.0, 100.0)
+		state.nextWeekStamina = 0.0
+	state.eyedropUsed = false
+	state.milkUsed = false
+	return events
+
+
+## 考试日判卷（批 1 轻量路径，红线：spin_exam_board/compute_exam_round 结构零动——批 2 B 档两层模型重做）：
+## 每考题格抽题判卷（对题该科经验 +1/题）+9 科学力快照+排名反馈（rankSwing 叙事落地）+月考弱科标记（§15.5/E9）
+func _exam_day_judge(state: Dictionary, rng: Callable, events: Array) -> void:
+	var kind := str(state.get("dayKind", ""))
+	var names := {"monthly": "月考", "final": "期末", "placement": "分班考"}
+	var q_cells: Array = []
+	for i in range(25):
+		if state.board[i].kind == "question":
+			q_cells.append(i)
+	var hit_n := 0
+	for idx in q_cells:
+		var subject := str(state.board[idx].content)
+		if not SUBJECT_IDS.has(subject):
+			continue
+		var hit: bool = rng.call() < 0.55 # 批 1 轻量命中判定（批 2 换 B 档 p_确认 公式，roll 走注入 rng 可 mock）
+		if hit:
+			hit_n += 1
+			state.exp[subject] = r1(float(state.exp.get(subject, 0.0)) + 1.0)
+		state.roundNotes.append({"type": "exam", "text": "%s %s·%s：%s" % [str(SUBJECTS[subject].icon), str(names.get(kind, kind)), str(SUBJECTS[subject].name), "答对（+1 经验）" if hit else "答错"], "tone": "gain" if hit else "info"})
+	# 学力快照（9 科 exp 分档+排名；快照式不发新经验——§15.5①）
+	var total := 0.0
+	var lv_parts: Array = []
+	var lowest := {"s": "", "v": 1e18}
+	var sch := schedule_of(state)
+	for s in SUBJECT_IDS:
+		var v := float(state.exp.get(s, 0.0))
+		total += v
+		lv_parts.append("%s Lv%s" % [str(SUBJECTS[s].name), str(level_of_exp(v))])
+		if _or0(sch.get(s)) > 0.0 and v < float(lowest.v):
+			lowest = {"s": s, "v": v}
+	var rank: Dictionary = rank_by_ratio(state, (SENIOR_TIERS if str(state.stageId).begins_with("senior") else GRADE_TIERS), total, 900.0) # 学力快照排名表（初中 grades/高中 senior）
+	var r0 := float(_or0(state.get("lastTierRank")))
+	var rank_now := float(rank.get("rank", 0.0))
+	var rank_note := ""
+	if rank_now > r0 and r0 > 0.0 or (r0 == 0.0 and rank_now >= 2.0):
+		state.stats.mood = clamp(r1(float(state.stats.mood) + 3.0), 0.0, 100.0) # 排名↑心情 +3（§15.5③）
+		rank_note = "（排名↑ 心情 +3）"
+	elif rank_now < r0 or (r0 >= 2.0 and rank_now < 2.0):
+		state.stats.stress = clamp(r1(float(state.stats.stress) + 2.0), 0.0, 100.0) # 排名↓压力 +2
+		rank_note = "（排名↓ 压力 +2）"
+	state.roundNotes.append({"type": "exam", "text": "📊 学力快照：%s · 总分 %s/900 · %s%s" % ["、".join(lv_parts), to_fixed(total, 0), str(rank.get("name", "-")), rank_note], "tone": "info"})
+	# 月考弱科标记：最弱在修科 → 下周该科经验 +5%（「考后复盘指向复习」教育闭环；E9 断言锚）
+	if kind == "monthly" and str(lowest.s) != "":
+		state.weakSubjectTag = str(lowest.s)
+		state.weakSubjectWeek = float(int(state.round) + 1)
+		state.roundNotes.append({"type": "exam", "text": "🔖 月考复盘：%s 是弱科——下周该科经验 +5%%" % str(SUBJECTS[lowest.s].name), "tone": "info"})
+	# 期末/分班考产分+收口评估（T1.7 期末学期收口；对齐 V11 midterm/placement tier 链——留级面不变）：
+	# 评估点=初一学年末(S2 期末,examType midterm,对齐 V11 初一考试轮)+高一 S7 分班考(placement,对齐 V11 placement)；
+	# 其余期末=学期收口快照(无 tier 评估,=V11 初二/高二「无考试直接升学」同构)。批 2 B 档判卷精化,批 3 数值复测。
+	if kind == "final" or kind == "placement":
+		var eval_year := false
+		var exam_type := ""
+		var day_full := 0.0
+		if kind == "placement":
+			eval_year = true
+			exam_type = "placement"
+			day_full = 450.0 # V11 placement 满分口径(9 科×300×1/6 周)
+		elif str(state.stageId) == "junior_y1" and int(_or0(state.get("unitIndex"))) == 1:
+			eval_year = true # 初一下(S2)学年末=V11 midterm 评估点
+			exam_type = "midterm"
+			day_full = 500.0 # V11 midterm 满分口径(5 科×300×2/6 周)
+		if eval_year:
+			if not (state.get("finalScores") is Dictionary):
+				state.finalScores = {}
+			if not (state.get("finalSubjects") is Array):
+				state.finalSubjects = []
+			var per_q := 100.0 if kind == "placement" else 60.0
+			for idx in q_cells:
+				var subj := str(state.board[idx].content)
+				if not SUBJECT_IDS.has(subj):
+					continue
+				var hit_p: float = clampf(0.4 + 0.0055 * float(state.exp.get(subj, 0.0)), 0.4, 0.95) # 学力分层命中(批 2 B 档换 p_确认;roll 走注入 rng 可 mock)
+				if rng.call() < hit_p:
+					state.finalScores[subj] = r1(float(_or0(state.finalScores.get(subj))) + per_q)
+				if not state.finalSubjects.has(subj):
+					state.finalSubjects.append(subj)
+			var fsub: Array = state.finalSubjects
+			var fscore: Dictionary = state.finalScores
+			for s7 in fsub:
+				fscore[s7] = float(_or0(fscore.get(s7))) # 全科补零（0 分科也要进 compute_result 的 scores 访问面）
+			var ftotal := 0.0
+			for s5 in fsub:
+				ftotal += float(_or0(fscore.get(s5)))
+			var day_no_f := 2 if kind == "final" else 1
+			var day2_now: bool = kind == "final" and _final_day_no_now(state) == 2
+			if day2_now or kind == "placement":
+				# 期末=2 天判卷累计完(day2 无条件收口——分数只决定 tier,不决定是否收口);分班考=1 天即收口
+				var res: Dictionary
+				if exam_type == "placement":
+					# 分班考：senior 档表直评（无留级面——3 题小样本不作留级闸；分班考语义=schoolBonus 分班档，批 4 卡片化）
+					var ranked_p: Dictionary = rank_by_ratio(state, SENIOR_TIERS, ftotal, day_full)
+					res = {"examType": "placement", "examSubjects": fsub.duplicate(), "total": r1(ftotal), "full": day_full,
+						"scores": fscore.duplicate(), "fullScore": FULL_SCORE, "stats": state.stats.duplicate(),
+						"tier": ranked_p.tier, "nextTier": ranked_p.nextTier, "spLeft": float(state.sp), "answered": 0.0, "examRounds": 1.0,
+						"rawTotal": r1(ftotal), "rawBySubject": fscore.duplicate()}
+				else:
+					var mock_exam := {"examType": exam_type, "examSubjects": fsub, "scores": fscore, "examFull": day_full, "examRounds": 2.0}
+					var keep_phase := str(state.phase)
+					var keep_exam = state.get("exam")
+					var keep_subj = state.get("examSubjects")
+					var keep_full = state.get("examFull")
+					var keep_type = state.get("examType")
+					state.exam = mock_exam
+					state.examSubjects = fsub
+					state.examFull = day_full
+					state.examType = exam_type
+					res = compute_result(state) # 期末 midterm：grades 表（留级面保留——V11 初一考试轮同构）
+					state.exam = keep_exam
+					state.examSubjects = keep_subj
+					state.examFull = keep_full
+					state.examType = keep_type
+					state.phase = keep_phase
+				state.finalResult = res
+				state.finalScores = {}
+				state.finalSubjects = []
+				var tr: Dictionary = res.get("tier") if res.get("tier") is Dictionary else {}
+				state.roundNotes.append({"type": "exam", "text": "🎓 %s成绩：%s（总分 %s/%s）——学期结转" % [str({"midterm": "期末", "placement": "分班考"}[exam_type]), str(tr.get("name", "-")), to_fixed(ftotal, 0), to_fixed(day_full, 0)], "tone": "gain" if float(tr.get("rank", 0.0)) >= 1.0 else "bad"})
+				events.append({"type": "examDayResult", "kind": kind, "tier": str(tr.get("name", "")), "total": r1(ftotal)})
+				return
+	if kind == "final":
+		state.roundNotes.append({"type": "exam", "text": "🎓 期末收口：学期成绩已出，学期结转即到来", "tone": "gain"})
+	events.append({"type": "examDayResult", "kind": kind, "hits": hit_n, "total": r1(total)})
+
+
 func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 	if state.settled:
 		return {"ok": false, "error": "本周已经结算过了"}
 	if has_unplaced_negative(state):
 		return {"ok": false, "error": "负向手牌必须放置后才能结算（正向可弃）"}
 	if state.phase == "daily":
-		var events: Array = []
-		# B36/V11 M4：linkPick 联动候选未选 → 静默选选项 0（「未选默认第一项」既有语义；sim/parity 零改动）
-		var lco: Dictionary = state.get("pendingChoiceOptions") if state.get("pendingChoiceOptions") is Dictionary else {}
-		if str(lco.get("id", "")) == "linkPick" and (lco.get("options") is Array) and not (lco.options as Array).is_empty():
-			apply_choice(state, str((lco.options as Array)[0].id))
-		accumulate_habits(state, events)
-		accumulate_negative_habits(state, events)
-		eval_recipes(state, events) # B37 D0：配方评估（达成→具名行+hits+fx 当周生效）
-		var summary := compute_daily(state)
-		evaluate_quest(state, summary, events)
-		apply_daily(state, summary)
-		check_method_unlocks(state, rng, events)
-		check_logic_unlocks(state, events)
-		state.counters.weekClears = 0.0
-		state.lastSteps = settle_steps(state, summary) # B28：演出数据须在回池前捕获
-		state.lastSummary = summary
-		state.settled = true
-		reclaim_hand(state) # V11 R11-2：结算后手牌/盘上行为回池
-		state.sessionLog.append({"round": state.round, "title": "第 %s 周 · 课程周结算" % str(int(state.round)), "lines": summary.lines, "summary": {"totalExp": summary.totalExp, "spGain": summary.spGain, "statDelta": summary.statDelta, "thinkingGain": summary.thinkingGain, "gains": summary.gains}})
-		# V12 R12-1 透支暗线：压力 ≥65 或体力 ≤35 的周 +1（封顶 7）——B13 阈值；B21 排查：原行 if false and A or B 因优先级只剩旧阈值 75/30 且 burnout 恒 0（与 web 2550 同构修复）
-		if float(state.stats.stress) >= 50.0 or float(state.stats.stamina) <= 35.0: # B27 平衡批：压力周线 65→50（驻留实测校准：同阶段 3 周驻留 random ~20%/smart ~0——压力通道复活为透支第二源，burnoutDead 不超线）
-			state.burnout = minf(7.0, float(_or0(state.get("burnout"))) + 1.0)
-		# V11 R11-6：每 4 周阶段周薪 +20（可预期收入）
-		if int(state.round) % 4 == 0:
-			state.sp = r1(float(state.sp) + 20.0)
-			state.roundNotes.append({"type": "event", "text": "💰 阶段周薪 +20 积分（每 4 周发放）", "tone": "gain"})
-		if int(state.round) % SHOP_EVERY == 0:
-			events.append({"type": "shopHint"})
-		return {"ok": true, "summary": summary, "events": events}
+		return settle_day(state, rng) # V12 日循环：日常结算=天结算（周结由 advance 在周五天结后并入推进，§15.10.5）
 	if state.phase == "exam":
 		var summary := compute_exam_round(state, rng)
 		apply_exam(state, summary)
@@ -4382,7 +5046,9 @@ func start_daily(state: Dictionary, rng: Callable) -> Array:
 	state.lastSummary = null
 	state.lastSteps = null
 	state.hand = []
-	for e in setup_daily_round(state, rng):
+	state.dayIndex = 1.0
+	state.finalResult = null # V12：unit 切换清收口结果（防跨学期泄漏）
+	for e in setup_week(state, rng): # V12 日循环：unit 起=周一起（周设置；round=周号，dayIndex=1）
 		events.append(e)
 	return events
 
@@ -4425,6 +5091,11 @@ func finish_stage(state: Dictionary) -> Array:
 		events.append({"type": "examFinished", "result": state.result})
 		if unit.get("examType") == "gaokao":
 			state.stageAfter = "ending"
+	elif state.get("finalResult") is Dictionary and not (state.finalResult as Dictionary).is_empty():
+		# V12 日循环：期末/分班考=天循环考试日收口（_exam_day_judge 已产 tier）——学年末直接用该结果（留级/选校档链对齐 V11）
+		state.result = state.finalResult
+		state.finalResult = null
+		events.append({"type": "examFinished", "result": state.result})
 	else:
 		state.result = stage_report(state)
 		events.append({"type": "stageFinished", "result": state.result})
@@ -4755,7 +5426,7 @@ func use_lock_ticket(state: Dictionary) -> Dictionary:
 	if state.phase != "daily":
 		return {"ok": false, "error": "只能在日常局使用"}
 	# V11 R11-1：初二三章锁格免费化——每周 1 次免费（不耗券）
-	if str(state.stageId) == "junior_y23":
+	if str(state.stageId) == "junior_y2": # V12 §15.9.2：章锁免费化=初二分化章（原 junior_y23）
 		if state.get("weekLockUsed"):
 			return {"ok": false, "error": "本周免费锁格已用（1 次/周）"}
 		state.weekLockUsed = true
@@ -4795,8 +5466,8 @@ func reroll_board(state: Dictionary, rng: Callable) -> Dictionary:
 	# B36/V11 M1 加转扣费链：免费 1 次/周 → 重摇券（积分消费口）→ 评价分付费（每周上限 EXTRA_SPIN_PAID_CAP）
 	var paid := false
 	if state.phase == "daily":
-		if _or0(state.get("rerollsThisWeek")) > 0.0:
-			state.rerollsThisWeek = float(state.rerollsThisWeek) - 1.0
+		if _or0(state.get("rerollsThisDay")) > 0.0: # V12 §7.4：免费加转 1 次/天
+			state.rerollsThisDay = float(state.rerollsThisDay) - 1.0
 		elif float(state.consumables.reroll) > 0.0:
 			state.consumables.reroll = float(state.consumables.reroll) - 1.0
 		elif float(state.get("paidSpinsThisWeek", 0.0)) < float(EXTRA_SPIN_PAID_CAP) and float(state.get("review", 0.0)) >= EXTRA_SPIN_REVIEW_COST:
@@ -4807,8 +5478,8 @@ func reroll_board(state: Dictionary, rng: Callable) -> Dictionary:
 			var cap_txt := "" if float(state.get("paidSpinsThisWeek", 0.0)) < float(EXTRA_SPIN_PAID_CAP) else "（本周付费加转已到上限 %d 次）" % int(EXTRA_SPIN_PAID_CAP)
 			return {"ok": false, "error": "没有加转次数了：本周免费 1 次 → 重摇券 → 评价分 %s/次%s" % [to_fixed(EXTRA_SPIN_REVIEW_COST, 0), cap_txt]}
 	else:
-		if _or0(state.get("rerollsThisWeek")) > 0.0:
-			state.rerollsThisWeek = float(state.rerollsThisWeek) - 1.0
+		if _or0(state.get("rerollsThisDay")) > 0.0: # V12 §7.4：免费加转 1 次/天
+			state.rerollsThisDay = float(state.rerollsThisDay) - 1.0
 		elif float(state.consumables.reroll) > 0.0:
 			state.consumables.reroll = float(state.consumables.reroll) - 1.0
 		else:
@@ -5046,7 +5717,7 @@ func _recipe_cond_ok(state: Dictionary, cond: Dictionary, placed_ids: Array, bag
 		return _or0(state.counters.get(str(cond.get("counterGe").get("key")))) >= float(cond.get("counterGe").get("v"))
 	if cond.get("sameScheduleThirdWeek") != null:
 		# 「本周零加转」=未消耗任何加转（免费配额未动 + 无付费加转）；V11 无课表驻留周数计数器（登记实施报告）
-		return _or0(state.get("rerollsThisWeek")) >= 1.0 and _or0(state.get("paidSpinsThisWeek")) == 0.0
+		return _or0(state.get("rerollsThisDay")) >= 1.0 and _or0(state.get("paidSpinsThisWeek")) == 0.0 # V12：免费加转 1 次/天
 	if cond.get("negHabitActive") != null:
 		return state.get("negativeHabits", []).has(str(cond.negHabitActive))
 	if cond.get("stressAbove") != null:
@@ -5538,7 +6209,7 @@ func compute_result(state: Dictionary) -> Dictionary:
 		"stats": state.stats.duplicate(), "hobbies": state.hobbies.duplicate(), "items": (state.bag.get("placed", []) if state.bag is Dictionary else []).map(func(i): return i.duplicate()),
 		"methods": state.get("methods", []).map(func(m): return m.duplicate()), "personalities": get_personalities(state).map(func(p): return p.id),
 		"habits": state.get("habits", []).duplicate(), "habitTrack": (state.get("habitTrack") if state.get("habitTrack") is Dictionary else {}).duplicate(),
-		"tier": ranked.tier, "nextTier": ranked.nextTier, "spLeft": float(state.sp), "answered": float(state.exam.answered), "examRounds": float(state.round),
+		"tier": ranked.tier, "nextTier": ranked.nextTier, "spLeft": float(state.sp), "answered": float(_or0(state.exam.get("answered"))), "examRounds": float(state.round), # V12：天循环期末收口 mock exam 无 answered 键——防御读
 		"rawTotal": _or0(state.exam.get("rawTotal")), "rawBySubject": (state.exam.get("rawBySubject") if state.exam.get("rawBySubject") is Dictionary else {}).duplicate(),
 	}
 
@@ -6102,7 +6773,24 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"negativeHabits": [],
 		"negativeTrack": {},
 		"weeklyDraws": 0.0,
-		"rerollsThisWeek": 0.0,
+		"rerollsThisWeek": 0.0, # V12 退役键（旧档兼容读）；免费加转改 rerollsThisDay 1 次/天
+		"rerollsThisDay": 1.0, # V12 §7.4：当日免费加转次数（1+rerollBonus）
+		"dayIndex": 1.0, # V12 §9.1：本周第几天（1-based；>weekDays 触发周结）
+		"weekDays": 5.0, # V12 §9.1：本周上课天数（学段定数 5/6；sick dayDelta/sars 停课周 2）
+		"weekAccum": {}, # V12 §7.3：周累计缓存（五键+扩展键；周一清零）
+		"cardPool": [], # V12 §9.1：行为层卡池（念头/惯性/冲动/计划待落）——批 2 供给源，schema 先行
+		"cardSource": {}, # V12 §9.1：盘上卡来源标签（审计+UI 用色）——批 2
+		"dayKind": "teach", # V12：当日天类型（teach/rest/monthly/review/final/placement）
+		"lockedCells": {}, # V12：锁定格（周级，锁定夹/锁定券）
+		"examDay": null, # V12：考试日标记（monthly/final/placement）
+		"finalDayNo": 1.0, # V12：期末第几天（1 语数英/2 综合）
+		"weakSubjectTag": null, # V12 §15.5：月考最弱科（下周该科经验 +5%）
+		"weakSubjectWeek": 0.0, # V12 §15.5：钩子生效周号（=月考周+1）
+		"examPerDay": [], # V12 §15.10.3：Boss 连打每天单科权重表
+		"examPeDay": false, # V12：体育中考 Boss 天标记
+		"finalScores": {}, # V12：期末/分班考天循环判卷累计分（收口评估输入）
+		"finalSubjects": [], # V12：期末判卷科目集
+		"finalResult": null, # V12：期末/分班考收口结果（finish_stage 消费；=V11 学年考试轮 tier 链）
 		"quest": null,
 		"questOffer": null,
 		"lockTicketActive": false,

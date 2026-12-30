@@ -57,7 +57,7 @@ func new_state(seed: int = 5000) -> Dictionary:
 
 # V1 VERSION
 func _v1_version() -> void:
-	check(int(F.VERSION) == 12, "V1 VERSION==12（实际 %s）" % str(F.VERSION))
+	check(int(F.VERSION) == 13, "V1 VERSION==13（V12 日循环批 1；实际 %s）" % str(F.VERSION))
 	check(F.get("REVIEW_PRICES") is Dictionary and not (F.REVIEW_PRICES as Dictionary).is_empty(), "V1 REVIEW_PRICES 表存在")
 	var _g = F.get("SUBJECT_BASE_GRANT")
 	check(_g != null and float(_g) > 0.0, "V1 SUBJECT_BASE_GRANT>0")
@@ -89,7 +89,7 @@ func _v2_v3_dwell() -> void:
 			courses_before.append([i, str(s.board[i].content)])
 	var wc_before: Array = (s.get("weekCourses") as Array).duplicate()
 	var player_before := [pidx, str(s.board[pidx].behavior.uid), str(s.board[pidx].behavior.id)]
-	s.rerollsThisWeek = 1.0
+	s.rerollsThisDay = 1.0 # V12 §7.4：免费加转 1 次/天
 	s.settled = false
 	var r: Dictionary = F.reroll_board(s, func() -> float: return 0.5)
 	check(bool(r.get("ok")), "V2/V3 加转成功（%s）" % str(r.get("error", "")))
@@ -118,12 +118,12 @@ func _v4_v11_reroll_cost() -> void:
 	# ① 免费票优先
 	var s := new_state()
 	s.settled = false
-	s.rerollsThisWeek = 1.0
+	s.rerollsThisDay = 1.0 # V12 §7.4：免费加转 1 次/天
 	s.consumables.reroll = 1.0
 	s.review = 50.0
 	s.paidSpinsThisWeek = 0.0
 	var r: Dictionary = F.reroll_board(s, func() -> float: return 0.5)
-	check(bool(r.get("ok")) and float(s.rerollsThisWeek) == 0.0 and int(float(s.consumables.reroll)) == 1
+	check(bool(r.get("ok")) and float(s.rerollsThisDay) == 0.0 and int(float(s.consumables.reroll)) == 1 # V12：免费票=rerollsThisDay
 		and absf(float(s.review) - 50.0) < 0.01, "V4 免费票优先（票-1，券/评价分不动）")
 	# ② 券次之
 	r = F.reroll_board(s, func() -> float: return 0.5)
@@ -180,7 +180,7 @@ func _v6_base_grant() -> void:
 	var snap := {}
 	for sid in F.SUBJECT_IDS:
 		snap[sid] = float(s.exp[sid])
-	s.rerollsThisWeek = 1.0
+	s.rerollsThisDay = 1.0 # V12 §7.4：免费加转 1 次/天
 	s.settled = false
 	F.reroll_board(s, func() -> float: return 0.5)
 	var same := true
@@ -193,14 +193,15 @@ func _v6_base_grant() -> void:
 # V7 考试单科封顶
 func _v7_exam_cap() -> void:
 	var s := new_state()
-	# 找 junior_y1 的期末 unit（unitIndex=1）
+	# V12 学期制：初中期末=天循环考试日（2 天），Boss 考试 unit 在 junior_y3（zhongkao）——切到该 unit 验判卷封顶
+	s.stageId = "junior_y3"
 	var stg: Dictionary = F.STAGE_CONFIG[str(s.stageId)]
 	var exam_idx := -1
 	for i in range(stg.units.size()):
 		if str(stg.units[i].get("kind")) == "exam":
 			exam_idx = i
 			break
-	check(exam_idx > 0, "V7 当前学段存在考试 unit（前置）")
+	check(exam_idx > 0, "V7 Boss 考试 unit 存在（前置，junior_y3 zhongkao）")
 	if exam_idx < 0:
 		return
 	s.unitIndex = float(exam_idx)
@@ -318,7 +319,7 @@ func _v12_link_pick() -> void:
 	s.board[b2idx] = {"kind": "behavior", "bclass": "long", "content": null, "replacedBy": null,
 		"behavior": {"uid": "t2", "id": "notes", "tier": 1.0, "placedAt": b2idx}}
 	s.counters.spinCount = 2.0   # setup 已计 1，再 +2 → 本次加转后 = 3 = SPIN_LINK_PERIOD
-	s.rerollsThisWeek = 1.0
+	s.rerollsThisDay = 1.0 # V12 §7.4：免费加转 1 次/天
 	s.settled = false
 	var r: Dictionary = F.reroll_board(s, rng)
 	check(bool(r.get("ok")), "V12 加转成功")
@@ -340,7 +341,7 @@ func _v12_link_pick() -> void:
 	check(bool(r1.get("ok")) and absf(float(s.review) - rv0 - 4.0) < 0.01, "V12 linkReview：评价分 +4")
 	# linkHabit（未点亮习惯 track 最高者 +1）
 	var s_h := new_state()
-	s_h.rerollsThisWeek = 0.0
+	s_h.rerollsThisDay = 0.0
 	var htrack: Dictionary = s_h.get("habitTrack") if s_h.get("habitTrack") is Dictionary else {}
 	var sum0 := 0.0
 	for k in htrack:
@@ -385,7 +386,7 @@ func _v13_spin_count() -> void:
 	var s := new_state()
 	var c0 := float(s.counters.get("spinCount", 0.0))
 	check(c0 >= 1.0, "V13 首周 setup spinCount ≥1（实际 %s）" % str(c0))
-	s.rerollsThisWeek = 1.0
+	s.rerollsThisDay = 1.0 # V12 §7.4：免费加转 1 次/天
 	s.settled = false
 	F.reroll_board(s, func() -> float: return 0.5)
 	check(float(s.counters.get("spinCount", 0.0)) == c0 + 1.0, "V13 加转 spinCount +1")

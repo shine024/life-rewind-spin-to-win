@@ -1,7 +1,8 @@
 {
   "order": [
     "junior_y1",
-    "junior_y23",
+    "junior_y2",
+    "junior_y3",
     "senior_y1",
     "senior_y2",
     "senior_y3"
@@ -16,29 +17,19 @@
       "units": [
         {
           "kind": "daily",
-          "weeks": 4,
-          "label": "日常"
+          "weeks": 6,
+          "label": "初一上·适应期（S1）"
         },
         {
-          "kind": "exam",
-          "weeks": 2,
-          "examType": "midterm",
-          "label": "期中考试",
-          "subjects": [
-            "chinese",
-            "math",
-            "english",
-            "physics",
-            "chemistry"
-          ]
+          "kind": "daily",
+          "weeks": 6,
+          "label": "初一下·打基础（S2）"
         }
       ],
       "schedule": {
         "chinese": 4,
         "math": 4,
         "english": 4,
-        "physics": 2,
-        "chemistry": 2,
         "pe": 1,
         "self": 1
       },
@@ -46,21 +37,56 @@
         "type": "stage"
       }
     },
-    "junior_y23": {
-      "id": "junior_y23",
-      "name": "初二·初三",
-      "short": "初二三",
+    "junior_y2": {
+      "id": "junior_y2",
+      "name": "初二",
+      "short": "初二",
       "icon": "🏫",
       "startGrade": "八年级",
       "units": [
         {
           "kind": "daily",
-          "weeks": 5,
-          "label": "日常"
+          "weeks": 6,
+          "label": "初二上·分化前兆（S3）"
+        },
+        {
+          "kind": "daily",
+          "weeks": 6,
+          "label": "初二下·分化定位（S4）"
+        }
+      ],
+      "schedule": {
+        "chinese": 4,
+        "math": 4,
+        "english": 4,
+        "physics": 2,
+        "pe": 1,
+        "self": 1
+      },
+      "after": {
+        "type": "stage"
+      }
+    },
+    "junior_y3": {
+      "id": "junior_y3",
+      "name": "初三",
+      "short": "初三",
+      "icon": "🏫",
+      "startGrade": "九年级",
+      "units": [
+        {
+          "kind": "daily",
+          "weeks": 6,
+          "label": "初三上·化学入场（S5）"
+        },
+        {
+          "kind": "daily",
+          "weeks": 6,
+          "label": "初三下·中考冲刺（S6）"
         },
         {
           "kind": "exam",
-          "weeks": 3,
+          "weeks": 6,
           "examType": "zhongkao",
           "label": "中考",
           "subjects": [
@@ -69,6 +95,14 @@
             "english",
             "physics",
             "chemistry"
+          ],
+          "perDay": [
+            "chinese",
+            "math",
+            "english",
+            "physics",
+            "chemistry",
+            "pe"
           ]
         }
       ],
@@ -95,21 +129,13 @@
       "units": [
         {
           "kind": "daily",
-          "weeks": 4,
-          "label": "日常"
+          "weeks": 5,
+          "label": "高一上·新环境（S7）"
         },
         {
-          "kind": "exam",
-          "weeks": 1,
-          "examType": "placement",
-          "label": "分班考",
-          "subjects": [
-            "chinese",
-            "math",
-            "english",
-            "physics",
-            "chemistry"
-          ]
+          "kind": "daily",
+          "weeks": 5,
+          "label": "高一下·选科前夜（S8）"
         }
       ],
       "schedule": {
@@ -139,7 +165,12 @@
         {
           "kind": "daily",
           "weeks": 5,
-          "label": "日常"
+          "label": "高二上·选科定轨（S9）"
+        },
+        {
+          "kind": "daily",
+          "weeks": 5,
+          "label": "高二下·深耕选科（S10）"
         }
       ],
       "schedule": {
@@ -164,20 +195,35 @@
       "units": [
         {
           "kind": "daily",
-          "weeks": 4,
-          "label": "日常"
+          "weeks": 5,
+          "label": "高三上·一轮复习（S11）"
         },
         {
           "kind": "daily",
-          "weeks": 3,
-          "label": "日常"
+          "weeks": 5,
+          "label": "高三下·纯冲刺（S12）",
+          "schedule": {
+            "chinese": 1,
+            "math": 1,
+            "english": 1,
+            "self": 3,
+            "pe": 1
+          }
         },
         {
           "kind": "exam",
-          "weeks": 3,
+          "weeks": 6,
           "examType": "gaokao",
           "label": "高考",
-          "subjects": "gaokao"
+          "subjects": "gaokao",
+          "perDay": [
+            "chinese",
+            "math",
+            "english",
+            "track1",
+            "track2",
+            "track3"
+          ]
         }
       ],
       "schedule": {
