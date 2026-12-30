@@ -42,7 +42,7 @@ func _initialize() -> void:
 		print("PASS  静态场景 5 张(1024²)")
 	check(tex_all and fails.is_empty(), "资产完整性(静态 5 + sheet 25 帧,尺寸全对)")
 
-	# ---- 1b) 产线资产完整性(剧场扩容接线批 #17):12 张 6:1(1536×~256)----
+	# ---- 1b) 产线资产完整性(剧场扩容接线批 #17+考试族补图批):16 张 6:1(1536×~256)----
 	var smap := load("res://scripts/ui/theater_scene_map.gd")
 	var prod_ok := true
 	for pid in smap.PROD_SCENES:
@@ -56,7 +56,7 @@ func _initialize() -> void:
 		if psz.x != 1536 or psz.y < 240 or psz.y > 280 or psz.x / psz.y < 5.5 or psz.x / psz.y > 6.5:
 			fails.append("%s 尺寸 %s ≠ 6:1 带(1536×240-280)" % [pp, psz])
 			prod_ok = false
-	check(prod_ok and smap.PROD_SCENES.size() == 12, "产线资产完整性(12 张 6:1,1536×240-280)")
+	check(prod_ok and smap.PROD_SCENES.size() == 16, "产线资产完整性(16 张 6:1,1536×240-280)")
 
 	# ---- 2) 映射表:定向断言 + 笛卡尔完整性 ----
 	var stage: Control = load("res://scripts/ui/theater_stage.gd").new() # --script 模式 class_name 不入全局缓存：注解改 Control
@@ -134,15 +134,23 @@ func _initialize() -> void:
 		if got_node != nc[6]:
 			fails.append("节点 %s/%s/%s → %s 期望 %s" % [nc[0], nc[1], nc[3], got_node, nc[6]])
 			prod_map_ok = false
-	# 日类型→场景(V13 日循环):考试族回退""(→classroom_exam)/复习喘息→图书馆自习
+	# 日类型→场景(V13 日循环;补图批起考试族命中产线考试图,exam Boss 按学段分流):
+	#   monthly→exam_monthly / final→exam_final / placement→exam_zhongkao /
+	#   exam+junior=中考→exam_zhongkao / exam+senior=高考→exam_gaokao / review·rest→图书馆自习
 	var dayk_cases := [
-		["exam", ""], ["final", ""], ["monthly", ""], ["placement", ""],
-		["review", "library_study"], ["rest", "library_study"],
+		["monthly", "junior_y1", "exam_monthly"],
+		["final", "junior_y1", "exam_final"],
+		["placement", "senior_y1", "exam_zhongkao"],
+		["exam", "junior_y23", "exam_zhongkao"],
+		["exam", "senior_y3", "exam_gaokao"],
+		["exam", "senior_y1", "exam_gaokao"],
+		["review", "junior_y1", "library_study"],
+		["rest", "senior_y2", "library_study"],
 	]
 	for dk2 in dayk_cases:
-		var got_dk: String = smap.pick_prod_id("course", "chinese", "", "junior_y1", dk2[0], 4)
-		if got_dk != dk2[1]:
-			fails.append("日类型 %s → %s 期望 %s" % [dk2[0], got_dk, dk2[1]])
+		var got_dk: String = smap.pick_prod_id("course", "chinese", "", dk2[1], dk2[0], 4)
+		if got_dk != dk2[2]:
+			fails.append("日类型 %s(%s) → %s 期望 %s" % [dk2[0], dk2[1], got_dk, dk2[2]])
 			prod_map_ok = false
 	# 未命中回退家族:event/prep 外事件线/负面线/初中默认 → ""(回退既有 10 张链)
 	var miss_cases := [
@@ -172,7 +180,7 @@ func _initialize() -> void:
 							if not all_prod.has(g3):
 								fails.append("产线映射越界 %s → %s" % [str([ty2, sub2, tone2, st2, dkk, mo]), g3])
 								prod_map_ok = false
-	check(prod_map_ok, "产线映射表(12 逐月 + 5 课型 + 6 节点 + 6 日类型 + 5 未命中 + %d 组合完整性)" % combo_n)
+	check(prod_map_ok, "产线映射表(12 逐月 + 5 课型 + 6 节点 + 8 日类型 + 5 未命中 + %d 组合完整性)" % combo_n)
 
 	# ---- 3) 组件行为 ----
 	var box := Panel.new()
@@ -251,10 +259,22 @@ func _initialize() -> void:
 	stage.set_scene_for_event("course", "pe", "", "junior_y1", false, "teach", 4)
 	await process_frame
 	check(stage.current_scene_id == "sports_day" and stage.get_node_or_null("SceneLayer/SheetAnim") == null, "运动会节点 → 产线 sports_day 静态(sheet 同名旧景不回落)")
-	# 考试日族:is_exam=false 但 day_kind ∈ 考试族 → 回退 classroom_exam(链不断)
+	# 考试日族(补图批):is_exam=false 但 day_kind ∈ 考试族 → 产线考试图;exam Boss 按学段分流
 	stage.set_scene_for_event("course", "math", "", "junior_y1", false, "final", 4)
 	await process_frame
-	check(stage.current_scene_id == "classroom_exam", "考试日族 final → classroom_exam(产线无考试图,回退)")
+	check(stage.current_scene_id == "exam_final", "考试日族 final → exam_final(产线补图)")
+	stage.set_scene_for_event("course", "math", "", "junior_y1", false, "monthly", 4)
+	await process_frame
+	check(stage.current_scene_id == "exam_monthly", "考试日族 monthly → exam_monthly(产线补图)")
+	stage.set_scene_for_event("course", "math", "", "junior_y23", false, "exam", 4)
+	await process_frame
+	check(stage.current_scene_id == "exam_zhongkao", "Boss exam+junior → exam_zhongkao(中考)")
+	stage.set_scene_for_event("course", "math", "", "senior_y3", false, "exam", 4)
+	await process_frame
+	check(stage.current_scene_id == "exam_gaokao", "Boss exam+senior → exam_gaokao(高考)")
+	# 旧链兜底:产线考试 id 直接 set_scene 走产线;缺图场景由 set_scene_for_event exists 检查下探
+	# pick_scene_id(旧链)本体未动——is_exam 直呼仍回 classroom_exam
+	check(stage.pick_scene_id("course", "math", "", "junior_y23", true) == "classroom_exam", "旧链兜底:pick_scene_id is_exam → classroom_exam(链不断)")
 	# 未命中回退:event/negative/初中 behavior → 既有生图链
 	stage.set_scene_for_event("event", "x", "", "junior_y1", false, "teach", 4)
 	await process_frame

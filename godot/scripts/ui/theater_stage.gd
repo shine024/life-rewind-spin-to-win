@@ -13,13 +13,13 @@ extends Control
 ##   stage.set_scene_for_event("course", "math", "", "junior_y1", false, day_kind, month)
 ## 原任务: 替代 _build_theater 中 bg TextureRect / warm / dim_tex / body 四段;
 ## 其余(meta body/playing/text、Timer、点击跳过)由接线方照旧挂 box。
-## 剧场扩容接线批(#17):场景选路两层——产线 12 张 6:1 图(theater_scene_map.gd
+## 剧场扩容接线批(#17+补图批):场景选路两层——产线 16 张 6:1 图(theater_scene_map.gd
 ## 常量表,月分/课型/节点/日类型映射)+ 既有 10 张生图场景兜底(回退链不断)。
 
 const SCENE_DIR := "res://assets/theater/"
 const FALLBACK_STATIC := "res://assets/classroom_wide.png"
 
-## 产线场景映射表(剧场扩容接线批 #17):12 张 6:1 图常量+纯函数选路,
+## 产线场景映射表(剧场扩容接线批 #17+考试族补图批):16 张 6:1 图常量+纯函数选路,
 ## set_scene_for_event 先查表命中用新图,未命中回退既有 10 张生图场景(链不断)
 const SceneMapScript := preload("res://scripts/ui/theater_scene_map.gd")
 
@@ -160,7 +160,7 @@ func pick_scene_id(type: String, subject: String, tone: String, stage_id: String
 ## 剧场扩容接线批(#17):新增可选 day_kind(V13 日类型)/month(era_month 月分)——
 ## 先查产线映射表(TheaterSceneMap.pick_prod_id),命中 → 产线 6:1 新图;
 ## 未命中/产线图缺失 → 回退 pick_scene_id 既有 10 张生图链(考试日族
-## exam/final/monthly/placement 视同 is_exam,底图 classroom_exam,链不断)。
+## exam/final/monthly/placement 视同 is_exam;补图批起考试族命中产线考试图,缺图下探旧链 classroom_exam 兜底,链不断)。
 ## 默认参保持旧五参调用兼容(verify/截图桥不破)。
 func set_scene_for_event(type: String, subject: String, tone: String, stage_id: String, is_exam: bool, day_kind: String = "", month: int = 0) -> void:
 	var pid: String = SceneMapScript.pick_prod_id(type, subject, tone, stage_id, day_kind, month)

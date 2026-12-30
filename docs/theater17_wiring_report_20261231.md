@@ -56,7 +56,7 @@ pick_prod_id 优先级镜像旧 pick_scene_id 链,日类型作为全天上下文
 
 ## 5. 遗留登记
 
-- 考试日族无产线图(12 张未含考试场景),底图沿用旧 classroom_exam——美术补图后只需在 EXAM_DAY_KINDS 分支填 id,链式结构不动。
+- 考试日族无产线图(12 张未含考试场景),底图沿用旧 classroom_exam——美术补图后只需在 EXAM_DAY_KINDS 分支填 id,链式结构不动。【已收口 2026-12-31 补图叠提交:exam_monthly/exam_final/exam_zhongkao/exam_gaokao 四张入库,exam_scene_of 映射 monthly→exam_monthly/final→exam_final/placement→exam_zhongkao/exam Boss 按学段分流 junior→zhongkao·senior→gaokao,缺图仍下探旧链 classroom_exam 兜底;PROD_SCENES 12→16 张,verify_theater_stage ALL PASS(产线资产 16 张/8 日类型逐条/桥 4 条考试断言+旧链兜底断言)】
 - art_prod/**/*.png.import 不入库(沿 art-prod-batch1 分支惯例):各 worktree 验收前须 `--headless --import`(B37 已登记的 worktree 纪律),新脚本 theater_scene_map.gd 的 .uid 已入库。
 - 素材实际命名与任务行文差异(以目录为准):任务 evening_study→实际 evening_selfstudy;award→award_stage;math/english→lesson_math/lesson_english;lab→lab_science;library→library_study;四季=classroom_{spring,summer,autumn,winter}。
 - 合并预期:与 bowfin 批 2(engine.gd 为主)冲突面 = main_ui.gd 仅 _play_stage 一段(其余未动)、theater_stage.gd 全文件(对方零触碰)、theater_scene_map.gd 新文件——冲突最小化已按约束执行。
