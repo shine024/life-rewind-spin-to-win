@@ -30,12 +30,12 @@ func _initialize() -> void:
 		await process_frame
 	print("phase=", G.state.get("phase"), " stageId=", G.state.get("stageId"))
 
-	# ① course(math)→ chalk_dust sheet 帧动画背景
+	# ① course(math)→ 产线 lesson_math(#17:命中映射表,新图;junior_y1 teach 日)
 	G.play_stage([
 		{"type": "course", "subject": "math", "value": 1.2},
 		{"type": "course", "subject": "chinese", "value": 0.8},
 	])
-	await _shot(out + "/theater_wired_1_course_chalk.png", 14)
+	await _shot(out + "/theater_wired_1_course_lesson_math.png", 14)
 
 	# ② event → festival_stage sheet 背景 + 金飘带横幅
 	G.play_stage([
@@ -44,12 +44,12 @@ func _initialize() -> void:
 	])
 	await _shot(out + "/theater_wired_2_event_festival.png", 14)
 
-	# ③ prep → gate_dusk 静态背景
+	# ③ prep → 产线 gate_dusk(#17:放学大门黄昏节点,新图)
 	G.play_stage([
 		{"type": "prep", "text": "放学收拾书包"},
 		{"type": "habit", "tone": "good", "text": "整理书包"},
 	])
-	await _shot(out + "/theater_wired_3_prep_gate.png", 14)
+	await _shot(out + "/theater_wired_3_prep_gate_prod.png", 14)
 
 	# ④ tone=bad → rain_window sheet(对照负向映射)
 	G.play_stage([

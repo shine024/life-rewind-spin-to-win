@@ -1632,8 +1632,9 @@ func _play_stage(lines: Array) -> void:
 	var capped: Array = list.slice(0, 14)   # web cap 14 条
 	if capped.is_empty():
 		return
-	# 按演出线切 AI 生图场景（20261230 批）：首条有效线兜底，event 线覆盖优先；
-	# 类型/科目/语气 + 当前学段 + 考试周 → 10 场景映射（组件 pick_scene_id）
+	# 按演出线切场景（20261230 批接线 + #17 剧场扩容批扩容）：首条有效线兜底，event 线覆盖优先；
+	# 类型/科目/语气 + 当前学段 + 考试周 → 产线映射表(TheaterSceneMap:月分四季教室/课型/节点/日类型)
+	# 命中用 art_prod 6:1 新图；未命中回退既有 10 场景生图链（组件 pick_scene_id）
 	if band.has_meta("stage_comp"):
 		var sc: Control = band.get_meta("stage_comp")
 		var lt := ""
@@ -1652,7 +1653,13 @@ func _play_stage(lines: Array) -> void:
 				lsub = str(l.get("subject", ""))
 				ltone = str(l.get("tone", ""))
 				break
-		sc.set_scene_for_event(lt, lsub, ltone, str(Game.state.get("stageId", "")), str(Game.state.get("phase")) == "exam")
+		# #17：V13 日循环状态(day_kind_of/era_month)作映射输入——纯读 state,零 rng 零平衡
+		var dk := ""
+		var mon := 0
+		if not Game.state.is_empty() and Game.F != null:
+			dk = str(Game.F.day_kind_of(Game.state))
+			mon = int(Game.F.era_month(Game.state))
+		sc.set_scene_for_event(lt, lsub, ltone, str(Game.state.get("stageId", "")), str(Game.state.get("phase")) == "exam", dk, mon)
 	_stage_play_id += 1
 	var sid := _stage_play_id
 	band.set_meta("playing", true)
