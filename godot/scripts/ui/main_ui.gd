@@ -81,6 +81,9 @@ func _ensure_game() -> void:
 	for a in Game.F.ANSWER_POOL:
 		ans[str(a.get("id"))] = a
 	BoardCellScript.answers_cache = ans
+	# V12 批 2：习惯表（惯性卡吸收格渲染）+ 冲动盲盒池（冲动格/应对弹层）
+	BoardCellScript.habits_cache = Game.F.HABITS
+	BoardCellScript.impulse_cache = Game.F.IMPULSE_POOL
 
 
 # ============ 静态骨架（v7 定案坐标） ============
@@ -160,6 +163,11 @@ func _build_static_ui() -> void:
 	choice_layer.visible = false
 	choice_layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_choice_layer(choice_layer)
+	# V12 批 2 §15.1.2：冲动卡应对弹层（复用 choice 层构建模式；选项走 Game.choose_impulse）
+	var impulse_layer := _panel("ImpulseLayer", Vector2(0, 0), Vector2(1280, 720), "bare")
+	impulse_layer.visible = false
+	impulse_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_build_choice_layer(impulse_layer)
 	# V11 R11-3 序章快剪 Timer（2 世起每 0.7s 自动推进一拍）
 	var story_timer := Timer.new()
 	story_timer.name = "StoryAutoTimer"
@@ -190,7 +198,7 @@ func _build_static_ui() -> void:
 
 ## 触发模态背景的弹层（任一可见即暗化）
 const MODAL_LAYERS := ["SchoolLayer", "TrackLayer", "ResultLayer", "ShopLayer", "BagLayer", "MethodsLayer", "SubjectPickLayer", "RulesLayer"]
-const FLOW_LAYERS := ["PrologueLayer", "EndingLayer", "EpilogueLayer", "KeepLayer", "ChoiceLayer"]
+const FLOW_LAYERS := ["PrologueLayer", "EndingLayer", "EpilogueLayer", "KeepLayer", "ChoiceLayer", "ImpulseLayer"]
 var _modal_returns: Dictionary = {}
 
 
@@ -1110,10 +1118,19 @@ func _pool_refresh(right: Control) -> void:
 		picking = "sticker"
 	elif Game.ui_flags.get("draw_replace"):
 		picking = "draw_replace"
+	if is_exam:
+		# V12 批 2 §15.11.3：三能量条显性化（考试局快照 bars——体力/逻辑=局内条终值，知识=各科快照−答题消耗）
+		var bars: Dictionary = s.get("exam", {}).get("bars", {}) if s.get("exam", {}) is Dictionary else {}
+		if not bars.is_empty():
+			var k_parts: Array = []
+			for ks in (bars.get("k", {}) if bars.get("k", {}) is Dictionary else {}).keys():
+				var k_now := float(bars.k[ks]) + float(bars.get("kUse", {}).get(ks, 0.0))
+				k_parts.append("%s%s" % [str(Game.F.SUBJECTS[ks].icon), str(int(k_now))])
+			lbl.text = "📊 体力 %s · 逻辑 %s · 知识 %s" % [str(int(float(bars.get("s", 0.0)))), str(int(maxf(0.0, float(bars.get("l", 0.0)) + float(bars.get("lUse", 0.0))))), "、".join(k_parts)]
 	if pool.is_empty():
-		lbl.text = "%s：空" % ("答题池" if is_exam else "习惯池")
+		lbl.text = lbl.text if is_exam and lbl.text.begins_with("📊") else "%s：空" % ("答题池" if is_exam else "习惯池")
 		return
-	lbl.text = "%s（%d/%d）%s" % ["答题池" if is_exam else "习惯池", pool.size(),
+	lbl.text = lbl.text if is_exam and lbl.text.begins_with("📊") else "%s（%d/%d）%s" % ["答题池" if is_exam else "习惯池", pool.size(),
 		Game.F.OUTER_SLOTS, "——点击要替换掉的卡片，完成本次抽取" if picking == "draw_replace" else ("——点击要移除的负向行为 ✕" if picking != "" else "")]
 	# B29b 单屏纪律：普通态封顶 8 枚 + 「+N」尾标（全量构成见 count 标签，无需逐枚铺开）；
 	# 点选态（订正贴/吞噬卡）只列负向——保可点性同时天然收敛高度；
@@ -1316,8 +1333,15 @@ func _build_narrbar(bar: Control) -> void:
 	week_btn.custom_minimum_size.x = 144
 	week_btn.disabled = true
 	week_btn.pressed.connect(_on_week_action)
+	# V12 批 2 托管双层级：普通日可托管（连跑 ≤5 天结+推进），决策日（周事件选项/冲动卡）自动停下弹层
+	var auto_btn := _button(hb, "托管 ▶▶", 17, C_NAVY, UiKit.C_CARD)
+	auto_btn.name = "AutoPlay"
+	auto_btn.custom_minimum_size.x = 96
+	auto_btn.disabled = true
+	auto_btn.pressed.connect(_on_autoplay)
 	bar.set_meta("text", text)
 	bar.set_meta("week_btn", week_btn)
+	bar.set_meta("auto_btn", auto_btn)
 	bar.set_meta("swap_btn", swap_btn)
 
 
@@ -1418,6 +1442,20 @@ func _can_use_week_action() -> bool:
 	if week_btn.disabled:
 		return false
 	return _top_modal() == null
+
+
+## V12 批 2：托管（普通日连跑 ≤5 天结+推进；决策日停下弹层——run_autoplay 引擎序列确定性）
+func _on_autoplay() -> void:
+	var r: Dictionary = Game.run_autoplay(5)
+	var st := str(r.get("stopped", ""))
+	if st == "impulse":
+		Game.stage_event.emit("⚡ 托管暂停：冲动卡待应对——处置后继续", "info")
+	elif st == "linkPick" or st == "flashback":
+		Game.stage_event.emit("🔗 托管暂停：%s 待选——处置后继续" % st, "info")
+	elif st != "":
+		Game.stage_event.emit("⏸ 托管暂停（%s）" % st, "info")
+	else:
+		Game.stage_event.emit("▶▶ 托管完成：推进 %s 天" % str(int(r.get("moved", 0))), "info")
 
 
 func _on_week_action() -> void:
@@ -2581,6 +2619,40 @@ func _choice_pick(oid: String) -> void:
 	var result: Dictionary = Game.choose_option(oid)
 	if result.get("ok"):
 		$ChoiceLayer.hide()
+
+
+# ---- V12 批 2 §15.1.2：冲动卡应对弹层（盲盒选项=IMPULSE_POOL[evId].options；选一后 Game.choose_impulse） ----
+func _impulse_show() -> void:
+	var ic: Dictionary = Game.state.get("impulseChoice") if Game.state.get("impulseChoice") is Dictionary else {}
+	if ic.is_empty():
+		return
+	var def: Dictionary = Game.F.IMPULSE_POOL.get(str(ic.get("evId", "")), {})
+	var opts: Array = def.get("options", []) if def.get("options") is Array else []
+	var layer := $ImpulseLayer
+	(layer.get_meta("title") as Label).text = "⚡ 冲动卡：%s" % str(def.get("name", ""))
+	(layer.get_meta("tip") as Label).text = "今天冒出来的冲动——应对一次（不应对=压一天，心情 -1）"
+	var menu: Control = layer.get_meta("menu")
+	for c in menu.get_children():
+		c.queue_free()
+	for oi in range(opts.size()):
+		var o: Dictionary = opts[oi]
+		var olabel := str(o.get("label", ""))
+		var odesc := str(o.get("desc", ""))
+		var btn := _button(menu, olabel, 16, C_BTN_DARK, C_FG_LIGHT)
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		btn.pressed.connect(func(): _impulse_pick(oi))
+		if odesc != "":
+			var detail := _label(menu, odesc, 14, C_DIM_FG)
+			detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layer.modulate.a = 1.0
+	layer.visible = true
+
+
+func _impulse_pick(oi: int) -> void:
+	var result: Dictionary = Game.choose_impulse(oi)
+	if result.get("ok"):
+		$ImpulseLayer.hide()
 
 
 # ---- V11 R10-2 「带什么回下一世」：3 科选 1 免修（×0.6），其余 ×0.3（零 rng 确定性） ----
@@ -4018,6 +4090,10 @@ func _refresh() -> void:
 	week_btn.text = "下一周 →" if settled else "结算本周"
 	week_btn.disabled = not active_week or neg_lock
 	week_btn.tooltip_text = "还有未落位的负面习惯" if neg_lock else ""
+	# V12 批 2：托管按钮随结算态刷新（未结算可托管=先天结再推进；决策弹层出现时引擎自动停）
+	var auto_b: Button = bottom_btn($NarrBar, "auto_btn")
+	auto_b.disabled = not active_week
+	auto_b.tooltip_text = "托管：连续「结算+推进」至多 5 天；遇到待选事件/冲动卡会停下等你处置（D9 确定性序列）" 
 	# V11 R11-1/B6：高一章换课按钮显隐（每周 1 次免费；已用则置灰）
 	var sid_now: String = str(s.get("stageId", "junior_y1"))
 	var swap_b: Button = bottom_btn($NarrBar, "swap_btn")
@@ -4043,6 +4119,12 @@ func _refresh() -> void:
 		_choice_show()
 	elif pend.is_empty() and $ChoiceLayer.visible:
 		$ChoiceLayer.visible = false
+	# V12 批 2：冲动卡应对弹层（impulseChoice 待应对时弹出；ImpulseLayer 与 ChoiceLayer 互斥显隐）
+	var ic: Dictionary = s.get("impulseChoice") if s.get("impulseChoice") is Dictionary else {}
+	if not ic.is_empty() and ic.get("chosen") == null and not $ImpulseLayer.visible and not $ChoiceLayer.visible:
+		_impulse_show()
+	elif (ic.is_empty() or ic.get("chosen") != null) and $ImpulseLayer.visible:
+		$ImpulseLayer.visible = false
 
 
 ## 工单标题归一：数据 name 自带类别前缀（「章目标·邻接布局」「周常·错题清零」）→「章目标：邻接布局」「周常：错题清零」，不重复类别词

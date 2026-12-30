@@ -318,7 +318,8 @@ func _v12_link_pick() -> void:
 		"behavior": {"uid": "t1", "id": "listen", "tier": 1.0, "placedAt": b1idx}}
 	s.board[b2idx] = {"kind": "behavior", "bclass": "long", "content": null, "replacedBy": null,
 		"behavior": {"uid": "t2", "id": "notes", "tier": 1.0, "placedAt": b2idx}}
-	s.counters.spinCount = 2.0   # setup 已计 1，再 +2 → 本次加转后 = 3 = SPIN_LINK_PERIOD
+	s.counters.spinCount = 14.0  # setup 已计 1，再 +1 → 本次加转后 = 15 = SPIN_LINK_PERIOD（V12 批 2 重参 3→15+周 cap 2）
+	s.linkPickWeekCount = 0.0    # 批 2：周 cap 计数清零（用例起点）
 	s.rerollsThisDay = 1.0 # V12 §7.4：免费加转 1 次/天
 	s.settled = false
 	var r: Dictionary = F.reroll_board(s, rng)

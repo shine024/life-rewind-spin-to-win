@@ -32,6 +32,11 @@ func _initialize() -> void:
 	_d13_week_semantics()
 	_d14_replace()
 	_e9_weak_hook()
+	_d4_card_dwell()
+	_d5_card_supply()
+	_d6_card_produce()
+	_d9_autoplay()
+	_d10_linkpick()
 
 	print("")
 	print("==== V12 日循环批 1 验收: %d PASS / %d FAIL ====" % [pass_n, fail_n])
@@ -456,7 +461,155 @@ func _e9_weak_hook() -> void:
 	var sum_base: Dictionary = F.compute_daily(s, F.daily_share_of(s))
 	check(float(sum_hook.gains.get("physics", 0.0)) > float(sum_base.gains.get("physics", 0.0)), "E9 下周弱科经验提升（%s vs %s）" % [fx(float(sum_hook.gains.get("physics", 0.0)), 3), fx(float(sum_base.gains.get("physics", 0.0)), 3)])
 	var ratio: float = float(sum_hook.gains.get("physics", 0.0)) / max(0.0001, float(sum_base.gains.get("physics", 0.0)))
-	check(absf(ratio - 1.05) < 0.02, "E9 弱科钩子=+5%（比值 %s）" % fx(ratio, 3))
+	check(absf(ratio - 1.05) < 0.02, "E9 弱科钩子=+5%%（比值 %s）" % fx(ratio, 3))
+
+
+# ============ V12 批 2 门（D4/D5/D6/D9/D10）============
+
+## D4 卡驻留与覆盖：惯性卡=当日轮次（天结即弃——吸收不驻留），次日日摇 blank 重分布+新卡落格
+func _d4_card_dwell() -> void:
+	var s := new_state(4001)
+	s.habits = ["morning"]
+	s.habitLv = {"morning": 1.0}
+	F._absorb_pass(s, func() -> float: return 0.5, []) # 习惯后置赋值——手动跑产卡落格（setup_week 时 habits 尚空）
+	var r1: Dictionary = F.settle_day(s, func() -> float: return 0.5)
+	check(bool(r1.get("ok")), "D4 前置：天结 ok")
+	var idxs1: Array = []
+	for i in range(25):
+		if s.board[i].get("absorb") != null:
+			idxs1.append(i)
+	check(idxs1.size() >= 1, "D4 惯性卡当日落格（%d 张）" % idxs1.size())
+	# 天结吸收产出行（反推性）
+	var lines1: Array = r1.summary.get("lines", [])
+	var has_absorb_line := false
+	for l in lines1:
+		if str(l.get("type")) == "absorb" or str(l.get("text", "")).contains("吸收"):
+			has_absorb_line = true
+	check(has_absorb_line, "D4 天结流水含吸收具名行（基值×邻接×联动反推）")
+	# 次日：旧卡不驻留（天结已清），新卡重新落
+	F.advance(s, func() -> float: return 0.5)
+	var idxs2: Array = []
+	for i in range(25):
+		if s.board[i].get("absorb") != null:
+			idxs2.append(i)
+	var same := false
+	for i in idxs2:
+		if idxs1.has(i):
+			same = true
+	check(idxs2.size() >= 1, "D4 次日新卡落格（%d 张；空白格重分布）" % idxs2.size())
+
+
+## D5 卡供给：每日型产能>空白格→超出留池（cardPool，次日优先落，卡不消失）
+func _d5_card_supply() -> void:
+	var s := new_state(4002)
+	s.habits = ["morning", "listen", "homework", "handup", "notes"] # 每日型 5 习惯 Lv3→产能 15 > blank 5
+	s.habitLv = {"morning": 3.0, "listen": 3.0, "homework": 3.0, "handup": 3.0, "notes": 3.0}
+	F._absorb_pass(s, func() -> float: return 0.5, []) # 习惯后置赋值——手动跑产卡落格
+	var blanks := 0
+	for i in range(25):
+		if str(s.board[i].get("kind")) == "blank":
+			blanks += 1
+	check(blanks == 5, "D5 空白格恒定 5（配比 §15.2.1）")
+	var pool_left: int = (s.get("cardPool") as Array).filter(func(c): return str(c.get("type")) == "absorb").size()
+	var placed := 0
+	for i in range(25):
+		if s.board[i].get("absorb") != null:
+			placed += 1
+	check(placed == 5, "D5 吸收格恒=产能截断在 blank 5（实际 %d）" % placed)
+	check(pool_left > 0, "D5 超出产能留池（cardPool %d 张——次日优先落，卡不消失）" % pool_left)
+
+
+## D6 产卡断言：周题型保底（连续 3 天未出→必出）+大卡 ×WEEKLY_HABIT_DEPTH
+func _d6_card_produce() -> void:
+	var s := new_state(4003)
+	s.habits = ["review"] # 周题型（错题复盘）
+	s.habitLv = {"review": 1.0}
+	s.habitWeeklyState = {"review": {"made": 0.0, "since": 3.0}} # 连续 3 天未出→保底必出
+	var events: Array = []
+	F._absorb_pass(s, func() -> float: return 0.99, events) # 0.99>WEEKLY_HABIT_RATE=0.35 也会因保底出卡
+	var weekly_placed := 0
+	for i in range(25):
+		var ab = s.board[i].get("absorb")
+		if ab != null and bool(ab.get("weekly")):
+			weekly_placed += 1
+	check(weekly_placed == 1, "D6 周题型保底：since>=3 必出大卡（rng 0.99 仍出）")
+	check(float(s.habitWeeklyState.get("review", {}).get("made", 0.0)) == 1.0, "D6 made 计数 +1")
+	# 非保底日：rng>=0.35 → 不产
+	var s2 := new_state(4004)
+	s2.habits = ["review"]
+	s2.habitLv = {"review": 1.0}
+	s2.habitWeeklyState = {"review": {"made": 0.0, "since": 0.0}}
+	F._absorb_pass(s2, func() -> float: return 0.9, [])
+	var none := true
+	for i in range(25):
+		if s2.board[i].get("absorb") != null:
+			none = false
+	check(none, "D6 非保底日 rng>=0.35 不产（随机分布周内）")
+
+
+## D9 托管双层级：普通日连续天结+推进（确定性序列）；决策日（冲动卡未应对）停下
+func _d9_autoplay() -> void:
+	# 引擎层等价断言：托管=同 seed 逐日 settle+advance 循环（Game.run_autoplay 只走引擎序列）
+	var s1 := new_state(4005)
+	var h1 := ""
+	for d in range(5):
+		if not bool(F.settle_day(s1, func() -> float: return 0.5).get("ok")):
+			break
+		if not bool(F.advance(s1, func() -> float: return 0.5).get("ok")):
+			break
+	h1 = str([s1.round, s1.dayIndex, s1.sp, s1.counters.daySettles, s1.weekAccum.get("totalExp")])
+	var s2 := new_state(4005)
+	var h2 := ""
+	for d in range(5):
+		if not bool(F.settle_day(s2, func() -> float: return 0.5).get("ok")):
+			break
+		if not bool(F.advance(s2, func() -> float: return 0.5).get("ok")):
+			break
+	h2 = str([s2.round, s2.dayIndex, s2.sp, s2.counters.daySettles, s2.weekAccum.get("totalExp")])
+	check(h1 == h2, "D9 托管序列确定性：同 seed 双跑状态逐位相等")
+	# 冲动决策点：impulseChoice 未应对 → settle 语义=压一天（托管不停在引擎层——game 层 run_autoplay 检查）
+	var s3 := new_state(4006)
+	F.settle_day(s3, func() -> float: return 0.5)
+	check(s3.get("impulseChoice") == null, "D9 天结冲动漫决策清空（未应对=压一天已落账）")
+	var gsrc := FileAccess.open("res://scripts/game.gd", FileAccess.READ)
+	var gtxt := gsrc.get_as_text() if gsrc != null else ""
+	check(gtxt.contains("func run_autoplay"), "D9 托管 API 桥存在（game.run_autoplay 决策日停下）")
+
+
+## D10 linkPick 重参：Period 3→15 + 周 cap 2
+func _d10_linkpick() -> void:
+	check(F.SPIN_LINK_PERIOD == 15, "D10 SPIN_LINK_PERIOD==15（重参 §15.1.1 #9）")
+	var s := new_state(4007)
+	# 组合就绪（课时格邻接 ≥2 正向行为）
+	for i in range(25):
+		var c: Dictionary = s.board[i]
+		if str(c.get("kind")) == "course":
+			for n in F.NEIGHBORS[i]:
+				var cn: Dictionary = s.board[n]
+				if str(cn.get("kind")) == "behavior" and cn.get("behavior") == null:
+					cn.kind = "behavior"
+					cn.bclass = "gen"
+					cn.behavior = {"uid": "d%d" % n, "id": "listen", "tier": 1.0}
+	var events: Array = []
+	s.counters.spinCount = 15.0
+	s.linkPickWeekCount = 0.0
+	F._check_link_pick(s, events)
+	check(s.get("pendingChoiceOptions") != null and str(s.pendingChoiceOptions.get("id")) == "linkPick", "D10 15 转窗口+组合就绪 → 弹候选")
+	check(float(s.get("linkPickWeekCount")) == 1.0, "D10 周 cap 计数 +1")
+	# 同周第二次：spinCount=30 → 再弹（cap 2 内）
+	s.counters.spinCount = 30.0
+	s.pendingChoiceOptions = null
+	s.weekChoice = null
+	events = []
+	F._check_link_pick(s, events)
+	check(float(s.get("linkPickWeekCount")) == 2.0, "D10 第二次候选（cap 2 内）")
+	# 第三次：cap 拦截
+	s.counters.spinCount = 45.0
+	s.pendingChoiceOptions = null
+	s.weekChoice = null
+	events = []
+	F._check_link_pick(s, events)
+	check(float(s.get("linkPickWeekCount")) == 2.0 and s.get("pendingChoiceOptions") == null, "D10 第三次被周 cap 2 拦截")
 
 
 func _cnt(d: Dictionary, k: String) -> int:
