@@ -12,12 +12,13 @@ static func sections(F) -> Array:
 	]})
 	# 二、周回合（v5 重写：V14 全随机盘语义——废中央 3×3/外圈/四角分区）
 	# 修（UI 审计 2026-12-29）：抽取次数/价格改读引擎常量（原写死「每周 1 次免费」，引擎 DRAW_FREE_PER_WEEK=3）
-	out.append({"title": "二、周回合与转盘", "rows": [
-		"5×5 全随机盘：每周摇盘，前若干格落本周课时，其余格按盘外驱动随机落玩耍 / 一般行为 / 长期行为（负向也在其中）；右侧拉杆可整盘重摇（消耗本周重摇次数，含消耗品；拉杆墨牌显示剩余次数）。定向抽取每周 %d 次免费、%d 积分可再抽；周事件 35%% 正面；系统任务每周 1 单（警告任务拒绝 → 效率 -10%%）。结算后盘面逐格连锁演出，旁白见底部旁白条。" % [int(F.DRAW_FREE_PER_WEEK), int(F.DRAW_PRICE)],
+	out.append({"title": "二、周回合与转盘（V11 幸运房东式）", "rows": [
+		"5×5 全随机盘：每周首摇定课表（一周一定的课），其余格落玩耍 / 一般行为 / 长期行为（负向也在其中）；拉杆=转盘加转——只重摇内容物，课表与你的行为布局驻留。加转扣费链：本周免费 %d 次 → 重摇券 → 评价分 ⭐%s/次（每周限 %s 次）。转一定次数后，相邻组合会产生联动候选（方法/习惯/评价分 3 选 1）。定向抽取每周 %d 次免费、%d 积分可再抽；周事件 35%% 正面；系统任务每周 1 单（警告任务拒绝 → 效率 -10%%）。结算后内容物消失清空，盘面逐格连锁演出，旁白见底部旁白条。" % [1, str(int(float(F.get("EXTRA_SPIN_REVIEW_COST", 8.0)))), str(int(float(F.get("EXTRA_SPIN_PAID_CAP", 2)))), int(F.DRAW_FREE_PER_WEEK), int(F.DRAW_PRICE)],
 	]})
 	# 三、结算
 	out.append({"title": "三、结算与阈值", "rows": [
-		"课时经验 = 基础 × 行为等效 × 属性修正 × 方法倍率 × 习惯倍率 × 事件修正。体力<30 疲惫（行为 ×0.7）、脑力<30 脑雾（经验 ×0.7）、压力>85 崩溃（思考减半）、心情<30 厌学。结算产出经验/积分/思考/属性，逐格数字见盘面飘字。",
+		"课时经验 = 基础 × 行为等效 × 属性修正 × 方法倍率 × 习惯倍率 × 事件修正。体力<30 疲惫（行为 ×0.7）、脑力<30 脑雾（经验 ×0.7）、压力>85 崩溃（思考减半）、心情<30 厌学。结算产出经验/积分/评价分/思考/属性，逐格数字见盘面飘字。",
+		"评价分 ⭐ = 日常表现货币：周结算按表现折算（基础 2 + 经验产出 4%% + 零负向落位 +1 + 感叹号加成 ≤2），商城大件与付费加转用它支付；每学期开学每科另有基础保底经验，单科积累超 S 级的溢出部分按 10%% 转化为评价分（转化不扣经验）。",
 	]})
 	# 四、行为邻接表
 	var brows: Array = []
@@ -35,9 +36,11 @@ static func sections(F) -> Array:
 			if gdesc.begins_with(p):
 				gdesc = gdesc.substr(p.length()).strip_edges()
 				break
-		grous.append(["%s %s（%d×%d · %d 积分）" % [str(gd.get("icon", "")), str(gd.get("name", gid)), int(float(gd.get("w", 1))), int(float(gd.get("h", 1))), int(float(gd.get("price", 0)))], gdesc])
+		var gprice: float = float((F.REVIEW_PRICES as Dictionary).get(gid, gd.get("price", 0.0)))
+		var gcur: String = "评价分" if (F.REVIEW_PRICES as Dictionary).has(gid) else "积分"
+		grous.append(["%s %s（%d×%d · ⭐%d %s）" % [str(gd.get("icon", "")), str(gd.get("name", gid)), int(float(gd.get("w", 1))), int(float(gd.get("h", 1))), int(gprice), gcur], gdesc])
 	out.append({"title": "五、背包（装备占格 · 摆放即生效）", "rows": [
-		"装备按形状占格（可旋转），摆放进背包即刻常驻生效（无出口行门槛）；同类最多 2 件；背包扩容在商城购买。",
+		"装备按形状占格（可旋转），摆放进背包即刻常驻生效（无出口行门槛）；同类最多 2 件；背包扩容在商城购买。商城大件（装备/扩容/学霸笔记/春游）用评价分 ⭐ 支付，消耗品与付费抽取用积分 💰。",
 	]})
 	(out[out.size() - 1] as Dictionary).rows.append_array(grous)
 	# 六、习惯
@@ -71,7 +74,7 @@ static func sections(F) -> Array:
 	(out[out.size() - 1] as Dictionary).rows.append_array(mrows)
 	# 九、考试
 	out.append({"title": "九、期末考试与录取", "rows": [
-		"语数英各 1000 分；单题得分 = 基础 × 冲刺 × 等级系数 × 思考 × 属性修正 × 佩戴方法 × 习惯 × 邻接答题牌。答题牌落在盘面空位、与题目相邻才提供加成；考前冲刺耗 3 准备度指定单科 ×1.1（每场 1 次）。准备度每周「无负向落位 + 压力≤50 + 心情≥50」+1，上限 20，跨学段继承。",
+		"单科满分 300（高考总分 900）；单题得分 = 基础 × 冲刺 × 等级系数 × 思考 × 属性修正 × 佩戴方法 × 习惯 × 邻接答题牌。答题牌落在盘面空位、与题目相邻才提供加成；考前冲刺耗 3 准备度指定单科 ×1.1（每场 1 次）。准备度每周「无负向落位 + 压力≤50 + 心情≥50」+1，上限 20，跨学段继承。",
 	]})
 	# 十、跨世与结局
 	out.append({"title": "十、人生评审与轮回", "rows": [
