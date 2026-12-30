@@ -17,6 +17,8 @@ var idx := 0
 var cell_data: Dictionary = {}
 var cell_style := StyleBoxFlat.new()
 var neighbor_hl := false  # R3：8 邻域高亮（选中行为卡时）
+var selected := false
+var base_border := C_INK
 var is_empty := false     # v4 改3：空格扁平弱化态
 
 
@@ -68,10 +70,9 @@ func _redraw() -> void:
 		flat = true
 	is_empty = flat
 	cell_style.bg_color = bg
-	cell_style.border_color = C_GOLD_HI if neighbor_hl else border
-	cell_style.set_border_width_all(3 if neighbor_hl else 2)
+	base_border = border
 	cell_style.set_corner_radius_all(3)
-	queue_redraw()
+	_update_border()
 	# 内容：VBox（icon 上 / 名下），负向行为红名 + tier 角标
 	var vb := VBoxContainer.new()
 	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -205,8 +206,18 @@ func set_neighbor_highlight(on: bool) -> void:
 	if neighbor_hl == on:
 		return
 	neighbor_hl = on
-	cell_style.border_color = C_GOLD_HI if on else C_INK
-	cell_style.set_border_width_all(3 if on else 2)
+	_update_border()
+
+
+func set_selected(on: bool) -> void:
+	if selected != on:
+		selected = on
+		_update_border()
+
+
+func _update_border() -> void:
+	cell_style.border_color = UiKit.C_GOLD_TX if selected else (C_GOLD_HI if neighbor_hl else base_border)
+	cell_style.set_border_width_all(4 if selected else 2)
 	queue_redraw()
 
 

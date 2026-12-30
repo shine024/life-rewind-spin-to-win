@@ -95,6 +95,36 @@ static func button(parent: Control, text: String, font_size: int, bg: Color, fg:
 	return b
 
 
+## 让 Tab 在最上层弹窗内循环，列表重建后也能回到可操作控件。
+static func focus_modal(layer: Control, step: int = 0) -> void:
+	if not layer.is_visible_in_tree():
+		return
+	var controls: Array[Control] = []
+	_collect_focus(layer, controls)
+	var current := layer.get_viewport().gui_get_focus_owner()
+	if controls.is_empty():
+		if current != null:
+			current.release_focus()
+		return
+	var i := controls.find(current)
+	if i >= 0 and step == 0:
+		return
+	i = posmod(i + step, controls.size()) if i >= 0 else (0 if step >= 0 else controls.size() - 1)
+	controls[i].grab_focus()
+
+
+static func _collect_focus(parent: Node, controls: Array[Control]) -> void:
+	for child in parent.get_children():
+		if child.is_queued_for_deletion() or child is Window:
+			continue
+		if child is Control:
+			if not child.is_visible_in_tree():
+				continue
+			if child.focus_mode == Control.FOCUS_ALL and not (child is BaseButton and child.disabled):
+				controls.append(child)
+		_collect_focus(child, controls)
+
+
 ## 纸卡面板（card 白底 / ink 墨底 / bare 纯容器）——签名与 main_ui._panel 一致
 static func panel(parent: Control, node_name: String, pos: Vector2, size: Vector2, variant: String = "card") -> Control:
 	if variant == "bare":
@@ -204,6 +234,10 @@ static func confirm_overlay(parent: Control, node_name: String, title: String, b
 	# 打开时默认焦点在取消
 	layer.set_meta("focus_default", cancel)
 	layer.visibility_changed.connect(func():
-		if layer.visible and cancel != null:
-			cancel.grab_focus.call_deferred())
+		if layer.visible:
+			var ref: WeakRef = weakref(layer)
+			(func():
+				var current := ref.get_ref() as Control
+				if current != null:
+					focus_modal(current)).call_deferred())
 	return {"layer": layer, "info": info, "ok": ok, "cancel": cancel}

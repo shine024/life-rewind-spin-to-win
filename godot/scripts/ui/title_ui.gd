@@ -2,7 +2,8 @@ extends Control
 ## B35 标题画面 — 「舞台转盘」C 布局（spec《2026-12-29-b35-title-screen-design.md》）
 ## 结构：背景/压暗 + 顶部 chips + 绶带标题 + 手写批注 + 转盘徽记(28s 自转) + 档案便签/空档案卡
 ##       + 底部按钮坞 + 4 浮层（新开确认 / 结局图鉴 / 设置 / 玩法指南）
-## 铁律：标题只经 Game 现有入口改状态（continue_run/start_new_life/wipe_saves），只读 SV/F，不碰引擎。
+## 铁律：标题只经 Game 现有入口管理训练存档，只读 SV/F，不碰引擎。
+##       许可入口只设 open_reincarnation，不加载或新建训练局。
 ##       进出场景用 change_scene_to_file；进入标题即清 Game.main_ui 引用并复位 ui_flags。
 
 const UiKit := preload("res://scripts/ui/ui_kit.gd")
@@ -14,10 +15,13 @@ const GALLERY_ORDER: Array = [
 	"ordinary", "layoff", "smallJoy", "burnoutDead", "relapse", "zhuanke", "judge",
 ]
 const WHEEL_PERIOD := 28.0   # 转盘自转周期（秒/圈）
+const TITLE_GREEN := Color("216c4c")
+const PAPER_SECONDARY := Color("655b4d")
+const PAPER_GOLD := Color("795716")
 
 var has_save := false        # 盘上有 run 档
 var run_data: Dictionary = {}      # 只读快照（便签/确认弹层用）
-var meta_data: Dictionary = {}     # 只读快照（已历 N 世/图鉴用）
+var meta_data: Dictionary = {}     # 只读快照（训练轮次/图鉴/许可用）
 var wheel: Control
 var gallery_ids: Array = []        # 当前图鉴显示序（含解锁判定后的详情选中游标）
 var gallery_sel := 0               # 详情选中游标（对 gallery_ids 下标）
@@ -40,7 +44,7 @@ func _ready() -> void:
 	refresh_all()
 	# 主画面进入时主按钮获焦
 	var focus_btn: Button = get_node("BtnDock/Row/btn_continue") if has_save else get_node("BtnDock/Row/btn_new")
-	focus_btn.grab_focus.call_deferred()
+	focus_btn.grab_focus()
 
 
 func _process(delta: float) -> void:
@@ -72,7 +76,9 @@ func _save_time_line() -> String:
 	var t := FileAccess.get_modified_time(Game.SV.RUN_PATH)
 	if t <= 0:
 		return ""
-	var d := Time.get_datetime_dict_from_unix_time(t)
+	# 修（UI 审计 2026-12-29）：get_datetime_dict_from_unix_time 返回 UTC（实测 19:02 存档显示「11:02」），加本地时区偏移
+	var tz_min: int = int(Time.get_time_zone_from_system().get("bias", 0))   # 返回 {bias: 分钟, name}
+	var d := Time.get_datetime_dict_from_unix_time(t + tz_min * 60)
 	return "自动存档 %02d-%02d %02d:%02d" % [d.month, d.day, d.hour, d.minute]
 
 
@@ -123,14 +129,14 @@ func _build_main() -> void:
 	(chip.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_bottom = 4
 	UiKit.label(chip, "地府 · 满分系统　v%s" % ver, 13, UiKit.C_INK)
 
-	# 右上 chips：已历 N 世（N>0 才显示）+ 📖 玩法指南
+	# 右上 chips：已完成 N 轮训练（N>0 才显示）+ 📖 玩法指南
 	var chip_lives := UiKit.panel(self, "ChipLives", Vector2(0, 16), Vector2(0, 0))
 	var sb_l: StyleBoxFlat = chip_lives.get_theme_stylebox("panel")
 	sb_l.content_margin_left = 12
 	sb_l.content_margin_right = 12
 	sb_l.content_margin_top = 4
 	sb_l.content_margin_bottom = 4
-	UiKit.label(chip_lives, "已历 0 世", 13, UiKit.C_INK)
+	UiKit.label(chip_lives, "已完成 0 轮训练", 13, UiKit.C_INK)
 	var guide := UiKit.button(self, "📖 玩法指南", 13, UiKit.C_CARD, UiKit.C_INK, true)
 	guide.name = "btn_guide"
 	guide.position = Vector2(1120, 16)
@@ -158,8 +164,10 @@ func _build_main() -> void:
 	sub.add_theme_constant_override("outline_size", 0)
 
 	# 手写批注（110,300）楷体 23 旋转 -2°
-	var scrawl := UiKit.kai_label(self, "社畜猝死后\n被地府「满分系统」绑定——\n重开人生，从初一卷到高考。", 23, Color("3a352c"))
+	var scrawl := UiKit.kai_label(self, "社畜猝死后\n被地府「满分系统」绑定——\n模拟训练，从初一卷到高考。", 23, Color("3a352c"))
 	scrawl.name = "Scrawl"
+	scrawl.add_theme_constant_override("outline_size", 3)
+	scrawl.add_theme_color_override("font_outline_color", UiKit.C_CARD)
 	scrawl.position = Vector2(110, 300)
 	scrawl.size = Vector2(330, 130)
 	scrawl.rotation_degrees = -2.0
@@ -195,7 +203,7 @@ func _build_main() -> void:
 	tex.size = Vector2(300, 300)
 	wheel.add_child(tex)
 
-	# 在世档案便签（850,346）250×196 旋转 3° + 红图钉
+	# 训练档案便签（850,346）250×196 旋转 3° + 红图钉
 	# 图钉必须是纸卡的兄弟节点——PanelContainer 会把子节点拉伸进内容区（图钉会糊成全卡红块）
 	var note_wrap := Control.new()
 	note_wrap.name = "ArchiveNote"
@@ -221,7 +229,7 @@ func _build_main() -> void:
 	var nvb := VBoxContainer.new()
 	nvb.add_theme_constant_override("separation", 6)
 	note.add_child(nvb)
-	var nt := UiKit.title_label(nvb, "在世档案", 16, UiKit.C_GOLD_TX)
+	var nt := UiKit.title_label(nvb, "训练轮次", 16, UiKit.C_GOLD_TX)
 	nt.name = "LTitle"
 	var ni := UiKit.label(nvb, "", 14, UiKit.C_INK)
 	ni.name = "LInfo"
@@ -234,7 +242,6 @@ func _build_main() -> void:
 	# 无档空档案卡（850,346）250×196 旋转 3°（虚线观感：灰细边浅底）
 	var empty := UiKit.panel(self, "EmptyNote", Vector2(850, 346), Vector2(250, 196))
 	var esb: StyleBoxFlat = empty.get_theme_stylebox("panel")
-	esb.bg_color = Color(UiKit.C_CARD.r, UiKit.C_CARD.g, UiKit.C_CARD.b, 0.72)
 	esb.border_color = UiKit.C_GRAY
 	esb.set_border_width_all(2)
 	empty.rotation_degrees = 3.0
@@ -243,11 +250,11 @@ func _build_main() -> void:
 	evb.alignment = BoxContainer.ALIGNMENT_CENTER
 	evb.add_theme_constant_override("separation", 8)
 	empty.add_child(evb)
-	var e_icon := UiKit.label(evb, "📁", 34, UiKit.C_GOLD_TX)
+	var e_icon := UiKit.label(evb, "📁", 34, PAPER_GOLD)
 	e_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var e1 := UiKit.title_label(evb, "暂无在世档案", 16, UiKit.C_INK)
+	var e1 := UiKit.title_label(evb, "暂无进行中的训练", 16, UiKit.C_INK)
 	e1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var e2 := UiKit.label(evb, "绑定系统，开始第一世", 12, UiKit.C_GRAY)
+	var e2 := UiKit.label(evb, "绑定系统，开始模拟训练", 12, PAPER_SECONDARY)
 	e2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 	# 底部按钮坞（0,624）1280×96 墨底
@@ -260,12 +267,20 @@ func _build_main() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	dock.add_child(row)
-	var b_cont := UiKit.button(row, "▶ 继续上一世", 18, UiKit.C_GREEN, UiKit.C_CARD, true)
+	var b_cont := UiKit.button(row, "▶ 继续人生", 18, TITLE_GREEN, UiKit.C_CARD, true)
 	b_cont.name = "btn_continue"
+	var disabled_style: StyleBoxFlat = b_cont.get_theme_stylebox("disabled")
+	disabled_style.bg_color = Color("403d36")
+	disabled_style.border_color = Color("625b50")
+	b_cont.add_theme_color_override("font_disabled_color", UiKit.C_DIM_FG)
 	b_cont.pressed.connect(_on_continue)
-	var b_new := UiKit.button(row, "系统绑定 · 开始新一世", 18, UiKit.C_RED, UiKit.C_CARD, true)
+	var b_new := UiKit.button(row, "系统绑定 · 开始模拟训练", 18, UiKit.C_RED, UiKit.C_CARD, true)
 	b_new.name = "btn_new"
 	b_new.pressed.connect(_on_new_life)
+	var b_cert := UiKit.button(row, "领取轮回许可", 16, UiKit.C_CARD, PAPER_GOLD, true)
+	b_cert.name = "btn_certificate"
+	b_cert.hide()
+	b_cert.pressed.connect(_on_open_certificate)
 	var b_gal := UiKit.button(row, "结局图鉴 · 0/13", 16, UiKit.C_NAVY, UiKit.C_CARD, true)
 	b_gal.name = "btn_gallery"
 	b_gal.pressed.connect(_open_gallery)
@@ -275,7 +290,7 @@ func _build_main() -> void:
 	var b_quit := UiKit.button(row, "退出", 16, Color("3d372d"), UiKit.C_DIM_FG, true)
 	b_quit.name = "btn_quit"
 	b_quit.pressed.connect(func(): get_tree().quit())
-	for b in [b_cont, b_new, b_gal, b_set, b_quit]:
+	for b in [b_cont, b_new, b_cert, b_gal, b_set, b_quit]:
 		b.pressed.connect(_sfx.bind("ui_click"))
 
 
@@ -284,7 +299,7 @@ func _refresh_header() -> void:
 	var chip: Control = get_node("ChipLives")
 	if (lives as Array).size() > 0:
 		chip.visible = true
-		(chip.get_node_in_children("Label") if chip.has_node("Label") else _chip_label(chip)).text = "已历 %d 世" % (lives as Array).size()
+		(chip.get_node_in_children("Label") if chip.has_node("Label") else _chip_label(chip)).text = "已完成 %d 轮训练" % lives.size()
 	else:
 		chip.visible = false
 	get_node("ChipLives").position = Vector2(1280 - 16 - (chip.get_combined_minimum_size().x if chip.visible else 0) - 170, 16)
@@ -303,39 +318,40 @@ func _refresh_notes() -> void:
 	note.visible = has_save
 	empty.visible = not has_save
 	if has_save:
-		var life_n := int(float(meta_data.get("life", 1)))
-		(note.get_meta("title") as Label).text = "在世档案 · 第 %d 世" % life_n
+		var round_n := int(float(meta_data.get("life", 1)))
+		(note.get_meta("title") as Label).text = "训练轮次 · 第 %d 轮" % round_n
 		var hab_n := (run_data.get("habits") as Array).size() if run_data.get("habits") is Array else 0
 		var met_n := (run_data.get("methods") as Array).size() if run_data.get("methods") is Array else 0
 		(note.get_meta("info") as Label).text = "%s\n积分 %d · 习惯 %d · 方法 %d" % [_stage_line(), int(float(run_data.get("sp", 0))), hab_n, met_n]
 		(note.get_meta("save") as Label).text = _save_time_line()
 
 
+func _training_certificate() -> Dictionary:
+	var certificate: Variant = meta_data.get("trainingCertificate")
+	return certificate if certificate is Dictionary else {}
+
+
 func _refresh_dock() -> void:
 	var cont: Button = get_node("BtnDock/Row/btn_continue")
 	var newb: Button = get_node("BtnDock/Row/btn_new")
+	var cert: Button = get_node("BtnDock/Row/btn_certificate")
 	var gal: Button = get_node("BtnDock/Row/btn_gallery")
-	var k := _gallery_unlocked_n()
-	gal.text = "结局图鉴 · %d/13" % k
-	if has_save:
-		cont.disabled = false
-		cont.text = "▶ 继续上一世"
-		newb.text = "系统绑定 · 开始新一世"
-		# 有档序：继续 / 新一世 / 图鉴 / 设置 / 退出
-		_dock_order(["btn_continue", "btn_new", "btn_gallery", "btn_settings", "btn_quit"])
-	else:
-		cont.disabled = true
-		cont.text = "继续上一世"
-		newb.text = "系统绑定 · 开始新一世"
-		# 无档序：新一世（绿主）/ 继续（灰禁用）/ 图鉴 / 设置 / 退出
-		_dock_order(["btn_new", "btn_continue", "btn_gallery", "btn_settings", "btn_quit"])
-		# 主按钮态换色（无档：新一世=绿主按钮）
-		var sb: StyleBoxFlat = newb.get_theme_stylebox("normal")
-		sb.bg_color = UiKit.C_GREEN
-		var sbh: StyleBoxFlat = newb.get_theme_stylebox("hover")
-		sbh.bg_color = UiKit.C_GREEN.lightened(0.10)
-		var sbp: StyleBoxFlat = newb.get_theme_stylebox("pressed")
-		sbp.bg_color = UiKit.C_GREEN.darkened(0.12)
+	gal.text = "结局图鉴 · %d/13" % _gallery_unlocked_n()
+	var certificate := _training_certificate()
+	cert.visible = not certificate.is_empty()
+	cert.text = "查看轮回许可" if certificate.get("claimed", false) else "领取轮回许可"
+	cont.disabled = not has_save
+	cont.text = "▶ 继续人生" if has_save else "继续人生"
+	var order := ["btn_continue", "btn_new"] if has_save else ["btn_new", "btn_continue"]
+	order.append_array(["btn_certificate", "btn_gallery", "btn_settings", "btn_quit"])
+	_dock_order(order)
+	var new_bg := UiKit.C_RED if has_save else TITLE_GREEN
+	var sb: StyleBoxFlat = newb.get_theme_stylebox("normal")
+	sb.bg_color = new_bg
+	var sbh: StyleBoxFlat = newb.get_theme_stylebox("hover")
+	sbh.bg_color = new_bg.lightened(0.10)
+	var sbp: StyleBoxFlat = newb.get_theme_stylebox("pressed")
+	sbp.bg_color = new_bg.darkened(0.12)
 
 
 func _dock_order(names: Array) -> void:
@@ -357,16 +373,20 @@ func _on_continue() -> void:
 		refresh_all()
 
 
+func _on_open_certificate() -> void:
+	if _training_certificate().is_empty():
+		return
+	Game.open_reincarnation = true
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
 func _on_new_life() -> void:
 	if has_save:
 		# 有档 → 先确认（覆盖警告）
 		var cf: Control = get_node("ConfirmNew")
-		var life_n := int(float(meta_data.get("life", 1)))
-		if str(run_data.get("phase")) == "story":
-			(cf.get_meta("info") as Label).text = "第 %d 世（序章）还没走完。\n新开一世会覆盖当前自动存档；跨世进度与结局图鉴保留。" % life_n
-		else:
-			(cf.get_meta("info") as Label).text = "第 %d 世（%s）还没走完。\n新开一世会覆盖当前自动存档；跨世进度与结局图鉴保留。" % [life_n, _stage_line()]
-		cf.visible = true
+		var round_n := int(float(meta_data.get("life", 1)))
+		(cf.get_meta("info") as Label).text = "第 %d 轮训练（%s）尚未完成。\n新开训练会覆盖当前自动存档；累计进度与结局图鉴保留。" % [round_n, _stage_line()]
+		_show_modal(cf, get_node("BtnDock/Row/btn_new"))
 	else:
 		Game.start_new_life()
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
@@ -377,40 +397,65 @@ func _sfx(key: String) -> void:
 	UiKit.play_sfx(sfx_streams, key)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		var key: int = (event as InputEventKey).keycode
-		if key == KEY_F11:
-			Game.SET.set_fullscreen(not Game.SET.fullscreen)
+func _show_modal(layer: Control, opener: Control) -> void:
+	layer.set_meta("opener", opener)
+	layer.show()
+	UiKit.focus_modal(layer)
+
+
+func _close_modal(layer: Control) -> void:
+	layer.hide()
+	var opener: Control = layer.get_meta("opener", null)
+	if is_instance_valid(opener) and opener.is_visible_in_tree():
+		opener.grab_focus()
+
+
+func _active_modal() -> Control:
+	# 清档确认关闭后，设置页仍在。
+	for layer_name in [&"ConfirmNew", &"WipeConfirm", &"GuideLayer", &"SettingsLayer", &"GalleryLayer"]:
+		var layer: Control = get_node_or_null(NodePath(layer_name))
+		if layer != null and layer.is_visible_in_tree():
+			return layer
+	return null
+
+
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not event.pressed:
+		return
+	var key: Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
+	# 在 GUI 消费按键前拦截，图鉴方向键首按与重复走同一路径。
+	if key == KEY_F11:
+		get_viewport().set_input_as_handled()
+		if not event.echo:
+			_set_fullscreen(not Game.SET.fullscreen)
+		return
+	var layer := _active_modal()
+	if layer == null:
+		return
+	match key:
+		KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
-			return
-		if key == KEY_ESCAPE:
-			# 层级：确认弹层 > 设置内清档确认 > 图鉴/设置/指南
-			for nm in ["ConfirmNew", "WipeConfirm"]:
-				var cf: Control = get_node_or_null(NodePath(nm))
-				if cf != null and cf.visible:
-					(cf.get_meta("cancel") as Button).pressed.emit()
-					get_viewport().set_input_as_handled()
-					return
-			for nm in ["GalleryLayer", "SettingsLayer", "GuideLayer"]:
-				var gl: Control = get_node_or_null(NodePath(nm))
-				if gl != null and gl.visible:
-					gl.visible = false
-					get_viewport().set_input_as_handled()
-					return
-	elif event is InputEventKey and event.pressed and get_node("GalleryLayer").visible:
-		var key2: int = (event as InputEventKey).keycode
-		if key2 == KEY_LEFT:
-			_gallery_move(-1)
+			if not event.echo:
+				_close_modal(layer)
+		KEY_TAB:
 			get_viewport().set_input_as_handled()
-		elif key2 == KEY_RIGHT:
-			_gallery_move(1)
+			UiKit.focus_modal(layer, -1 if event.shift_pressed else 1)
+		KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN:
+			UiKit.focus_modal(layer)
+			var horizontal := key == KEY_LEFT or key == KEY_RIGHT
+			# 音量滑杆保留原生左右键，其余方向键不能穿透到下层按钮。
+			if horizontal and get_viewport().gui_get_focus_owner() is HSlider:
+				return
 			get_viewport().set_input_as_handled()
+			if horizontal and layer.name == &"GalleryLayer":
+				_gallery_move(-1 if key == KEY_LEFT else 1)
+			else:
+				UiKit.focus_modal(layer, -1 if key == KEY_LEFT or key == KEY_UP else 1)
 
 
 # ============ 新开确认 ============
 func _build_confirm_new() -> void:
-	var r := UiKit.confirm_overlay(self, "ConfirmNew", "新开一世？",
+	var r := UiKit.confirm_overlay(self, "ConfirmNew", "开始新一轮模拟训练？",
 		"", "⚠ 单存档：覆盖后无法找回", "确认新开")
 	var layer: Control = r.layer
 	layer.set_meta("info", r.info)
@@ -420,7 +465,7 @@ func _build_confirm_new() -> void:
 		layer.visible = false
 		Game.start_new_life()
 		get_tree().change_scene_to_file("res://scenes/main.tscn"))
-	(r.cancel as Button).pressed.connect(func(): layer.visible = false)
+	(r.cancel as Button).pressed.connect(_close_modal.bind(layer))
 
 
 # ============ 结局图鉴 ============
@@ -466,7 +511,7 @@ func _build_gallery() -> void:
 	var top := _ink_bar(layer, "Top", Vector2(0, 0), Vector2(1280, 60))
 	var back := UiKit.button(top, "← 返回", 15, UiKit.C_BTN_DARK, UiKit.C_FG_LIGHT, true)
 	back.position = Vector2(12, 8)
-	back.pressed.connect(func(): layer.visible = false)
+	back.pressed.connect(_close_modal.bind(layer))
 	UiKit.title_label(top, "结局图鉴", 20, UiKit.C_FG_LIGHT).position = Vector2(120, 14)
 	var prog := UiKit.label(top, "已收集 0 / 13", 15, UiKit.C_GOLD_HI)
 	prog.position = Vector2(930, 18)
@@ -485,7 +530,7 @@ func _build_gallery() -> void:
 	# 底提示条
 	var foot := _ink_bar(layer, "Foot", Vector2(0, 684), Vector2(1280, 36))
 	UiKit.label(foot, "← → 切换条目　Esc 返回标题", 12, UiKit.C_DIM_FG).position = Vector2(16, 6)
-	UiKit.label(foot, "图鉴跨世保留 · 重复达成计入次数", 12, UiKit.C_GOLD_TX).position = Vector2(1020, 6)
+	UiKit.label(foot, "图鉴跨轮次保留 · 重复达成计入次数", 12, UiKit.C_GOLD_HI).position = Vector2(1020, 6)
 	# 网格 5 列（格 156×168）
 	var grid := GridContainer.new()
 	grid.name = "Grid"
@@ -539,16 +584,16 @@ func _build_cell(layer: Control, id: String, unlocked: bool, hidden_card: bool, 
 	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var nm := UiKit.title_label(vb, str(ed.get("name", id)) if unlocked else ("隐藏结局" if hidden_card else "未达成"), 14, UiKit.C_INK)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var stars_l := UiKit.label(vb, UiKit.stars(int(float(ed.get("rank", 0)))) if unlocked else "", 11, UiKit.C_GOLD_TX)
+	var stars_l := UiKit.label(vb, UiKit.stars(int(float(ed.get("rank", 0)))) if unlocked else "", 11, PAPER_GOLD)
 	stars_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var cond_l := UiKit.label(vb, "", 10, UiKit.C_GRAY)
+	var cond_l := UiKit.label(vb, "", 10, PAPER_SECONDARY)
 	cond_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cond_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cond_l.custom_minimum_size = Vector2(136, 0)
 	if unlocked:
-		cond_l.text = "首次 第 %d 世 · 达成 ×%d" % [int(rec.first), int(rec.times)]
+		cond_l.text = "首次 第 %d 轮 · 达成 ×%d" % [int(rec.first), int(rec.times)]
 	else:
-		cond_l.text = "多世重开，让判官记住你的名字" if hidden_card else str(ed.get("cond", ""))
+		cond_l.text = "多轮训练，让判官记住你的名字" if hidden_card else str(ed.get("cond", ""))
 	cell.set_meta("id", id)
 	cell.set_meta("unlocked", unlocked)
 	cell.set_meta("hidden", hidden_card)
@@ -583,11 +628,11 @@ func _build_detail(detail: Control) -> void:
 	bsb.content_margin_right = 10
 	bsb.content_margin_top = 3
 	bsb.content_margin_bottom = 3
-	var b_label := UiKit.label(badge, "", 13, UiKit.C_GOLD_TX)
+	var b_label := UiKit.label(badge, "", 13, PAPER_GOLD)
 	b_label.name = "DStamp"
-	var d_stars := UiKit.label(vb, "", 13, UiKit.C_GOLD_TX)
+	var d_stars := UiKit.label(vb, "", 13, PAPER_GOLD)
 	d_stars.name = "DStars"
-	var d_stat := UiKit.label(vb, "", 12, UiKit.C_GRAY)
+	var d_stat := UiKit.label(vb, "", 12, PAPER_SECONDARY)
 	d_stat.name = "DStat"
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -673,16 +718,16 @@ func _select(id: String) -> void:
 	for c in body.get_children():
 		c.free()
 	if unlocked:
-		stat.text = "首次达成 第 %d 世 · 最高 %d 分 · 最近 第 %d 世" % [int(rec.first), int(rec.best), int(rec.last)]
+		stat.text = "首次达成 第 %d 轮 · 最高 %d 分 · 最近 第 %d 轮" % [int(rec.first), int(rec.best), int(rec.last)]
 		_section_block(body, "达成条件", str(ed.get("cond", "")))
-		_section_block(body, "这一世", str(ed.get("text", "")))
+		_section_block(body, "本轮训练", str(ed.get("text", "")))
 		_section_block(body, "前世对照", str(ed.get("past", "")))
 		var beats: Array = ed.get("epilogue", {}).get("beats", []) if ed.get("epilogue") is Dictionary else []
 		_section_block(body, "判官尾声", str(beats[0]) if not beats.is_empty() else "")
 	else:
 		stat.text = ""
-		_section_block(body, "达成条件", str(ed.get("cond", "")) if id != "judge" else "多世重开，让判官记住你的名字")
-		UiKit.label(body, "尚未达成——再去走一世", 12, UiKit.C_GRAY)
+		_section_block(body, "达成条件", str(ed.get("cond", "")) if id != "judge" else "多轮训练，让判官记住你的名字")
+		UiKit.label(body, "尚未达成，再试一轮训练", 12, PAPER_SECONDARY)
 
 
 func _gallery_move(dir: int) -> void:
@@ -696,7 +741,7 @@ func _gallery_move(dir: int) -> void:
 
 func _open_gallery() -> void:
 	_refresh_gallery()
-	get_node("GalleryLayer").visible = true
+	_show_modal(get_node("GalleryLayer"), get_node("BtnDock/Row/btn_gallery"))
 
 
 # ============ 设置 ============
@@ -711,7 +756,7 @@ func _build_settings() -> void:
 	var top := _ink_bar(layer, "Top", Vector2(0, 0), Vector2(1280, 60))
 	var back := UiKit.button(top, "← 返回", 15, UiKit.C_BTN_DARK, UiKit.C_FG_LIGHT, true)
 	back.position = Vector2(12, 8)
-	back.pressed.connect(func(): layer.visible = false)
+	back.pressed.connect(_close_modal.bind(layer))
 	UiKit.title_label(top, "设置", 20, UiKit.C_FG_LIGHT).position = Vector2(120, 14)
 	UiKit.label(top, "改动即时生效 · 自动保存", 13, UiKit.C_GOLD_HI).position = Vector2(1074, 18)
 	var foot := _ink_bar(layer, "Foot", Vector2(0, 684), Vector2(1280, 36))
@@ -764,7 +809,7 @@ func _build_settings() -> void:
 	var check := CheckButton.new()
 	check.button_pressed = Game.SET.fullscreen
 	row_f.add_child(check)
-	check.toggled.connect(func(on: bool): Game.SET.set_fullscreen(on))
+	check.toggled.connect(_set_fullscreen)
 	# 系统入口（meta.uiPro 二段）
 	var row_u := HBoxContainer.new()
 	row_u.add_theme_constant_override("separation", 14)
@@ -772,8 +817,8 @@ func _build_settings() -> void:
 	var u_vb := VBoxContainer.new()
 	u_vb.custom_minimum_size = Vector2(150, 0)
 	row_u.add_child(u_vb)
-	UiKit.label(u_vb, "⏱ 系统入口", 16, UiKit.C_INK)
-	UiKit.label(u_vb, "底栏功能第一世先藏一部分", 11, UiKit.C_GRAY)
+	UiKit.label(u_vb, "⏱ 功能显示", 16, UiKit.C_INK)   # 审计：原「系统入口」与右侧「渐进解锁/全部显示」开关文不对题
+	UiKit.label(u_vb, "首轮训练先隐藏部分高级功能（如抽取卡）", 12, UiKit.C_GRAY)
 	var usp = Control.new()
 	usp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row_u.add_child(usp)
@@ -801,27 +846,28 @@ func _build_settings() -> void:
 	var wsp = Control.new()
 	wsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row_w.add_child(wsp)
-	UiKit.label(row_w, "删除在世档案和全部跨世进度（含结局图鉴），不可恢复", 11, UiKit.C_GRAY)
+	UiKit.label(row_w, "删除训练存档、累计进度、结局图鉴和轮回许可，不可恢复", 11, UiKit.C_GRAY)
 	var wipe := UiKit.button(row_w, "清除…", 14, UiKit.C_CARD, UiKit.C_RED, true)
 	wipe.name = "btn_wipe"
 	# 清档确认
 	var wr := UiKit.confirm_overlay(self, "WipeConfirm", "清除存档？",
-		"将删除在世档案和全部跨世进度（含结局图鉴），不可恢复。", "⚠ 不可恢复", "确认清除")
+		"将删除训练存档、累计进度、结局图鉴和轮回许可，不可恢复。", "⚠ 不可恢复", "确认清除")
 	var wlayer: Control = wr.layer
 	wlayer.set_meta("cancel", wr.cancel)
 	wlayer.set_meta("ok", wr.ok)
 	(wr.ok as Button).pressed.connect(func():
-		wlayer.visible = false
 		Game.wipe_saves()
-		refresh_all())
-	(wr.cancel as Button).pressed.connect(func(): wlayer.visible = false)
-	wipe.pressed.connect(func(): wlayer.visible = true)
+		refresh_all()
+		_close_modal(wlayer))
+	(wr.cancel as Button).pressed.connect(_close_modal.bind(wlayer))
+	wipe.pressed.connect(_show_modal.bind(wlayer, wipe))
 	# 恢复默认：只重置音量与全屏，不动 uiPro；同步控件
 	reset.pressed.connect(func():
 		Game.SET.reset_audio_video()
-		slider.value = Game.SET.volume
+		slider.set_value_no_signal(Game.SET.volume)
 		vol_tx.text = "%d%%" % Game.SET.volume
-		check.button_pressed = Game.SET.fullscreen)
+		_sync_fullscreen())
+	layer.move_child(foot, -1)
 	layer.set_meta("volume", slider)
 	layer.set_meta("fullscreen", check)
 	layer.set_meta("wipe", wipe)
@@ -842,7 +888,19 @@ func _seg_sb(bg: Color) -> StyleBoxFlat:
 
 
 func _open_settings() -> void:
-	get_node("SettingsLayer").visible = true
+	_sync_fullscreen()
+	_show_modal(get_node("SettingsLayer"), get_node("BtnDock/Row/btn_settings"))
+
+
+func _set_fullscreen(on: bool) -> void:
+	Game.SET.set_fullscreen(on)
+	_sync_fullscreen()
+
+
+func _sync_fullscreen() -> void:
+	var layer: Control = get_node("SettingsLayer")
+	var check: CheckButton = layer.get_meta("fullscreen")
+	check.set_pressed_no_signal(Game.SET.fullscreen)
 
 
 # ============ 玩法指南（正文与局内 ⚙系统 RulesLayer 逐字同源） ============
@@ -857,11 +915,13 @@ func _build_guide() -> void:
 	var top := _ink_bar(layer, "Top", Vector2(0, 0), Vector2(1280, 60))
 	var back := UiKit.button(top, "← 返回", 15, UiKit.C_BTN_DARK, UiKit.C_FG_LIGHT, true)
 	back.position = Vector2(12, 8)
-	back.pressed.connect(func(): layer.visible = false)
+	back.pressed.connect(_close_modal.bind(layer))
 	UiKit.title_label(top, "玩法指南", 20, UiKit.C_FG_LIGHT).position = Vector2(120, 14)
 	# 纸卡 + 滚动正文（样式同局内：节标题 15 砖红 / 正文 12 / 表格行「k　v」）
 	var card := PanelContainer.new()
-	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# 修（UI 审计 2026-12-29）：原 FULL_RECT 锚点 + 手动 size——建卡时父层尺寸未就绪，offset 按零宽算，入场后卡片被撑成
+	# 2380×1426（滚动区 1295px 高、屏幕上只见 610px）→ 第七节以后永远滚不到、长行被屏幕右缘截断。改左上角锚点 + 绝对尺寸
+	card.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	card.position = Vector2(90, 74)
 	card.size = Vector2(1100, 632)
 	var sb := StyleBoxFlat.new()
@@ -875,7 +935,7 @@ func _build_guide() -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
 	card.add_child(vb)
-	UiKit.label(vb, "《重开人生：转盘逆袭》PC 版 1.0 · 初一到高三 5 学段 · 每世约 12–15 分钟 · 13 种结局 · 学段资产跨世继承", 12, UiKit.C_GRAY)
+	UiKit.label(vb, "《重开人生：转盘逆袭》PC 版 1.0 · 初一到高三 5 学段 · 每轮训练约 12–15 分钟 · 13 种结局 · 学段资产跨轮次继承", 12, UiKit.C_GRAY)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(scroll)
@@ -903,4 +963,4 @@ func _build_guide() -> void:
 
 
 func _open_guide() -> void:
-	get_node("GuideLayer").visible = true
+	_show_modal(get_node("GuideLayer"), get_node("btn_guide"))
