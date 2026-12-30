@@ -698,6 +698,44 @@ func choose_option(choice_id: String) -> Dictionary:
 	return r
 
 
+## V12 批 2 §15.1.2：冲动卡应对（UI 弹层选项路由；未应对=压一天，天结心情 -1）
+func choose_impulse(opt_idx: int) -> Dictionary:
+	var r: Dictionary = F.apply_impulse(state, opt_idx)
+	if r.get("ok"):
+		SV.save_run(state)
+		state_changed.emit()
+	return r
+
+
+## V12 批 2 托管双层级（T2.11 瘦身版）：普通日连续「天结+推进」直至决策点或天数用尽；
+## 决策日（周事件选项/冲动卡未应对）自动停下弹层——由玩家处置后继续。
+## 确定性：只走 settle_round/next_round 引擎序列（同 rng 流），不替玩家做改位/加转/抽卡等主动操作（D9 断言锚）。
+func run_autoplay(max_days: int = 5) -> Dictionary:
+	var moved := 0
+	var stopped := ""
+	for n in range(int(max_days)):
+		# 决策点检查：周事件/联动候选待选、冲动卡待应对
+		var pend = state.get("pendingChoiceOptions")
+		if pend is Dictionary and not (pend as Dictionary).is_empty():
+			stopped = str(pend.get("id", "choice"))
+			break
+		var ic: Dictionary = state.get("impulseChoice") if state.get("impulseChoice") is Dictionary else {}
+		if not ic.is_empty() and ic.get("chosen") == null:
+			stopped = "impulse"
+			break
+		if state.get("settled") != true:
+			if not settle_current_round():
+				stopped = "settle_fail"
+				break
+			moved += 1
+			continue
+		if not next_round():
+			stopped = "advance_fail"
+			break
+		moved += 1
+	return {"ok": stopped != "settle_fail" and stopped != "advance_fail", "moved": moved, "stopped": stopped}
+
+
 ## V11 R11-3：进入补考局（UI 调用）
 func start_makeup() -> Array:
 	var evs: Array = F.start_makeup_exam(state, rng)

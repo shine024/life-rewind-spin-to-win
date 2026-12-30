@@ -10,7 +10,11 @@ const ParityScript := preload("res://scripts/parity.gd")
 func _initialize() -> void:
 	var runs := 200
 	var policy := ""
+	var offset := 0 # 分段复测用:seed 偏移(seed=5000+(offset+i)*91)——2000 档拆 4 段绕后台 30 分钟上限
 	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("o") and int(arg.substr(1)) >= 0:
+			offset = int(arg.substr(1))
+			continue
 		var n := int(arg)
 		if n > 0:
 			runs = n
@@ -30,7 +34,7 @@ func _initialize() -> void:
 		var life_scores: Array = []
 		var habits_n: Array = []
 		for i in range(runs):
-			var r: Dictionary = par.play_life(5000 + i * 91, pol)
+			var r: Dictionary = par.play_life(5000 + (offset + i) * 91, pol)
 			retained_total += float(r.retainedTotal)
 			if r.ending != null and not r.ending.is_empty():
 				var e: Dictionary = r.ending

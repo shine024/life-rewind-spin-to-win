@@ -139,7 +139,7 @@ const SUBJECT_BASE_GRANT := 5.0 # M2：每学段开学每科基础保底经验�
 const OVERFLOW_REVIEW_RATE := 0.05 # M2：单科积累超 S 线(730)溢出部分→评价分转化率（转化不扣经验）；B37 再平衡 0.1→0.05：评价分通胀减半，装备购买反馈减弱
 const EXTRA_SPIN_REVIEW_COST := 8.0 # M1/M3：付费加转评价分单价（免费 1 次→重摇券→评价分）
 const EXTRA_SPIN_PAID_CAP := 2 # M1：每周付费加转上限
-const SPIN_LINK_PERIOD := 3 # M1/M4：转盘联动窗口周期（每 3 次转盘检查一次组合）
+const SPIN_LINK_PERIOD := 15 # M1/M4：转盘联动窗口周期——V12 批 2 重参 3→15（§15.1.1 #9：大件 5-8 次/世≈每学期 1 次；日循环 12-25 转/周下 3 转一查=弹层轰炸）+周 cap 2（_check_link_pick/linkPickWeekCount）
 const LINK_REVIEW_REWARD := 4.0 # M4：联动候选「表现加分」额度
 const REVIEW_PRICES := { # M3：评价分商品价签（装备/扩容/学霸笔记/春游；≈原积分价 ÷6；data 字节门不动，价签在引擎侧）
 	# B37 再平衡：×2 试探过冲（smart 985 带塌缩/ordinary 50.2% 更糟）——回 ÷6 基准，经济取舍敏感性由 i2 探针数据存证
@@ -154,7 +154,7 @@ const REVIEW_PRICES := { # M3：评价分商品价签（装备/扩容/学霸笔�
 }
 
 const HABIT_START_POOL := ["listen", "listen", "homework", "roughhouse", "daydream"]
-const EXAM_START_POOL := ["review", "review", "check", "focus", "guess", "nervous", "skip"]
+const EXAM_START_POOL := ["review", "review", "answer", "answer", "check", "focus", "guess", "nervous", "skip"] # V12 批 2 B 档：+answer 答题（两层模型层 1 状态标记——未解→已解；开局池 9 张保答题供给）
 const BASE_PLAY_IDS := ["play", "daze", "chat"]
 const STAT_KEYS := ["stamina", "brain", "mood", "stress", "efficiency"]
 const SENIOR_IDS := ["senior_y1", "senior_y2", "senior_y3"]
@@ -176,7 +176,111 @@ const BAG_LEVELS := [
 ]
 const INIT_STATS := {"stamina": 60.0, "brain": 50.0, "mood": 60.0, "stress": 40.0, "efficiency": 50.0}
 const BEHAVIOR_OFFER_W := {"listen": 18.0, "homework": 18.0, "handup": 16.0, "sleep": 14.0, "notes": 14.0, "morning": 14.0, "eveningReview": 12.0, "preview": 12.0, "roughhouse": 11.0, "daydream": 11.0, "chatBeh": 11.0}
-const ANSWER_OFFER_W := {"review": 18.0, "check": 16.0, "focus": 16.0, "guess": 10.0, "nervous": 10.0, "skip": 6.0}
+const ANSWER_OFFER_W := {"review": 18.0, "answer": 14.0, "check": 16.0, "focus": 16.0, "guess": 10.0, "nervous": 10.0, "skip": 6.0} # V12 批 2：+answer 答题牌（B 档两层模型）
+const ANSWER_POOL_START_N := 9 # 考试局开局手牌池张数（=EXAM_START_POOL.size()；批 2 B 档 +answer 后 7→9）
+
+# ============ V12 批 2：放置系统+习惯盘内+考试 B 档（§15.1/§15.2/§15.4/§15.11 终稿） ============
+const HABIT_ABSORB := {1: 1, 2: 2, 3: 3} # §15.2.4A 习惯 Lv→每日产惯性卡张数=吸收空白格数（每日型；产能=吸收，HABIT_CARD_CADENCE 退役）
+const WEEKLY_HABIT_DEPTH := 2.5 # §15.4 周题型大卡深耕系数（单次效果=每日型基值×2.5）
+const HABIT_CADENCE_WEEKLY := ["review", "timemanage", "exercise", "digitalDetox"] # §15.4 周题型（错题复盘/时间管理/运动/数字排毒——每周起效 Lv 次；nap 午休=每日型）
+const LINK_BOOST_PER_LV := 0.12 # §15.2.4C 惯性卡效果联动：每级 +12%（佩戴亲和方法最高 Lv）
+const LINK_BOOST_CAP := 0.6 # §15.2.4C 联动封顶 +60%（Lv5）
+const HABIT_METHOD_LINK := { # §15.2.4C 习惯→亲和方法映射（首批草案；批 3 校准；空表=无联动 ×1.0）
+	"listen": ["pomodoro"],
+	"homework": ["polya"],
+	"handup": ["feynman"],
+	"sleep": [],
+	"notes": ["cornell"],
+	"morning": ["kewai", "ebbinghaus"],
+	"eveningReview": ["cuotiben"],
+	"preview": ["morning"],
+	"timemanage": ["pomodoro", "mubiao"],
+	"review": ["metacog", "cuotiben"],
+	"exercise": ["pomodoro"],
+	"nap": ["pomodoro"],
+	"digitalDetox": ["pomodoro"],
+}
+const HABIT_ABSORB_GAIN := { # §15.2.4D 吸收格基值（守恒换算：原 habit_fx 全局乘区退役→格产 flat；锚=Lv2 每日型习惯每日产 2 格×基值≈V11 habit_fx 日等效 ×4-5% 量级；批 3 校准旋钮）
+	"listen": {"exp": 1.2, "subj": []}, # 专注听讲：全科均摊（当期在修科）
+	"homework": {"exp": 1.5, "subj": ["chinese", "math", "english"]}, # 今日事今日毕：核心科
+	"handup": {"exp": 1.2, "subj": ["math"], "think": 0.15},
+	"sleep": {"stats": {"stamina": 0.5, "stress": -0.5}, "subj": []}, # 状态类：吸收=作息占满空白
+	"notes": {"exp": 1.2, "subj": []},
+	"morning": {"exp": 1.5, "subj": ["chinese", "english"]}, # 晨读：语英
+	"eveningReview": {"exp": 1.2, "subj": []},
+	"preview": {"exp": 1.2, "subj": []},
+	"timemanage": {"exp": 1.2, "subj": []}, # 周题型大卡
+	"review": {"exp": 1.6, "subj": []}, # 周题型大卡（错题复盘：自习语义）
+	"exercise": {"stats": {"stamina": 0.8, "stress": -0.8}, "subj": []}, # 周题型大卡
+	"nap": {"stats": {"brain": 0.5, "mood": 0.3}, "subj": []},
+	"digitalDetox": {"stats": {"efficiency": 0.8}, "subj": []}, # 周题型大卡
+}
+const HABIT_ABSORB_ADJ := 0.2 # 吸收格邻接加成/格（关联科邻接课时；behavior_interactions 既有 0.2×tier 同源）
+const WEEKLY_HABIT_GRACE := 3 # 周题型保底：连续 3 天未出→下次必出（§15.1.1 #4 念头池保底权重）
+const WEEKLY_HABIT_RATE := 0.35 # 周题型每日产出判定率（随机分布周内+保底）
+const BLANK_CELLS := 5 # §15.2.1 日盘空白时间格（习惯作用空间；无冲动日 +1 保持 25 格恒定）
+const STATE_CELL_IDX := [0, 24] # §15.2.3 状态格固定两角 r0c0/r4c4（零 rng 读盘稳定）
+const STATE_CELL_MAP := { # §15.2.3 昨日快照→今日状态格（零 rng；判定顺序自上而下取首个命中；fx 见 compute_daily 状态格段）
+	"vigor": {"name": "元气", "icon": "✨", "cond": "mood>=70&stamina>=60", "fx": "adjExpPct5"},
+	"tired": {"name": "疲惫", "icon": "😴", "cond": "stamina<30", "fx": "adjExpX095"},
+	"anxious": {"name": "焦虑", "icon": "😖", "cond": "stress>60", "fx": "impulseRate15"},
+	"calm": {"name": "平静", "icon": "☀️", "cond": "else", "fx": ""},
+	"warm": {"name": "暖", "icon": "😊", "cond": "unionBond", "fx": "mood+1"},
+}
+const IMPULSE_RATE := 0.35 # §15.1.2 冲动盲盒每日入手率
+const IMPULSE_COOL_MULT := 0.3 # 连续 2 天入手→次日入手率 ×0.3（盲盒疲劳冷却；批 2 口径登记）
+const IMPULSE_POOL := { # §15.1.2 冲动盲盒池首批 8 条（weighted rng；应对选项 fx 天结落账）
+	"buddyBall": {"name": "同学约球", "icon": "🏀", "w": 3.0, "kind": "机会", "options": [
+		{"label": "去", "desc": "心情 +4 / 体力 -3", "fx": {"mood": 4.0, "stamina": -3.0}},
+		{"label": "婉拒", "desc": "思考 +1", "fx": {"think": 1.0}}]},
+	"libNews": {"name": "图书馆新书到", "icon": "📚", "w": 2.0, "kind": "机会", "options": [
+		{"label": "去", "desc": "语文课今日 ×1.1", "fx": {"chineseMult": 1.1}},
+		{"label": "错过", "desc": "无", "fx": {}}]},
+	"contestMsg": {"name": "竞赛报名截止提醒", "icon": "🏆", "w": 1.0, "kind": "机会", "options": [
+		{"label": "报名", "desc": "思考 +2 / 压力 +2", "fx": {"think": 2.0, "stress": 2.0}},
+		{"label": "放弃", "desc": "心情 -1", "fx": {"mood": -1.0}}]},
+	"gameTempt": {"name": "游戏机在抽屉里响", "icon": "🎮", "w": 3.0, "kind": "诱惑", "options": [
+		{"label": "玩", "desc": "心情 +6 / 当日效率 -5%", "fx": {"mood": 6.0, "effPct": -0.05}},
+		{"label": "按住", "desc": "评价分 +1", "fx": {"reviewPt": 1.0}}]},
+	"comicTempt": {"name": "新漫画到了", "icon": "📖", "w": 2.0, "kind": "诱惑", "options": [
+		{"label": "看", "desc": "心情 +3 / 自习经验今日 -10%", "fx": {"mood": 3.0, "selfPct": -0.10}},
+		{"label": "按住", "desc": "评价分 +1", "fx": {"reviewPt": 1.0}}]},
+	"netTempt": {"name": "放学去网吧？", "icon": "🕹️", "w": 2.0, "kind": "诱惑", "options": [
+		{"label": "去", "desc": "心情 +8 / 压力 +3 / 积分 -10", "fx": {"mood": 8.0, "stress": 3.0, "sp": -10.0}},
+		{"label": "不去了", "desc": "心情 -2", "fx": {"mood": -2.0}}]},
+	"teased2": {"name": "被起哄", "icon": "💢", "w": 2.0, "kind": "麻烦", "options": [
+		{"label": "怼回去", "desc": "压力 +3 / 心情 +2", "fx": {"stress": 3.0, "mood": 2.0}},
+		{"label": "不理", "desc": "思考 +1", "fx": {"think": 1.0}}]},
+	"lostItem": {"name": "借出的书没还", "icon": "📕", "w": 1.0, "kind": "麻烦", "options": [
+		{"label": "找", "desc": "体力 -2，次日状态格保底「平静+」", "fx": {"stamina": -2.0, "stateGrace": 1.0}},
+		{"label": "算了", "desc": "心情 -2", "fx": {"mood": -2.0}}]},
+}
+const DAY_REACTIONS := [ # T2.7 日级同线反应专表（零 rng 评估器 _day_reactions；具名流水行可反推——飘字即证据）
+	{"id": "morningEn", "cond": "absorb:morning|adj:english", "text": "📖 晨读×英语：早读过的单词，课上一开口就冒出来", "tone": "hobby"},
+	{"id": "morningCn", "cond": "absorb:morning|adj:chinese", "text": "📖 晨读×语文：课文读顺了，今天回答问题不磕巴", "tone": "hobby"},
+	{"id": "homeworkMath", "cond": "absorb:homework|adj:math", "text": "✍️ 作业×数学：昨晚的题今天课上讲到了——提前一步", "tone": "hobby"},
+	{"id": "listenAny", "cond": "absorb:listen|adj:course", "text": "👂 惯性听课：坐下来就入戏，笔记都没断过", "tone": "info"},
+	{"id": "reviewSelf", "cond": "absorb:review|adj:self", "text": "🔁 错题复盘×自习：把错题过了一遍，手都顺了", "tone": "hobby"},
+	{"id": "exercisePe", "cond": "absorb:exercise|adj:pe", "text": "🏃 运动×体育：身体是热的，测验都不喘", "tone": "hobby"},
+	{"id": "eveningCourse", "cond": "absorb:eveningReview|adj:course", "text": "🌙 睡前复盘：昨夜想过一遍的课，今天像开了二倍速", "tone": "hobby"},
+	{"id": "previewCourse", "cond": "absorb:preview|adj:course", "text": "🔭 预习×课程：带着问题听课，处处是答案", "tone": "hobby"},
+	{"id": "vigorAbsorb", "cond": "state:vigor|absorb:any", "text": "✨ 状态好，连惯性都在加速", "tone": "gain"},
+	{"id": "tiredAbsorb", "cond": "state:tired|absorb:any", "text": "😴 累归累，惯性还在转", "tone": "info"},
+]
+const EXAM_B_COMPENSATION := 1.25 # §15.11.5 判卷补偿（raw 乘区；真 rng 期望≈V11 基线，批 3 校准；mock 全成功=×1.25 量级守恒锚 E7）
+const EXAM_GUESS_MODE := "B" # C 档接口预留：改 "C"=蒙题百分比制（×(K/100)，EXAM_ROUNDS 改函数同批二期）
+const EXAM_SNAP_K_SCALE := 7.3 # §15.11.5 知识条换算 K=min(100, exp/7.3)（S 线 730→100）
+const EXAM_COST := { # §15.11.5 行为消耗表（体力=真实 stats；逻辑/知识=考试局内条不动长期资产）
+	"review": {"stamina": -1.0, "logic": 0.0, "knowledge": 0.0},
+	"check": {"stamina": -1.0, "logic": -2.0, "knowledge": 0.0}, # 递进次 -2 体（检查第 2 次起）
+	"checkPro": {"stamina": -2.0, "logic": -2.0, "knowledge": 0.0},
+	"focus": {"stamina": 0.0, "logic": -3.0, "knowledge": 0.0},
+	"answer": {"stamina": -3.0, "logic": -4.0, "knowledge": -8.0},
+	"guess": {"stamina": 0.0, "logic": 0.0, "knowledge": 0.0}, # 免费
+	"skip": {"stamina": 1.0, "logic": 0.0, "knowledge": 0.0},
+	"nervous": {"stamina": 0.0, "logic": 0.0, "knowledge": 0.0},
+}
+const ABSORB_MOVES_PER_DAY := 2 # §15.2.4A 惯性卡改位 ≤2 次/天（可选微调）
 
 # ============ 内嵌基础定义（engine.js 字面量表） ============
 const PLAY_SYMBOLS := {
@@ -202,11 +306,12 @@ const BEHAVIORS := {
 	"preview": {"id": "preview", "name": "课前预习", "icon": "👀", "positive": true, "pool": true, "desc": "每邻接一格课时，该格经验等效 +0.2×等级（铺垫效应）"},
 }
 const ANSWER_BEHAVIORS := {
-	"review": {"id": "review", "name": "审题", "icon": "🔍", "kind": "positive", "desc": "邻接题目 ×1.2（应用题再 ×1.1）；触发消耗 1 体力"},
-	"check": {"id": "check", "name": "检查", "icon": "✅", "kind": "positive", "desc": "邻接题目 30% 重算取高分 ×1.25（计算题 50%）；触发消耗 1 体力"},
-	"focus": {"id": "focus", "name": "专注", "icon": "🎯", "kind": "positive", "desc": "邻接题目 ×1.3；压力 +1（邻接全是难题只 +0.5）"},
-	"guess": {"id": "guess", "name": "蒙题", "icon": "🎲", "kind": "negative", "desc": "邻接题目 ×0.6，不耗体力"},
-	"nervous": {"id": "nervous", "name": "紧张", "icon": "😰", "kind": "negative", "desc": "邻接题目 ×0.8；压力 +1（邻接全是简单题只 +0.5）"},
+	"review": {"id": "review", "name": "审题", "icon": "🔍", "kind": "positive", "desc": "邻接题目 ×1.2（应用题再 ×1.1）；消耗 1 体力（B 档：预读作用于任意题）"},
+	"answer": {"id": "answer", "name": "答题", "icon": "✍️", "kind": "positive", "desc": "邻接题目 未解→已解（单向标记）；消耗 3 体力 4 逻辑 8 知识——做完了才谈做没做对"},
+	"check": {"id": "check", "name": "检查", "icon": "✅", "kind": "positive", "desc": "只作用于已解题：确定性 +0.15/次（至多 2 次）；消耗 1 体力 2 逻辑（递进次 2 体力）"},
+	"focus": {"id": "focus", "name": "思考", "icon": "🎯", "kind": "positive", "desc": "邻接题目难度档 -1（确定性公式 −0.10×档）；消耗 3 逻辑（失败照扣）"},
+	"guess": {"id": "guess", "name": "蒙题", "icon": "🎲", "kind": "negative", "desc": "只作用于未解题 ×0.6（蒙=草稿分兜底）；免费"},
+	"nervous": {"id": "nervous", "name": "紧张", "icon": "😰", "kind": "negative", "desc": "邻接已解题 确定性 −0.10（动摇确认度，不打回未解）；压力 +1"},
 	"skip": {"id": "skip", "name": "跳过", "icon": "⏭️", "kind": "negative", "desc": "邻接题目中基础分最高的一题记 0 分，返还 1 体力"},
 }
 const HOBBIES := {
@@ -1523,22 +1628,14 @@ func habit_fx_at(state: Dictionary, h: Dictionary) -> Dictionary:
 
 
 ## 习惯效果汇总（含负面习惯 debuff）
+## V12 批 2 §15.2.8：正习惯全局经验乘区退役迁入吸收（HABIT_ABSORB_GAIN）——expAll/expCore/expMath/expLang/spMult/selfMult
+## 六键不再由点亮习惯提供（避免一条习惯两处给数值双重计算）；状态 flat（stamina/stress/mood/efficiency/brain/think）保留；
+## 负面固化 fx（brainMult/posDrawMod/spMult）照用（负面不走吸收，§15.2.8 迁移表）。
 func habit_fx_of(state: Dictionary) -> Dictionary:
 	var out := {"expAll": 1.0, "expCore": 1.0, "expMath": 1.0, "expLang": 1.0, "think": 0.0, "stamina": 0.0, "stress": 0.0, "mood": 0.0, "efficiency": 0.0, "brain": 0.0, "spMult": 1.0, "selfMult": 1.0, "brainMult": 1.0, "posDrawMod": 1.0}
 	for h in get_active_habits(state):
 		var fx: Dictionary = habit_fx_at(state, h)
-		if fx.get("expAll"):
-			out.expAll *= float(fx.expAll)
-		if fx.get("expCore"):
-			out.expCore *= float(fx.expCore)
-		if fx.get("expMath"):
-			out.expMath *= float(fx.expMath)
-		if fx.get("expLang"):
-			out.expLang *= float(fx.expLang)
-		if fx.get("spMult"):
-			out.spMult *= float(fx.spMult)
-		if fx.get("selfMult"):
-			out.selfMult *= float(fx.selfMult)
+		# 批 2：expAll/expCore/expMath/expLang/spMult/selfMult 六键退役跳过（乘区迁 HABIT_ABSORB_GAIN 吸收产出）
 		for k in ["think", "stamina", "stress", "mood", "efficiency", "brain"]:
 			if fx.get(k):
 				out[k] += float(fx[k])
@@ -2364,11 +2461,13 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 				break
 		state.roundNotes.append({"type": "event", "text": "🧹 关系弧·第 2 拍：和 " + mate0 + " 一起值日（羁绊 +1）", "tone": "hobby"})
 		state.counters.classBond = float(_or0(state.counters.get("classBond"))) + 1.0
+		state.bondEventToday = true # 批 2 §15.2.3：羁绊事件次日状态格「暖」输入
 	if str(state.stageId) == "senior_y3" and int(state.round) >= int(_or0(state.get("maxRound"))) and not era_once(state, "arc3"):
 		era_mark(state, "arc3")
 		state.weekEvent = {"id": "gradMem", "name": "毕业纪念", "icon": "🎓", "desc": "关系弧·终拍"}
 		state.roundNotes.append({"type": "event", "text": "🎓 关系弧·终拍：毕业前夜，" + mate2 + " 在你的同学录上写下「下一世也做同学」（羁绊 +1、心情 +10）", "tone": "hobby"})
 		state.counters.classBond = float(_or0(state.counters.get("classBond"))) + 1.0
+		state.bondEventToday = true # 批 2 §15.2.3：羁绊事件次日状态格「暖」输入
 		state.bondGradMem = true
 	var ev_id = ev.get("id") if ev is Dictionary else null
 	if ev_id == "rankSwing":
@@ -2385,13 +2484,31 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 	var base_course_n: float = 6.0 + _or0(feat.get("courseBonus"))
 	var course_n := base_course_n - 1.0 if (ev_id == "sick" or ev_id == "activity" or ev_id == "phone") else base_course_n
 	var course_pool := build_week_course_pool(state, rng).slice(0, int(course_n))
-	# V14 v2 全随机落位：25 格统一 shuffle——前 course_n 格落课节，余格按盘外驱动加权落三类
-	#（play=随机行为[玩耍符号] / behavior+gen=一般行为 / behavior+long=长期行为）
-	var order: Array = shuffle(range(25), rng)
+	# V14 v2 全随机落位 → V12 批 2 日盘配比（§15.2.1 v4 定案）：状态格 2 固定两角（零 rng）+课 course_n
+	# +空白 BLANK_CELLS=5（习惯作用空间）+柔格余量（无冲动日 12/冲动日 11）+冲动 0-1=25 恒定。
+	#（rng 流变化=批 3 parity 重生成记录⑥预期；course_n 校正向柔格取，空白恒 5）
+	var non_state: Array = []
+	for i in range(25):
+		if not STATE_CELL_IDX.has(i):
+			non_state.append(i)
+	var order: Array = shuffle(non_state, rng)
+	# 冲动盲盒判定（§15.1.2）：35% × 冷却（连续 2 天入手→×0.3）+ 焦虑 +15%（昨日快照 stress>60，§15.2.3）
+	var imp_rate := IMPULSE_RATE
+	if float(_or0(state.get("impulseStreak"))) >= 2.0:
+		imp_rate *= IMPULSE_COOL_MULT
+	var snap_imp: Dictionary = state.get("prevDaySnap") if state.get("prevDaySnap") is Dictionary else {}
+	if float(_or0(snap_imp.get("stress"))) > 60.0:
+		imp_rate += 0.15
+	var has_impulse := float(rng.call()) < imp_rate
+	state.impulseStreak = _or0(state.get("impulseStreak")) + 1.0 if has_impulse else 0.0
+	_state_cell_pass(state) # 状态格两角（§15.2.3 零 rng 映射——期待感 #6 前后日耦合）
 	var course_set: Array = []
 	var ci := 0
 	var placed_kinds := {}
-	for k in range(25):
+	var blank_n := int(BLANK_CELLS)
+	var soft_n := 23 - int(course_n) - blank_n - (1 if has_impulse else 0)
+	var k_cursor := 0
+	for k in range(non_state.size()):
 		var idx: int = order[k]
 		var cell: Dictionary = state.board[idx]
 		if k < int(course_n):
@@ -2400,10 +2517,20 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 			cell.kind = "course"
 			cell.bclass = null
 			cell.content = course
+			cell.absorb = null
 			cell.replacedBy = null
 			course_set.append(course)
 			placed_kinds[idx] = "course"
-		else:
+		elif k < int(course_n) + blank_n:
+			# 空白时间格（§15.2.1）：惯性卡作用对象（吸收产出=compute_daily 惯性卡段；期待感 #2 落格悬念）
+			cell.kind = "blank"
+			cell.bclass = null
+			cell.content = null
+			cell.behavior = null
+			cell.absorb = null
+			cell.replacedBy = null
+			placed_kinds[idx] = "blank"
+		elif k < int(course_n) + blank_n + soft_n:
 			var kind := v2_pick_behavior_class(state, rng)
 			if kind == "play":
 				cell.kind = "play"
@@ -2418,17 +2545,36 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 				cell.behavior = {"uid": "s%d" % int(state.nextUid), "id": bid, "tier": 1.0}
 				state.nextUid = float(state.nextUid) + 1.0
 			cell.replacedBy = null
+			cell.absorb = null
 			placed_kinds[idx] = cell.kind
+		else:
+			# 冲动格（0-1，§15.1.2 盲盒池）：玩家应对=apply_impulse；天结未应对=压了一天
+			var imp_id := _pick_impulse(state, rng)
+			cell.kind = "impulse"
+			cell.bclass = null
+			cell.content = imp_id
+			cell.behavior = null
+			cell.absorb = null
+			cell.replacedBy = null
+			state.impulseChoice = {"evId": imp_id, "chosen": null}
+			var imp_def: Dictionary = IMPULSE_POOL.get(imp_id, {})
+			state.roundNotes.append({"type": "impulse", "text": "⚡ 冲动卡：「%s」——%s（今天不应对=压一天，心情 -1）" % [str(imp_def.get("name", imp_id)), _impulse_options_text(imp_id)], "tone": "bad", "cellIdx": int(idx)})
+			events.append({"type": "impulse", "id": imp_id})
+			placed_kinds[idx] = "impulse"
+		k_cursor += 1
 	state.weekCourses = course_set
 
 	# P1-2 修复（seat 既有语义走通）：周事件「换座位」desc 承诺「本周行为落位强制重摇一次」，
 	# 此前全引擎无消费者（死事件）。实现=课节格保持原落位，其余格（play/gen/long）按同一盘外驱动
 	# 权重重新落位一遍（一次额外重摇；位于装备替换/爱好段之前，后续结算链路不受影响）。
 	if ev_id == "seat":
-		for k in range(25):
+		for k in range(order.size()):
 			var idx: int = order[k]
 			if k < int(course_n):
 				continue
+			var cell0: Dictionary = state.board[idx]
+			if str(cell0.get("kind")) == "blank" or str(cell0.get("kind")) == "impulse":
+				continue # 批 2：空白/冲动格不参与换座位重摇（配比恒定）
 			var cell: Dictionary = state.board[idx]
 			var kind := v2_pick_behavior_class(state, rng)
 			if kind == "play":
@@ -2443,6 +2589,7 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 				cell.behavior = {"uid": "s%d" % int(state.nextUid), "id": bid, "tier": 1.0}
 				state.nextUid = float(state.nextUid) + 1.0
 			cell.replacedBy = null
+			cell.absorb = null
 			placed_kinds[idx] = cell.kind
 		state.roundNotes.append({"type": "event", "text": "🔄 换座位生效：本周行为落位已强制重摇一次", "tone": "event"})
 
@@ -2511,6 +2658,7 @@ func setup_week(state: Dictionary, rng: Callable) -> Array:
 	state.paidSpinsThisWeek = 0.0 # B36/V11：付费加转计数周重置（评价分经济口不动）
 	state.weekLockUsed = false # V11 R11-1 章节周标志
 	state.weekSwapUsed = false
+	state.linkPickWeekCount = 0.0 # 批 2 T2.8：linkPick 周 cap 2 计数清零
 	state.lockedCells = {}
 	# B36/V11 M2 学期基础保底：「每学年开学第 1 天」每科基础保底（§15.8.4 新锚；grantStage 幂等门照用——
 	# 一学年 1 次/世 6 次，9 科全发含未开考科目）
@@ -2522,6 +2670,8 @@ func setup_week(state: Dictionary, rng: Callable) -> Array:
 	state.quest = state.get("quest")
 	for e in draw_quest_offer(state, rng):
 		events.append(e)
+	_absorb_pass(state, rng, events) # 批 2 §15.2.4A：周一惯性卡落空白格（配比段已含冲动内联）
+	_day_reactions(state) # 批 2 T2.7：日级同线反应
 	state.spin = _or0(state.get("spin")) + 1.0
 	state.counters.spinCount = float(_or0(state.counters.get("spinCount"))) + 1.0 # B36/V11：转盘计数（M4 联动窗口）
 	return events
@@ -2535,11 +2685,19 @@ func setup_day(state: Dictionary, rng: Callable) -> Array:
 	state.dayKind = kind
 	if kind == "rest":
 		_setup_rest_day(state, events) # 周日喘息日（高中专属）：全空白格盘
+		_absorb_pass(state, rng, events) # 批 2：惯性卡主场（全盘空白——吸收大日）
+		_impulse_pass(state, rng, events, 2.0) # 冲动 ×2（§15.8.5：入手率 ×2）
+		_day_reactions(state)
 	elif kind == "monthly" or kind == "final" or kind == "placement":
 		_setup_exam_day(state, rng, events, kind) # 考试日（天结形态）：半考半课考题格盘，不动 spin_exam_board
 	else:
 		spin_extra_board(state, rng) # 普通教学日/复习日：课节驻留+软内容重摇
+		_blank_repass(state, rng) # 批 2 §15.2.1：空白格每天重新分布（BLANK_CELLS 恒定）
 		_replace_day_pass(state, rng, events)
+		_state_cell_pass(state) # 批 2 §15.2.3：状态格零 rng 映射（昨日→今日）
+		_absorb_pass(state, rng, events) # 批 2 §15.2.4A：惯性卡产卡+落空白格
+		_impulse_pass(state, rng, events) # 批 2 §15.1.2：冲动盲盒 35%
+		_day_reactions(state) # 批 2 T2.7：日级同线反应（零 rng）
 		if kind == "review":
 			state.roundNotes.append({"type": "event", "text": "✏️ 复习日：期末临近，照常上课（复习周）", "tone": "info"})
 	state.settled = false
@@ -2685,6 +2843,8 @@ func spin_extra_board(state: Dictionary, rng: Callable) -> void:
 		var cell: Dictionary = state.board[idx]
 		if cell.kind == "course":
 			continue # 一周定的课，驻留
+		if cell.kind == "blank":
+			continue # 批 2：空白格驻留（吸收卡附着其上；日间重分布由 _blank_repass 专管——加转不碰空白/惯性卡）
 		if cell.kind == "behavior" and cell.get("behavior") != null and not str(cell.behavior.uid).begins_with("s"):
 			continue # 玩家池行为驻留（布局成果）
 		var kind := v2_pick_behavior_class(state, rng)
@@ -2700,6 +2860,334 @@ func spin_extra_board(state: Dictionary, rng: Callable) -> void:
 			cell.behavior = {"uid": "s%d" % int(state.nextUid), "id": bid, "tier": 1.0}
 			state.nextUid = float(state.nextUid) + 1.0
 		cell.replacedBy = null
+		cell.absorb = null # 批 2：日摇重摇格清吸收（昨日惯性卡不留——吸收=当日轮次，§15.4）
+
+
+# ============ V12 批 2：放置系统盘面件（§15.1/§15.2/§15.4——状态格/空白/惯性卡/冲动盲盒/日级反应） ============
+
+## 状态格（§15.2.3 零 rng 映射）：昨日快照→今日状态，固定两角 r0c0/r4c4（判定顺序自上而下取首个命中）
+func _state_cell_kind(snap: Dictionary) -> String:
+	var mood := float(_or0(snap.get("mood")))
+	var stamina := float(_or0(snap.get("stamina")))
+	var stress := float(_or0(snap.get("stress")))
+	if mood >= 70.0 and stamina >= 60.0:
+		return "vigor"
+	if stamina < 30.0:
+		return "tired"
+	if stress > 60.0 and not bool(_or0(snap.get("grace"))): # lostItem「找」次日保底跳过焦虑（平静+）
+		return "anxious"
+	if bool(_or0(snap.get("unionBond"))):
+		return "warm"
+	return "calm"
+
+
+func _state_cell_pass(state: Dictionary) -> void:
+	var snap: Dictionary = state.get("prevDaySnap") if state.get("prevDaySnap") is Dictionary else {}
+	var kind_id := _state_cell_kind(snap)
+	state.stateCellKind = kind_id
+	for i in STATE_CELL_IDX:
+		var cell: Dictionary = state.board[i]
+		cell.kind = "state_cell"
+		cell.bclass = null
+		cell.content = kind_id
+		cell.behavior = null
+		cell.absorb = null
+		cell.replacedBy = null
+
+
+## 冲动盲盒（§15.1.2）：weighted rng 抽 1 条；冷却/焦虑率逻辑与周一配比段同源
+func _impulse_rate_of(state: Dictionary) -> float:
+	var rate := IMPULSE_RATE
+	if float(_or0(state.get("impulseStreak"))) >= 2.0:
+		rate *= IMPULSE_COOL_MULT
+	var snap: Dictionary = state.get("prevDaySnap") if state.get("prevDaySnap") is Dictionary else {}
+	if float(_or0(snap.get("stress"))) > 60.0:
+		rate += 0.15
+	return rate
+
+
+func _pick_impulse(state: Dictionary, rng: Callable) -> String:
+	var total := 0.0
+	for k in IMPULSE_POOL:
+		total += float(IMPULSE_POOL[k].get("w", 1.0))
+	var x := float(rng.call()) * total
+	for k in IMPULSE_POOL:
+		x -= float(IMPULSE_POOL[k].get("w", 1.0))
+		if x <= 0.0:
+			return str(k)
+	return IMPULSE_POOL.keys()[0]
+
+
+func _impulse_options_text(imp_id: String) -> String:
+	var def: Dictionary = IMPULSE_POOL.get(imp_id, {})
+	var parts: Array = []
+	var opts: Array = def.get("options", []) if def.get("options") is Array else []
+	for o in opts:
+		parts.append("%s(%s)" % [str(o.get("label", "")), str(o.get("desc", ""))])
+	return " / ".join(parts)
+
+
+## 周二起日摇核后：空白格重摇（§15.2.1 空白=习惯空间，每天重新分布；课/玩家行为/状态格驻留不碰）
+## 昨日 blank 先转软（吸收卡回 cardPool 留池不消失——次日 _absorb_pass 优先落回），再重抽 BLANK_CELLS 格
+func _blank_repass(state: Dictionary, rng: Callable) -> void:
+	if not (state.get("cardPool") is Array):
+		state.cardPool = []
+	for i in range(25):
+		var cell0: Dictionary = state.board[i]
+		if str(cell0.get("kind")) == "blank":
+			if cell0.get("absorb") != null:
+				state.cardPool.append({"type": "absorb", "habit": str(cell0.absorb.get("habit", "")), "weekly": bool(cell0.absorb.get("weekly"))}) # 卡回池（§15.2.4A：卡不消失）
+				state.cardSource.erase(i)
+			cell0.kind = "behavior"
+			cell0.bclass = "gen"
+			cell0.content = null
+			cell0.behavior = null
+			cell0.absorb = null
+			cell0.replacedBy = null
+	var cands: Array = []
+	for i in range(25):
+		var cell: Dictionary = state.board[i]
+		var k := str(cell.get("kind"))
+		if k == "play" or k == "empty" or (k == "behavior" and cell.get("behavior") != null and str(cell.behavior.uid).begins_with("s")):
+			cands.append(i)
+	var picks := shuffle(cands, rng).slice(0, int(BLANK_CELLS))
+	for i in picks:
+		var cell2: Dictionary = state.board[int(i)]
+		cell2.kind = "blank"
+		cell2.bclass = null
+		cell2.content = null
+		cell2.behavior = null
+		cell2.absorb = null
+		cell2.replacedBy = null
+
+
+## 惯性卡产出+落格（§15.2.4A 产能=吸收；§15.4 分型双轨；§15.1.1 #2 合格位=top-3 邻接关联科 rng 抽 1）
+func habit_link_boost(state: Dictionary, bid: String) -> float:
+	# §15.2.4C 效果系数联动：佩戴亲和方法最高 Lv ×LINK_BOOST_PER_LV，封顶 LINK_BOOST_CAP
+	var mids: Array = HABIT_METHOD_LINK.get(bid, []) if HABIT_METHOD_LINK.has(bid) else []
+	var best := 0.0
+	for mid in mids:
+		if not v2_method_equipped(state, str(mid)):
+			continue
+		best = maxf(best, method_lv(state, str(mid)))
+	if best <= 0.0:
+		return 1.0
+	return 1.0 + minf(LINK_BOOST_PER_LV * best, LINK_BOOST_CAP)
+
+
+func _absorb_subject_of(state: Dictionary, bid: String, idx: int) -> String:
+	var gain_def: Dictionary = HABIT_ABSORB_GAIN.get(bid, {}) if HABIT_ABSORB_GAIN.has(bid) else {}
+	var subs: Array = gain_def.get("subj", []) if gain_def.get("subj") is Array else []
+	for n in NEIGHBORS[idx]:
+		var c: Dictionary = state.board[n]
+		if str(c.get("kind")) == "course" and subs.has(str(c.content)):
+			return str(c.content)
+	return "通用"
+
+
+func _absorb_pass(state: Dictionary, rng: Callable, events: Array) -> void:
+	var habits: Array = state.get("habits", []) if state.get("habits") is Array else []
+	if not state.get("habitWeeklyState") is Dictionary:
+		state.habitWeeklyState = {}
+	var produced: Array = []
+	for bid in habits:
+		var lv := int(habit_lv_of(state, str(bid)))
+		if lv <= 0:
+			continue
+		if HABIT_CADENCE_WEEKLY.has(str(bid)):
+			# §15.4 周题型：每周起效 Lv 次，随机分布周内+连续 3 天未出保底（§15.1.1 #4）
+			var ws: Dictionary = state.habitWeeklyState.get(str(bid), {}) if state.habitWeeklyState.get(str(bid)) is Dictionary else {}
+			var made := int(_or0(ws.get("made")))
+			var since := int(_or0(ws.get("since")))
+			if made >= lv:
+				continue
+			if since < WEEKLY_HABIT_GRACE and float(rng.call()) >= WEEKLY_HABIT_RATE:
+				state.habitWeeklyState[str(bid)] = {"made": float(made), "since": float(since + 1)}
+				continue
+			state.habitWeeklyState[str(bid)] = {"made": float(made) + 1.0, "since": 0.0}
+			produced.append({"type": "absorb", "habit": str(bid), "weekly": true})
+		else:
+			for n in range(int(HABIT_ABSORB.get(lv, 1))):
+				produced.append({"type": "absorb", "habit": str(bid), "weekly": false})
+	# 池内遗留卡优先落（空白不足日留池次日先落，卡不消失——§15.2.4A）
+	var queue: Array = []
+	var keep_pool: Array = []
+	var pool: Array = state.get("cardPool") if state.get("cardPool") is Array else []
+	for c in pool:
+		if str(c.get("type")) == "absorb":
+			queue.append(c)
+		else:
+			keep_pool.append(c)
+	for p in produced:
+		queue.append(p)
+	queue.sort_custom(func(a, b): return bool(a.get("weekly")) and not bool(b.get("weekly"))) # 周题型大卡先落（§15.4）
+	var placed: Array = []
+	var leftover: Array = []
+	for card in queue:
+		var bid2 := str(card.get("habit"))
+		var gain_def2: Dictionary = HABIT_ABSORB_GAIN.get(bid2, {}) if HABIT_ABSORB_GAIN.has(bid2) else {}
+		var subs2: Array = gain_def2.get("subj", []) if gain_def2.get("subj") is Array else []
+		var scored: Array = []
+		for bi in range(25):
+			var cell: Dictionary = state.board[bi]
+			if str(cell.get("kind")) != "blank" or cell.get("absorb") != null:
+				continue
+			var sc := 0.0
+			for n2 in NEIGHBORS[bi]:
+				var c2: Dictionary = state.board[n2]
+				if str(c2.get("kind")) != "course":
+					continue
+				if subs2.is_empty():
+					sc += 0.5
+				elif subs2.has(str(c2.content)):
+					sc += 1.0
+			scored.append({"i": bi, "s": sc})
+		if scored.is_empty():
+			leftover.append(card)
+			continue
+		scored.sort_custom(func(a, b):
+			if float(a.s) != float(b.s):
+				return float(a.s) > float(b.s)
+			return int(a.i) < int(b.i))
+		var top: Array = scored.slice(0, minf(3, scored.size()))
+		var pick_i := int(rng.call() * 1000.0) % top.size() # 合格位 top-3 rng 抽 1（每卡恒消耗 1 次 rng 保确定性）
+		var chosen: Dictionary = top[pick_i]
+		var idx2 := int(chosen.i)
+		var cell3: Dictionary = state.board[idx2]
+		var subj := _absorb_subject_of(state, bid2, idx2)
+		var h_def: Dictionary = HABITS.get(bid2, {})
+		var subj_txt := str(SUBJECTS[subj].name) if SUBJECTS.has(subj) else "通用"
+		cell3.absorb = {"habit": bid2, "subj": subj, "weekly": bool(card.get("weekly"))}
+		state.cardSource[idx2] = {"type": "absorb", "habit": bid2}
+		placed.append({"idx": idx2, "habit": bid2, "subj": subj})
+		var link_txt := ""
+		var lb := habit_link_boost(state, bid2)
+		if lb != 1.0:
+			link_txt = "×方法联动%s" % to_fixed(lb, 2)
+		state.roundNotes.append({"type": "absorb", "text": "🃏 惯性卡「%s%s」落在空白格（邻接%s）%s" % [str(h_def.get("name", bid2)), "·大卡" if bool(card.get("weekly")) else "", subj_txt, link_txt], "tone": "hobby", "cellIdx": idx2})
+		events.append({"type": "absorb", "habit": bid2, "idx": idx2})
+	state.cardPool = leftover
+	state.cardPool.append_array(keep_pool)
+	return
+
+
+## 冲动盲盒日判定（周二起；喘息日 ×2——「冲动 ×2」批 2 口径=入手率 ×2，登记报告）
+func _impulse_pass(state: Dictionary, rng: Callable, events: Array, rate_mult: float = 1.0) -> void:
+	if state.impulseChoice != null: # 同日已置（周一配比内联）不重复
+		return
+	if float(rng.call()) >= _impulse_rate_of(state) * rate_mult:
+		state.impulseStreak = 0.0
+		return
+	state.impulseStreak = _or0(state.get("impulseStreak")) + 1.0
+	var cands: Array = []
+	for i in range(25):
+		var cell: Dictionary = state.board[i]
+		var k := str(cell.get("kind"))
+		if (k == "play" or k == "behavior") and STATE_CELL_IDX.has(i) == false and cell.get("absorb") == null:
+			cands.append(i)
+	if cands.is_empty():
+		return
+	var idx := int(shuffle(cands, rng)[0])
+	var imp_id := _pick_impulse(state, rng)
+	var cell2: Dictionary = state.board[idx]
+	cell2.kind = "impulse"
+	cell2.bclass = null
+	cell2.content = imp_id
+	cell2.behavior = null
+	cell2.absorb = null
+	cell2.replacedBy = null
+	state.impulseChoice = {"evId": imp_id, "chosen": null}
+	state.roundNotes.append({"type": "impulse", "text": "⚡ 冲动卡：「%s」——%s（今天不应对=压一天，心情 -1）" % [str(IMPULSE_POOL.get(imp_id, {}).get("name", imp_id)), _impulse_options_text(imp_id)], "tone": "bad", "cellIdx": idx})
+	events.append({"type": "impulse", "id": imp_id})
+
+
+## 日级同线反应（T2.7 零 rng 评估器；DAY_REACTIONS 具名流水行——飘字可反推）
+func _day_reactions(state: Dictionary) -> void:
+	var state_kind := str(state.get("stateCellKind", ""))
+	var absorb_cells: Array = []
+	for i in range(25):
+		var cell: Dictionary = state.board[i]
+		if cell.get("absorb") != null:
+			absorb_cells.append({"idx": i, "habit": str(cell.absorb.get("habit", ""))})
+	for r in DAY_REACTIONS:
+		var cond := str(r.get("cond", ""))
+		var parts := cond.split("|")
+		var ok := true
+		for p0 in parts:
+			var p := str(p0)
+			if p.begins_with("state:"):
+				ok = ok and state_kind == p.substr(6)
+			elif p.begins_with("absorb:"):
+				var ab := p.substr(7)
+				var has := false
+				for a in absorb_cells:
+					if ab == "any" or str(a.habit) == ab:
+						has = true
+						break
+				ok = ok and has
+			elif p.begins_with("adj:"):
+				var adj := p.substr(4)
+				var hit := false
+				for a2 in absorb_cells:
+					var cell2: Dictionary = state.board[int(a2.idx)]
+					for n in NEIGHBORS[int(a2.idx)]:
+						var c2: Dictionary = state.board[n]
+						if str(c2.get("kind")) != "course":
+							continue
+						if adj == "course" or str(c2.content) == adj or (adj == "self" and str(c2.content) == "self"):
+							hit = true
+							break
+					if hit:
+						break
+				ok = ok and hit
+			if not ok:
+				break
+		if ok:
+			state.roundNotes.append({"type": "reaction", "text": str(r.get("text", "")), "tone": str(r.get("tone", "info"))})
+
+
+## 惯性卡改位（§15.2.4A 可改位 ≤2/天，可选不动=零操作）
+func move_absorb_card(state: Dictionary, from_idx: int, to_idx: int) -> Dictionary:
+	if int(_or0(state.get("absorbMovesThisDay"))) >= ABSORB_MOVES_PER_DAY:
+		return {"ok": false, "error": "今天的改位次数已用完（≤2 次/天）"}
+	if from_idx == to_idx:
+		return {"ok": false, "error": "目标格与原格相同"}
+	var cf: Dictionary = state.board[from_idx] if from_idx >= 0 and from_idx < 25 else {}
+	if cf.is_empty() or cf.get("absorb") == null:
+		return {"ok": false, "error": "起点不是惯性卡格"}
+	var ct: Dictionary = state.board[to_idx] if to_idx >= 0 and to_idx < 25 else {}
+	if ct.is_empty() or str(ct.get("kind")) != "blank" or ct.get("absorb") != null:
+		return {"ok": false, "error": "目标必须是空白格（无吸收）"}
+	ct.absorb = cf.absorb
+	cf.absorb = null
+	var src: Dictionary = state.get("cardSource") if state.get("cardSource") is Dictionary else {}
+	if src.has(from_idx):
+		src[to_idx] = src[from_idx]
+		src.erase(from_idx)
+	state.cardSource = src
+	state.absorbMovesThisDay = _or0(state.get("absorbMovesThisDay")) + 1.0
+	var a: Dictionary = ct.absorb
+	var h_def: Dictionary = HABITS.get(str(a.get("habit", "")), {})
+	state.roundNotes.append({"type": "absorb", "text": "🃏 改位：「%s」移到新空白格（今天第 %s/2 次）" % [str(h_def.get("name", "")), str(int(state.absorbMovesThisDay))], "tone": "info", "cellIdx": int(to_idx)})
+	return {"ok": true}
+
+
+## 冲动应对（§15.1.2 选一；fx 天结落账 apply_daily 冲动段；未应对=压一天）
+func apply_impulse(state: Dictionary, opt_idx: int) -> Dictionary:
+	var ic: Dictionary = state.get("impulseChoice") if state.get("impulseChoice") is Dictionary else {}
+	if ic.is_empty():
+		return {"ok": false, "error": "今天没有待应对的冲动卡"}
+	var imp_id := str(ic.get("evId", ""))
+	var def: Dictionary = IMPULSE_POOL.get(imp_id, {})
+	var opts: Array = def.get("options", []) if def.get("options") is Array else []
+	if opt_idx < 0 or opt_idx >= opts.size():
+		return {"ok": false, "error": "没有这个选项"}
+	var opt: Dictionary = opts[opt_idx]
+	ic.chosen = float(opt_idx)
+	state.impulseChoice = ic
+	state.impulseFx = {"id": imp_id, "opt": opt_idx, "fx": opt.get("fx", {})}
+	state.roundNotes.append({"type": "impulse", "text": "⚡ 冲动应对：「%s」→ %s（%s）" % [str(def.get("name", imp_id)), str(opt.get("label", "")), str(opt.get("desc", ""))], "tone": "info"})
+	return {"ok": true, "fx": opt.get("fx", {})}
 
 
 # ============ 日常结算描述 ============
@@ -3524,6 +4012,95 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 	if ev_id == "expectTalk":
 		grant_family_item(state, "expect", [])
 
+	# V12 批 2 §15.2.3 状态格 fx（守恒注记同源：量级≈每周 ±1-2% 总经验；邻接权重=两角邻接课格数/课时格总数——邻接语义保留）
+	var sc_kind := str(state.get("stateCellKind", ""))
+	var sc_adj_n := 0.0
+	for si in STATE_CELL_IDX:
+		for n in NEIGHBORS[si]:
+			if str(state.board[n].get("kind")) == "course":
+				sc_adj_n += 1.0
+	var sc_course_total := float(v2_course_cells(state).size())
+	var sc_mult := 1.0
+	if sc_course_total > 0.0 and sc_kind == "vigor":
+		sc_mult = 1.0 + 0.05 * sc_adj_n / sc_course_total
+	elif sc_course_total > 0.0 and sc_kind == "tired":
+		sc_mult = 1.0 - 0.05 * sc_adj_n / sc_course_total
+	if sc_mult != 1.0:
+		for s3 in SUBJECT_IDS:
+			d_exp[s3] = r1(float(d_exp[s3]) * sc_mult)
+		var sc_icon := "✨" if sc_kind == "vigor" else "😴"
+		lines.append({"type": "state", "text": "%s 状态格·%s：课时经验 ×%s（邻接 %s 课格）" % [sc_icon, str(STATE_CELL_MAP.get(sc_kind, {}).get("name", sc_kind)), to_fixed(sc_mult, 3), str(int(sc_adj_n))], "tone": "gain" if sc_mult > 1.0 else "bad"})
+	if sc_kind == "warm":
+		d_stat.mood += 1.0 # §15.2.3 暖：心情 +1（天结）
+		lines.append({"type": "state", "text": "😊 状态格·暖：有人惦记你（心情 +1）", "tone": "hobby"})
+	# V12 批 2 §15.2.4D 惯性卡吸收产出：基值×邻接加成×联动乘区（周题型 ×WEEKLY_HABIT_DEPTH）；share 摊派同构（D3 覆盖）
+	var absorb_lines: Array = []
+	for i in range(25):
+		var cell_a: Dictionary = state.board[i]
+		var ab = cell_a.get("absorb")
+		if ab == null:
+			continue
+		var bid_a := str(ab.get("habit", ""))
+		var gdef: Dictionary = HABIT_ABSORB_GAIN.get(bid_a, {}) if HABIT_ABSORB_GAIN.has(bid_a) else {}
+		if gdef.is_empty():
+			continue
+		var adj_n := 0.0
+		var subs_a: Array = gdef.get("subj", []) if gdef.get("subj") is Array else []
+		for n in NEIGHBORS[i]:
+			var c: Dictionary = state.board[n]
+			if str(c.get("kind")) != "course":
+				continue
+			if subs_a.is_empty() or subs_a.has(str(c.content)):
+				adj_n += 1.0
+		var adj_mult := 1.0 + HABIT_ABSORB_ADJ * adj_n
+		var lb := habit_link_boost(state, bid_a)
+		var weekly_mult := WEEKLY_HABIT_DEPTH if bool(ab.get("weekly")) else 1.0
+		var base_exp := float(gdef.get("exp", 0.0))
+		var h_name := str(HABITS.get(bid_a, {}).get("name", bid_a))
+		var subj_a := str(ab.get("subj", "通用"))
+		if base_exp > 0.0:
+			var per := r1(base_exp * adj_mult * lb * weekly_mult)
+			var subj_txt := ""
+			if subj_a == "通用" or not SUBJECTS.has(subj_a):
+				var any_subs: Array = active_subjects.duplicate() if (active_subjects is Array and not active_subjects.is_empty()) else SUBJECT_IDS.duplicate()
+				for s5 in any_subs:
+					d_exp[s5] = r1(float(d_exp[s5]) + per / float(any_subs.size()))
+				subj_txt = "全科"
+			else:
+				d_exp[subj_a] = r1(float(d_exp[subj_a]) + per)
+				subj_txt = str(SUBJECTS[subj_a].name)
+			absorb_lines.append("🃏 吸收：%s·%s → %s 经验 +%s（基值%s × 邻接%s × 联动%s%s）" % [h_name, subj_txt, subj_txt, to_fixed(per, 2), to_fixed(base_exp, 1), to_fixed(adj_mult, 2), to_fixed(lb, 2), " × 大卡%s" % to_fixed(WEEKLY_HABIT_DEPTH, 1) if weekly_mult != 1.0 else ""])
+		var stats_fx: Dictionary = gdef.get("stats", {}) if gdef.get("stats") is Dictionary else {}
+		for k in stats_fx:
+			if d_stat.has(k):
+				d_stat[k] += float(stats_fx[k]) * weekly_mult
+		if gdef.get("think"):
+			d_think += float(gdef.think) * weekly_mult
+	for l2 in absorb_lines:
+		lines.append({"type": "absorb", "text": l2, "tone": "hobby"})
+	# V12 批 2 §15.1.2 冲动应对 fx 落账（当日乘区/flat；逐格语义简化为全科后处理——量级同源，登记报告）
+	var ifx_all = state.get("impulseFx")
+	var ifx: Dictionary = (ifx_all.get("fx", {}) if ifx_all is Dictionary and ifx_all.get("fx") is Dictionary else {})
+	if not ifx.is_empty():
+		if ifx.get("mood"):
+			d_stat.mood += float(ifx.mood)
+		if ifx.get("stamina"):
+			d_stat.stamina += float(ifx.stamina)
+		if ifx.get("stress"):
+			d_stat.stress += float(ifx.stress)
+		if ifx.get("think"):
+			d_think += float(ifx.think)
+		if ifx.get("sp"):
+			sp_bonus += float(ifx.sp)
+		if float(_or0(ifx.get("effPct"))) != 0.0:
+			for s6 in SUBJECT_IDS:
+				d_exp[s6] = r1(float(d_exp[s6]) * (1.0 + float(ifx.effPct)))
+		if float(_or0(ifx.get("selfPct"))) != 0.0:
+			for s7 in SUBJECT_IDS:
+				d_exp[s7] = r1(float(d_exp[s7]) * (1.0 + float(ifx.selfPct)))
+		if float(_or0(ifx.get("chineseMult"))) != 0.0:
+			d_exp["chinese"] = r1(float(d_exp.get("chinese", 0.0)) * float(ifx.chineseMult))
+		lines.append({"type": "impulse", "text": "⚡ 冲动应对效果落账（%s）" % str(ifx.keys()), "tone": "info"})
 	# 习惯：全局属性/思考部分
 	d_stat.stamina += float(habit_fx.stamina)
 	d_stat.stress += float(habit_fx.stress)
@@ -3945,7 +4522,7 @@ func spin_exam_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 			qt = pick_one(types, rng)
 		cell.kind = "question"
 		cell.content = subject
-		cell.question = {"id": qt.id, "subject": qt.subject, "name": qt.name, "base": r1(float(qt.base) * week_base), "simple": (true if qt.get("simple") else false), "hard": (true if qt.get("hard") else false), "calc": (true if qt.get("calc") else false), "icon": str(SUBJECTS[qt.subject].icon)}
+		cell.question = {"id": qt.id, "subject": qt.subject, "name": qt.name, "base": r1(float(qt.base) * week_base), "simple": (true if qt.get("simple") else false), "hard": (true if qt.get("hard") else false), "calc": (true if qt.get("calc") else false), "icon": str(SUBJECTS[qt.subject].icon), "solved": bool((state.exam.get("solvedQids", {}) if state.exam.get("solvedQids") is Dictionary else {}).get(str(qt.id), false))} # 批 2 B 档：已解随题保留（同题重现保持已解）
 	land_behaviors(state, rng) # B27 随机落位制
 	return events
 
@@ -4052,6 +4629,7 @@ func start_exam(state: Dictionary, rng: Callable) -> Array:
 		"rawTotal": 0.0,
 		"rawBySubject": raw_by,
 		"pool": pool,
+		"solvedQids": {}, # V12 批 2 B 档：已解题 id 集（同题重现保持已解，§15.11.3）
 	}
 	if float(state.stats.stress) > 70.0:
 		events.append({"type": "examNervous"})
@@ -4168,6 +4746,16 @@ func exam_method(state: Dictionary, subject: String) -> Dictionary:
 	return {"mult": mult, "notes": notes}
 
 
+## B 档难度档（§15.11.5：简单 0 / 困难 1 / 计算 2——一题多旗取 max；思考可降 1 档）
+func _exam_diff_tier(q: Dictionary) -> int:
+	var tier := 0
+	if bool(q.get("hard")):
+		tier = 1
+	if bool(q.get("calc")):
+		tier = max(tier, 2)
+	return tier
+
+
 func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 	var st: Dictionary = state.stats
 	var bfx_exam: Dictionary = bag_effects(state) # B37：装备考试段（calcPenalty）
@@ -4193,13 +4781,32 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 		raw_by_subject[s] = 0.0
 	var raw_total := 0.0
 
+	# ============ V12 批 2 考试 B 档（§15.11.3/§15.11.5 定稿）============
+	# 三能量条显性快照（每考试日重快照；体力跨天携带=stats.stamina 真动，逻辑/知识=局内条不动长期资产）：
+	#   K 知识条 = min(100, 该科 exp / EXAM_SNAP_K_SCALE)（S 线 730→100）
+	#   L 逻辑条 = state.logic 直读     S 体力条 = stats.stamina
+	# 消耗表 EXAM_COST：审题 体-1 / 检查 体-1 逻-2（递进次 体-2） / 思考 逻-3 / 答题 体-3 逻-4 知-8 / 蒙题 免费 / 跳过 体+1
+	# 两层模型：答题=未解→已解单向标记；已解题每轮 roll p_确认=clamp(0.55+0.35K−0.10难度+0.15检查−0.10紧张,0.30,0.95)；
+	#   成功=raw 全额，失败=×0.3 部分分；未解=×0.25 草稿分（蒙题 ×0.6 只作用未解）；
+	#   负面（紧张）只压确定性不打回未解；检查递进 +0.15/次至多 2 次；思考=难度档 -1（p_思考 roll）
+	# 判卷补偿 ×EXAM_B_COMPENSATION（raw 乘区）；roll 全走注入 rng（mock 必成功=存量判定链零重写）
+	var bars: Dictionary = {"k": {}, "l": _or0(state.get("logic")), "s": float(st.stamina), "kUse": {}, "lUse": 0.0}
+	for s in state.examSubjects:
+		var kbar := minf(100.0, float(state.exp.get(s, 0.0)) / EXAM_SNAP_K_SCALE)
+		bars.k[s] = r1(kbar)
+		bars.kUse[s] = 0.0
+	state.exam.bars = bars
+	var k_avail: Dictionary = bars.k.duplicate()
+	var l_avail := float(bars.l)
+	lines.append({"type": "event", "text": "📊 能量条快照：体力 %s / 逻辑 %s / 知识 %s（每考试日重快照；体力跨天携带）" % [to_fixed(bars.s, 0), to_fixed(bars.l, 0), "、".join(state.examSubjects.map(func(ss): return "%s %s" % [str(SUBJECTS[ss].icon), to_fixed(bars.k[ss], 0)]))], "tone": "info"})
+
 	var q_cells: Array = []
 	for i in CENTER_IDX:
 		if state.board[i].kind == "question":
 			q_cells.append(i)
 	var q_map := {}
 	for qc in q_cells:
-		q_map[qc] = {"idx": qc, "mult": 1.0, "skip": false, "notes": [], "checkHit": false, "checkTried": false, "checkP": 0.0}
+		q_map[qc] = {"idx": qc, "mult": 1.0, "skip": false, "notes": [], "checkHit": false, "checkTried": false, "checkP": 0.0, "checkN": 0.0, "diffDown": 0.0, "nervous": false, "reviewed": false, "guessed": false, "solved": false}
 	var stamina_left := float(st.stamina)
 	var behavior_infos: Array = []
 
@@ -4218,65 +4825,129 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 			behavior_infos.append(info)
 			continue
 		if b.id == "review":
+			# B 档审题：体 -1；×1.2 raw 乘区保留（应用题再 ×1.1）；预读作用于任意邻接题（不涉已解状态）
+			var cost_r: Dictionary = EXAM_COST.review
 			if stamina_left >= 1.0:
-				stamina_left -= 1.0
-				d_stamina -= 1.0
+				stamina_left += float(cost_r.stamina)
+				d_stamina += float(cost_r.stamina)
 				info.triggered = true
 				for qc in affected:
 					var q: Dictionary = state.board[qc].question
 					var m := 1.2 * 1.1 if q.id == "yingyong" else 1.2
 					q_map[qc].mult *= m
+					q_map[qc].reviewed = true
 					q_map[qc].notes.append("🔍审题×" + to_fixed(m, 2))
 				info.note = "邻接 %s 题，体力 -1" % str(affected.size())
 			else:
 				info.note = "体力不足，未能审题"
+		elif b.id == "answer":
+			# B 档答题（两层模型层 1）：未解→已解单向标记；消耗 体-3/逻-4/知-8（局内条）
+			var cost_a: Dictionary = EXAM_COST.answer
+			var solved_n := 0
+			var blocked := false
+			for qc in affected:
+				var q: Dictionary = state.board[qc].question
+				var subj := str(q.get("subject"))
+				if bool(q.get("solved", false)) or q_map[qc].solved:
+					continue # 已解题再答=无操作（状态单向不可逆）
+				if stamina_left < 3.0:
+					blocked = true
+					continue # 体力不足：本题保持未解（草稿分；「没力气答题」真实语义）
+				# 逻辑/知识消耗 clamp 扣（有则扣足、无则扣到 0——开局 logic/exp 低也能答题，p_确认 自然低；批 2 口径登记）
+				var lg_cost := minf(4.0, maxf(0.0, l_avail))
+				var kn_cost := minf(8.0, maxf(0.0, float(k_avail.get(subj, 0.0))))
+				stamina_left += float(cost_a.stamina)
+				l_avail -= lg_cost
+				k_avail[subj] = r1(float(k_avail.get(subj, 0.0)) - kn_cost)
+				bars.kUse[subj] = r1(float(bars.kUse.get(subj, 0.0)) - kn_cost)
+				bars.lUse = r1(float(bars.lUse) - lg_cost)
+				q_map[qc].solved = true
+				q.solved = true # 题对象落已解标记（本轮内持久；跨轮经 solvedQids 恢复）
+				q_map[qc].notes.append("✍️答题·已解")
+				if not (state.exam.get("solvedQids") is Dictionary):
+					state.exam.solvedQids = {} # 兼容旧构造（存档/桥接路径）
+				state.exam.solvedQids[str(q.get("id"))] = true # 已解随题保留（同题重现保持已解，§15.11.3）
+				solved_n += 1
+			d_stamina += float(cost_a.stamina) * float(solved_n)
+			info.triggered = solved_n > 0
+			if solved_n > 0:
+				info.note = "答题 %s 题未解→已解（体力 -3 逻辑 -4 知识 -8/题）" % str(solved_n)
+			elif blocked:
+				info.note = "体力不足，未能答题"
+			else:
+				info.note = "邻接题均已解或无邻接题"
 		elif b.id == "check":
-			if stamina_left >= 1.0:
-				stamina_left -= 1.0
-				d_stamina -= 1.0
+			# B 档检查：只作用于已解题——确定性 +0.15/次（递进至多 2 次）；消耗 体-1 逻-2（递进次 体-2 逻-2）
+			var first := true
+			var chk_n := 0
+			for qc in affected:
+				var q: Dictionary = state.board[qc].question
+				if not (bool(q.get("solved", false)) or q_map[qc].solved):
+					continue # 未解题不吃检查（草稿层）
+				if q_map[qc].checkN >= 2.0:
+					continue
+				var cost_c: Dictionary = EXAM_COST.check if first and chk_n == 0 else EXAM_COST.checkPro
+				if stamina_left < absf(float(cost_c.stamina)):
+					break
+				stamina_left += float(cost_c.stamina)
+				l_avail = maxf(0.0, l_avail + minf(float(cost_c.logic), l_avail)) # 逻辑 clamp 扣（不为负）
+				d_stamina += float(cost_c.stamina)
+				bars.lUse = r1(float(bars.lUse) + float(cost_c.logic))
+				q_map[qc].checkN += 1.0
+				q_map[qc].checkTried = true
+				q_map[qc].notes.append("✅检查确认 +%s（第 %s 次）" % [to_fixed(0.15, 2), str(int(q_map[qc].checkN))])
+				chk_n += 1
+				first = false
+			info.triggered = chk_n > 0
+			info.note = ("检查 %s 题确认度递进（体力 -%s 逻辑 -2）" % [str(chk_n), str(chk_n)]) if chk_n > 0 else "邻接无已解题可检查（答题后才吃检查）"
+			# 多题邻接消耗按次累计已在循环内扣（体力/逻辑双条）
+		elif b.id == "focus":
+			# B 档思考：逻辑 -3；p_思考=clamp(0.75+0.25×L/100−0.05×难度,0.4,1.0) roll 降难度档（失败逻辑照扣）
+			var cost_f: Dictionary = EXAM_COST.focus
+			if true:
+				l_avail = maxf(0.0, l_avail + minf(float(cost_f.logic), l_avail)) # 逻辑 clamp 扣（不为负）
+				bars.lUse = r1(float(bars.lUse) + float(cost_f.logic))
 				info.triggered = true
-				var hits := 0
+				var down_n := 0
 				for qc in affected:
 					var q: Dictionary = state.board[qc].question
-					var p: float = 0.5 if q.get("calc") else 0.3
-					q_map[qc].checkTried = true
-					q_map[qc].checkP = p
-					if rng.call() < p:
-						q_map[qc].mult *= 1.25
-						q_map[qc].checkHit = true
-						q_map[qc].notes.append("✅检查×1.25")
-						# V11 R11-1 选科分叉：物理生 check 数学题命中 +15%
-						if str(q.get("subject")) == "math" and (state.get("track") is Array and (state.track as Array).has("physics")):
-							q_map[qc].mult *= 1.15
-							q_map[qc].notes.append("🧭物理生·检查强化×1.15")
-						hits += 1
-				info.note = "邻接 %s 题，重算命中 %s 题，体力 -1" % [str(affected.size()), str(hits)]
+					var diff0 := _exam_diff_tier(q)
+					var p_think: float = clampf(0.75 + 0.25 * l_avail / 100.0 - 0.05 * float(diff0), 0.4, 1.0)
+					if q_map[qc].diffDown >= 1.0:
+						continue # 已降档
+					if float(rng.call()) < p_think:
+						q_map[qc].diffDown = 1.0
+						q_map[qc].notes.append("🎯思考·难度档 -1")
+						down_n += 1
+				var all_hard := true
+				for qc in affected:
+					if not state.board[qc].question.get("hard"):
+						all_hard = false
+						break
+				var stress_add := 0.5 if all_hard else 1.0
+				d_stress += stress_add
+				info.note = "思考降档 %s 题（逻辑 -3），压力 +%s" % [str(down_n), str(stress_add)]
 			else:
-				info.note = "体力不足，未能检查"
-		elif b.id == "focus":
-			info.triggered = true
-			for qc in affected:
-				q_map[qc].mult *= 1.3
-				q_map[qc].notes.append("🎯专注×1.30")
-			var all_hard := true
-			for qc in affected:
-				if not state.board[qc].question.get("hard"):
-					all_hard = false
-					break
-			var stress_add := 0.5 if all_hard else 1.0
-			d_stress += stress_add
-			info.note = "邻接 %s 题（×1.3），压力 +%s%s" % [str(affected.size()), str(stress_add), "（全是难题）" if all_hard else ""]
+				info.note = "逻辑不足，未能思考"
 		elif b.id == "guess":
+			# B 档蒙题：只作用于未解题 ×0.6（草稿层兜底）；免费（EXAM_GUESS_MODE=="C"=百分比制，二期接口）
 			info.triggered = true
 			for qc in affected:
+				var q: Dictionary = state.board[qc].question
+				if bool(q.get("solved", false)) or q_map[qc].solved:
+					continue # 蒙题不作用于已解题（§15.11.5）
 				q_map[qc].mult *= 0.6
+				q_map[qc].guessed = true
 				q_map[qc].notes.append("🎲蒙题×0.60")
-			info.note = "邻接 %s 题（×0.6）" % str(affected.size())
+			info.note = "邻接未解题蒙 ×0.6（已解题不吃蒙）"
 		elif b.id == "nervous":
+			# B 档紧张：邻接已解题确定性 −0.10（动摇确认度，不打回未解）；压力 +1 照旧
 			info.triggered = true
 			for qc in affected:
-				q_map[qc].mult *= 0.8
-				q_map[qc].notes.append("😰紧张×0.80")
+				var q: Dictionary = state.board[qc].question
+				if bool(q.get("solved", false)) or q_map[qc].solved:
+					q_map[qc].nervous = true
+					q_map[qc].notes.append("😰紧张·确认度 -0.10")
 			var all_simple := true
 			for qc in affected:
 				if not state.board[qc].question.get("simple"):
@@ -4284,7 +4955,7 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 					break
 			var stress_add := 0.5 if all_simple else 1.0
 			d_stress += stress_add
-			info.note = "邻接 %s 题（×0.8），压力 +%s%s" % [str(affected.size()), str(stress_add), "（全是简单题）" if all_simple else ""]
+			info.note = "紧张动摇 %s 邻接已解题（压力 +%s）" % [str(affected.size()), str(stress_add)]
 		elif b.id == "skip":
 			info.triggered = true
 			var target = affected[0]
@@ -4333,9 +5004,27 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 		var behavior_mult := 0.0 if qm.skip else float(qm.mult)
 		var sprint_mult: float = _or(state.exam.get("sprintMult"), 1.1)
 		var sprint := sprint_mult if sprint_subject == q.subject else 1.0
-		var raw: float = r1(float(q.base) * sprint * float(EXAM_STAKES.get(str(_or(state.get("examType"), "final")), 1.0)) * EXAM_SCORE_SCALE * k_coeff * thinking_mult * logic_mult * stat_mod * method_mult * habit_mult * behavior_mult)
+		# V12 批 2 B 档 raw 公式：行为乘区退役出 raw（check/focus/nervous 迁两层模型/难度档/压确认度），
+		# 保留审题 ×1.2（预读乘区）与蒙题 ×0.6（只作用未解）；+判卷补偿 EXAM_B_COMPENSATION（§15.11.5）
+		var raw: float = r1(float(q.base) * sprint * float(EXAM_STAKES.get(str(_or(state.get("examType"), "final")), 1.0)) * EXAM_SCORE_SCALE * k_coeff * thinking_mult * logic_mult * stat_mod * method_mult * habit_mult * behavior_mult * EXAM_B_COMPENSATION)
 		var remaining: float = max(0.0, r1(FULL_SCORE - float(temp_scores[q.subject])))
-		var gain: float = r1(min(raw, remaining))
+		var gain: float
+		var solved_now: bool = bool(q.get("solved", false)) or bool(qm.solved)
+		var confirm_p := 0.0
+		var confirm_ok := true
+		if qm.skip:
+			gain = 0.0 # 跳过记 0（照旧）
+		elif solved_now:
+			# 已解题：确定性 roll（p_确认=0.55+0.35×(K/100)−0.10×难度档+0.15×检查递进−0.10×紧张，clamp 0.30-0.95）
+			var k_now: float = maxf(0.0, float(k_avail.get(q.subject, 0.0)))
+			var diff_tier := maxf(0.0, float(_exam_diff_tier(q)) - qm.diffDown)
+			confirm_p = clampf(0.55 + 0.35 * k_now / 100.0 - 0.10 * diff_tier + 0.15 * qm.checkN - (0.10 if qm.nervous else 0.0), 0.30, 0.95)
+			confirm_ok = float(rng.call()) < confirm_p # roll 全走注入 rng（mock 必成功=存量判定链零重写）
+			gain = r1(raw if confirm_ok else raw * 0.3) # 成功全额 / 失败 ×0.3 部分分（做完了但没做对）
+		else:
+			# 未解题：蒙 ×0.6 兜底（替代草稿分——「蒙=未解的兜底」，§15.11.5）/ 无蒙 ×0.25 草稿分
+			gain = r1(raw * (0.6 if qm.guessed else 0.25))
+		gain = r1(min(gain, remaining))
 		temp_scores[q.subject] = r1(min(FULL_SCORE, float(temp_scores[q.subject]) + gain))
 		gain_by_subject[q.subject] = r1(float(gain_by_subject[q.subject]) + gain)
 		raw_by_subject[q.subject] = r1(float(raw_by_subject[q.subject]) + raw)
@@ -4348,6 +5037,7 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 
 		answers.append({
 			"cellIdx": qc, "subject": q.subject, "q": q, "behaviors": qm.notes.duplicate(), "skip": qm.skip, "checkHit": qm.checkHit, "checkTried": qm.checkTried,
+			"solved": solved_now, "confirmP": r2(confirm_p), "confirmOk": confirm_ok, "checkN": qm.checkN, "diffTier": _exam_diff_tier(q), "nervous": qm.nervous,
 			"base": q.base, "kCoeff": k_coeff, "thinkingMult": r2(thinking_mult), "statMod": r2(stat_mod), "methodMult": r2(method_mult), "methodNotes": method_notes.duplicate(), "habitMult": r2(habit_mult), "habitNotes": habit_notes.duplicate(), "behaviorMult": r2(behavior_mult),
 			"raw": raw, "gain": gain, "capped": raw > gain + 1e-9,
 		})
@@ -4366,11 +5056,18 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 				factors.append("习惯 %s ×%s" % [" ".join(habit_notes), to_fixed(habit_mult, 3)])
 			if not qm.notes.is_empty():
 				factors.append("行为 %s = ×%s" % [" ".join(qm.notes), to_fixed(qm.mult, 2)])
+			factors.append("判卷补偿 ×" + to_fixed(EXAM_B_COMPENSATION, 2))
 			var t := "%s %s·%s：%s = %s 分" % [str(sub.icon), str(sub.name), str(q.name), " × ".join(factors), to_fixed(raw, 1)]
-			if gain < raw:
-				t += " → 封顶 +" + to_fixed(gain, 1)
+			if solved_now:
+				# 两层模型层 2：确定性 roll 结果具名行（「做完了≠做对了」——检查习惯价值机制化）
+				if confirm_ok:
+					t += " → 确认通过（p=%s）+" % to_fixed(confirm_p, 2) + to_fixed(gain, 1)
+				else:
+					t += " → 确认失败（p=%s）×0.3 部分分 +" % to_fixed(confirm_p, 2) + to_fixed(gain, 1)
 			else:
-				t += " → +" + to_fixed(gain, 1)
+				t += " → 未解·草稿分 ×0.25 +" + to_fixed(gain, 1)
+			if gain < raw * (0.25 if not solved_now else 1.0):
+				t += "（封顶）"
 			lines.append({"type": "course", "subject": q.subject, "value": gain, "cellIdx": qc, "text": t, "tone": "gain" if gain > 0 else "bad"})
 
 	for info in behavior_infos:
@@ -4416,6 +5113,7 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 		"totalAfter": r1(total_before + total_gain),
 		"statDelta": {"stamina": r1(d_stamina), "stress": r1(d_stress)},
 		"statMod": r2(stat_mod), "statMods": sm, "thinkingMult": r2(thinking_mult),
+		"bars": bars, # V12 批 2 B 档：三能量条（UI 显性化；体力/逻辑=局内条终值，知识=各科 k_avail）
 	}
 
 
@@ -4826,6 +5524,24 @@ func settle_day(state: Dictionary, rng: Callable) -> Dictionary:
 		summary.statDelta.stamina = r1(float(_or0(summary.statDelta.get("stamina"))) + 5.0)
 		summary.statDelta.stress = r1(float(_or0(summary.statDelta.get("stress"))) - 3.0)
 		summary.totalExp = float(summary.get("totalExp", 0.0))
+	# V12 批 2 §15.1.2：冲动未应对=「冲动压了一天」（小额心情 -1+负面累积 weekAccum.negPlacedCount；已应对 fx 已在 compute_daily 落账）
+	var ic_end: Dictionary = state.get("impulseChoice") if state.get("impulseChoice") is Dictionary else {}
+	if not ic_end.is_empty() and ic_end.get("chosen") == null:
+		state.stats.mood = clamp(r1(float(state.stats.mood) - 1.0), 0.0, 100.0)
+		summary.statDelta.mood = r1(float(_or0(summary.statDelta.get("mood"))) - 1.0)
+		state.weekAccum.negPlacedCount = float(_or0(state.weekAccum.get("negPlacedCount"))) + 1.0
+		state.roundNotes.append({"type": "impulse", "text": "⚡ 冲动压了一天（心情 -1）", "tone": "bad"})
+	# V12 批 2 §15.2.3：昨日快照写入（明日状态格零 rng 映射输入——期待感 #6 前后日耦合）
+	var grace_end: float = 0.0
+	var ifx_end = state.get("impulseFx")
+	if ifx_end is Dictionary and ifx_end.get("fx") is Dictionary:
+		grace_end = _or0(ifx_end.get("fx", {}).get("stateGrace"))
+	state.prevDaySnap = {"mood": float(state.stats.mood), "stamina": float(state.stats.stamina), "stress": float(state.stats.stress), "unionBond": 1.0 if float(_or0(state.get("bondEventToday"))) > 0.0 else 0.0, "grace": grace_end}
+	state.bondEventToday = false
+	state.impulseChoice = null
+	state.impulseFx = null
+	state.absorbMovesThisDay = 0.0
+	state.stateCellKind = null
 	state.counters.daySettles = float(_or0(state.counters.get("daySettles"))) + 1.0 # 探针/成就钩子（§9.1）
 	state.lastSummary = summary
 	state.lastSteps = null # 天结轻放：不做 25 格逐格演出（settle_steps=周结演出数据，§11.3 天结 ≤3 行）
@@ -4894,7 +5610,9 @@ func _exam_day_judge(state: Dictionary, rng: Callable, events: Array) -> void:
 		var subject := str(state.board[idx].content)
 		if not SUBJECT_IDS.has(subject):
 			continue
-		var hit: bool = rng.call() < 0.55 # 批 1 轻量命中判定（批 2 换 B 档 p_确认 公式，roll 走注入 rng 可 mock）
+		# 批 2 B 档（§15.11.5）：月考判卷换 p_确认 公式（K=该科 exp/7.3 快照；难度档 0；roll 走注入 rng 可 mock——存量判定链零重写）
+		var k_snap := minf(100.0, float(state.exp.get(subject, 0.0)) / EXAM_SNAP_K_SCALE)
+		var hit: bool = float(rng.call()) < clampf(0.55 + 0.35 * k_snap / 100.0, 0.30, 0.95)
 		if hit:
 			hit_n += 1
 			state.exp[subject] = r1(float(state.exp.get(subject, 0.0)) + 1.0)
@@ -4951,7 +5669,9 @@ func _exam_day_judge(state: Dictionary, rng: Callable, events: Array) -> void:
 				var subj := str(state.board[idx].content)
 				if not SUBJECT_IDS.has(subj):
 					continue
-				var hit_p: float = clampf(0.4 + 0.0055 * float(state.exp.get(subj, 0.0)), 0.4, 0.95) # 学力分层命中(批 2 B 档换 p_确认;roll 走注入 rng 可 mock)
+				# 批 2 B 档：期末/分班考判卷换 p_确认 公式（K=该科 exp/7.3 快照；roll 走注入 rng 可 mock——mock 必成功判定链语义不变）
+				var k_snap2 := minf(100.0, float(state.exp.get(subj, 0.0)) / EXAM_SNAP_K_SCALE)
+				var hit_p: float = clampf(0.55 + 0.35 * k_snap2 / 100.0, 0.30, 0.95)
 				if rng.call() < hit_p:
 					state.finalScores[subj] = r1(float(_or0(state.finalScores.get(subj))) + per_q)
 				if not state.finalSubjects.has(subj):
@@ -5528,12 +6248,15 @@ func _link_combo_ready(state: Dictionary) -> bool:
 
 ## 联动窗口：spinCount % SPIN_LINK_PERIOD == 0 且组合满足 → 弹候选 3 选 1（复用 choice 弹层机制）。
 ## 未选兜底：settle_round 静默选选项 0（对齐「未选默认第一项」既有语义）。
+## V12 批 2 T2.8 重参：Period 3→15（§15.1.1 #9 大件 5-8 次/世）+周 cap 2（linkPickWeekCount，setup_week 清零）。
 func _check_link_pick(state: Dictionary, events: Array) -> void:
 	if state.get("pendingChoiceOptions") is Dictionary and not (state.pendingChoiceOptions as Dictionary).is_empty():
 		return # 已有待选弹卡（周事件/闪回等），不叠加
 	var sc := float(_or0(state.counters.get("spinCount")))
 	if sc <= 0.0 or int(sc) % SPIN_LINK_PERIOD != 0:
 		return
+	if float(_or0(state.get("linkPickWeekCount"))) >= 2.0:
+		return # 批 2：周 cap 2（弹层频率治理；§15.1.1 #9 频率锚）
 	if not _link_combo_ready(state):
 		return
 	var options: Array = [
@@ -5546,6 +6269,7 @@ func _check_link_pick(state: Dictionary, events: Array) -> void:
 		options.append({"id": "recipeDeepen", "label": "配方深化", "desc": "本周达成配方强化：配方效果 ×1.5（当周）"})
 	state.weekChoice = {"evId": "linkPick", "chosen": null}
 	state.pendingChoiceOptions = {"id": "linkPick", "options": options}
+	state.linkPickWeekCount = _or0(state.get("linkPickWeekCount")) + 1.0 # 批 2：周 cap 计数
 	state.roundNotes.append({"type": "event", "text": "🔗 盘面联动：内容物组合产生了新机会，选择一项收获", "tone": "hobby"})
 	events.append({"type": "choice", "id": "linkPick", "title": "盘面联动", "text": "转盘内容物相互作用产生了持久物候选——选择一项（本周内选择；未选默认第一项）", "options": options})
 
@@ -6781,6 +7505,15 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"weekAccum": {}, # V12 §7.3：周累计缓存（五键+扩展键；周一清零）
 		"cardPool": [], # V12 §9.1：行为层卡池（念头/惯性/冲动/计划待落）——批 2 供给源，schema 先行
 		"cardSource": {}, # V12 §9.1：盘上卡来源标签（审计+UI 用色）——批 2
+		"absorbMovesThisDay": 0.0, # 批 2 §15.2.4A：惯性卡改位次数（≤2/天）
+		"impulseChoice": null, # 批 2 §15.1.2：冲动卡待应对 {evId, chosen}（天结未应对=压了一天）
+		"impulseStreak": 0.0, # 批 2：连续入手冲动天数（冷却输入）
+		"linkPickWeekCount": 0.0, # 批 2 T2.8：本周 linkPick 候选次数（cap 2）
+		"prevDaySnap": null, # 批 2 §15.2.3：昨日快照 {mood,stamina,stress,unionBond,grace}（状态格零 rng 映射输入）
+		"habitWeeklyState": {}, # 批 2 §15.4：周题型产出状态 {bid: {made, lastDay}}（保底权重）
+		"impulseFx": null, # 批 2：冲动应对当日 fx（compute_daily 消费）
+		"bondEventToday": false, # 批 2 §15.2.3：今日羁绊事件标记（settle_day 快照输入——明日状态格「暖」）
+		"stateCellKind": null, # 批 2 §15.2.3：今日状态格档位（vigor/tired/anxious/calm/warm）
 		"dayKind": "teach", # V12：当日天类型（teach/rest/monthly/review/final/placement）
 		"lockedCells": {}, # V12：锁定格（周级，锁定夹/锁定券）
 		"examDay": null, # V12：考试日标记（monthly/final/placement）

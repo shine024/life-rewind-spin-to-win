@@ -63,6 +63,16 @@ func _redraw() -> void:
 		bg = Color("f7efd9")
 	elif kind == "behavior":
 		bg = Color("efe7d6") if bclass == "gen" else Color("ebe6cf")   # gen 淡暖 / long 淡绿（长期行为）
+	elif kind == "blank":
+		# V12 批 2 §15.2.1：空白时间格（习惯作用空间）——淡青纸底与柔格区分
+		bg = Color("e9e2cc") if cell_data.get("absorb") == null else Color("e3ecd9")   # 已吸收格淡绿
+	elif kind == "state_cell":
+		# V12 批 2 §15.2.3：状态格（昨日之镜）——按档位着色（元气淡金/疲惫淡灰/焦虑淡红/平静淡纸/暖淡粉）
+		var sk := str(cell_data.get("content", "calm"))
+		bg = {"vigor": Color("f5e9c8"), "tired": Color("e2ddd2"), "anxious": Color("f2ddd6"), "calm": Color("f0e8d8"), "warm": Color("f5dcd8")}.get(sk, Color("f0e8d8"))
+	elif kind == "impulse":
+		# V12 批 2 §15.1.2：冲动格（盲盒）——淡橙警示底
+		bg = Color("f6e3cf")
 	elif kind == "empty" or (kind == "" and cell_data.get("behavior") == null and cell_data.get("question") == null):
 		bg = Color("e7dcc0")   # 空格弱化（评审改3）
 		dot = Color("c4b694")
@@ -109,6 +119,27 @@ func _redraw() -> void:
 		var q: Dictionary = cell_data.get("question", {})
 		icon_txt = str(q.get("icon", "📝"))
 		txt = "%s %s" % [str(q.get("name", "题")), str(q.get("base", 0.0))]
+		if bool(q.get("solved")):
+			txt = "✔ " + txt # V12 批 2 B 档：已解标记（两层模型层 1；单向不可逆）
+	elif kind == "blank":
+		# V12 批 2：空白格/吸收格（惯性卡）
+		var ab = cell_data.get("absorb")
+		if ab != null:
+			var ab_h: Dictionary = _absorb_habit_def(str(ab.get("habit", "")))
+			icon_txt = str(ab_h.get("icon", "🃏"))
+			var ab_subj := str(ab.get("subj", ""))
+			txt = "%s·%s%s" % [str(ab_h.get("name", str(ab.get("habit", "")))), ab_subj, "（大卡）" if bool(ab.get("weekly")) else ""]
+		else:
+			icon_txt = "☀"
+			txt = "空白"
+	elif kind == "state_cell":
+		var sc: Dictionary = _state_cell_map(str(cell_data.get("content", "calm")))
+		icon_txt = str(sc.get("icon", "☀️"))
+		txt = str(sc.get("name", cell_data.get("content", "")))
+	elif kind == "impulse":
+		var ip: Dictionary = _impulse_def(str(cell_data.get("content", "")))
+		icon_txt = str(ip.get("icon", "⚡"))
+		txt = str(ip.get("name", "冲动"))
 	elif b != null:
 		var bid: String = str(b.get("id", ""))
 		var def: Dictionary = behaviors_cache.get(bid, {})
@@ -199,6 +230,30 @@ static func play_icon(s: String) -> String:
 ## 行为定义表（Main._ensure_game 注入一次）；答题牌表（考试局外圈用，B33）
 static var behaviors_cache := {}
 static var answers_cache := {}
+
+
+## V12 批 2：习惯定义表（吸收格渲染；Game 注入）+ 状态格映射/冲动池（引擎常量镜像只读）
+static var habits_cache := {}
+static var impulse_cache := {}
+
+const STATE_CELL_UI := {
+	"vigor": {"name": "元气", "icon": "✨"},
+	"tired": {"name": "疲惫", "icon": "😴"},
+	"anxious": {"name": "焦虑", "icon": "😖"},
+	"calm": {"name": "平静", "icon": "☀️"},
+	"warm": {"name": "暖", "icon": "😊"},
+}
+
+static func _absorb_habit_def(bid: String) -> Dictionary:
+	return habits_cache.get(bid, {"name": bid, "icon": "🃏"})
+
+
+static func _state_cell_map(kind_id: String) -> Dictionary:
+	return STATE_CELL_UI.get(kind_id, {"name": kind_id, "icon": "☀️"})
+
+
+static func _impulse_def(imp_id: String) -> Dictionary:
+	return impulse_cache.get(imp_id, {"name": "冲动", "icon": "⚡"})
 
 
 ## R3：8 邻域高亮开关（金褐描边；v2 _draw 自绘，queue_redraw 即刻生效）

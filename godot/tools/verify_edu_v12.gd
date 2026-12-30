@@ -183,7 +183,7 @@ func _initialize() -> void:
 
 	# ===== E9 linkPick 第 4 候选 + 配方深化 ×1.5 =====
 	var st_e9: Dictionary = _base_state()
-	st_e9.counters.spinCount = 3.0  # SPIN_LINK_PERIOD=3
+	st_e9.counters.spinCount = 15.0  # SPIN_LINK_PERIOD=15（V12 批 2 重参 3→15+周 cap 2）
 	for i in range(25):
 		st_e9.board[i].kind = "course"
 		st_e9.board[i].content = "chinese" if i % 2 == 0 else "self"
@@ -194,7 +194,7 @@ func _initialize() -> void:
 	st_e9.recipeFx = {"think": 2.0}
 	var evs9: Array = []
 	F._check_link_pick(st_e9, evs9)
-	var opts: Array = st_e9.pendingChoiceOptions.get("options", []) if st_e9.pendingChoiceOptions is Dictionary else []
+	var opts: Array = st_e9.pendingChoiceOptions.get("options", []) if st_e9.pendingChoiceOptions is Dictionary else [] # 15 转窗口+组合就绪 → 弹
 	var has4 := false
 	for o in opts:
 		if str(o.get("id")) == "recipeDeepen":
