@@ -29,13 +29,14 @@ const HABIT_ROUND_CAP := 3
 const HABIT_MAX_OFFER := 3
 const EPIPHANY_RATE := 0.05
 # ============ B36/V11 盘面经济 ============
-const SUBJECT_BASE_GRANT := 10.0 # M2：每学段开学每科基础保底经验（「每学期固定可得一个基础分」）
-const OVERFLOW_REVIEW_RATE := 0.1 # M2：单科积累超 S 线(730)溢出部分→评价分转化率（转化不扣经验）
+const SUBJECT_BASE_GRANT := 5.0 # M2：每学段开学每科基础保底经验（「每学期固定可得一个基础分」）；B37 再平衡 10→5：保底垫高 random 中段（重点 56%/ordinary 41.5% 超门）——机制保留、量减半
+const OVERFLOW_REVIEW_RATE := 0.05 # M2：单科积累超 S 线(730)溢出部分→评价分转化率（转化不扣经验）；B37 再平衡 0.1→0.05：评价分通胀减半，装备购买反馈减弱
 const EXTRA_SPIN_REVIEW_COST := 8.0 # M1/M3：付费加转评价分单价（免费 1 次→重摇券→评价分）
 const EXTRA_SPIN_PAID_CAP := 2 # M1：每周付费加转上限
 const SPIN_LINK_PERIOD := 3 # M1/M4：转盘联动窗口周期（每 3 次转盘检查一次组合）
 const LINK_REVIEW_REWARD := 4.0 # M4：联动候选「表现加分」额度
 const REVIEW_PRICES := { # M3：评价分商品价签（装备/扩容/学霸笔记/春游；≈原积分价 ÷6；data 字节门不动，价签在引擎侧）
+	# B37 再平衡：×2 试探过冲（smart 985 带塌缩/ordinary 50.2% 更糟）——回 ÷6 基准，经济取舍敏感性由 i2 探针数据存证
 	"bookset": 15.0, "gym": 13.0, "aiTablet": 17.0, "hobbyact": 9.0, "bagpack": 8.0,
 	"lockclip": 5.0, "rerollcore": 6.0, "printer": 15.0, "artset": 12.0, "labkit": 14.0,
 	"polyaBook": 15.0, "nce": 15.0,
@@ -4817,9 +4818,9 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 		id = "relapse"
 	elif mindset == "healthy" and uni.get("id") == "u_putong" and habit_n >= 4.0:
 		id = "smallJoy" # 小确幸（普通+健康）
-	elif not comeback_candidate and (high_runs >= 2.0 or ((uni.get("id") != "u_top" and uni.get("id") != "u_intl") and life_score >= 92.0)):
+	elif not comeback_candidate and (high_runs >= 2.0 or ((uni.get("id") != "u_top" and uni.get("id") != "u_intl") and life_score >= 90.0)): # B37 再平衡 92→90：V11 lifeScore 分布下移（smart avg 87.5 vs B27 中位 93），92 门脱靶→ordinary 洪水主源=90-92 分带 985 局；同旋钮数值再校准
 		id = "judge" # B27 平衡批：单世高分门 95→92；逆袭候选完全豁免（comeback 出口）、顶尖/国际局单世完全豁免（perfect/intl 出口，judge 仅认多世 high_runs）——判官不抢功（V11 按上下文取门先例；smart 中位 lifeScore≈93）
-	elif (uni.get("id") == "u_top" or uni.get("id") == "u_intl") and academic >= 40.0 and habit_n >= 5.0 and float(state.stats.stress) < 70.0 and float(state.stats.mood) >= 50.0:
+	elif (uni.get("id") == "u_top" or uni.get("id") == "u_intl") and academic >= 45.0 and habit_n >= 5.0 and float(state.stats.stress) < 70.0 and float(state.stats.mood) >= 50.0: # B37 再平衡 学力门 40→45：V11 保底/评价分学力通胀下 40 门脱靶（perfect 合并 17% vs B27 3.5%）——满分回归稀缺纹理；失配者落 intl 既有出口
 		id = "perfect" # B27 平衡批：完美档校准 66/5/60/50→40/5/<70/≥50（学力/压力门放宽；习惯门保持）
 	elif uni.get("id") == "u_intl" and level_of_exp(state.exp.get("english")) >= 2 and not state.get("hobbies", []).is_empty(): # B27 平衡批：英语门 C 档(3)→B 档(2)（国际带变窄后结局口径同步；档位 req 本身 data 不动）
 		id = "intl"
