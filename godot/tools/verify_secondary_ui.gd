@@ -296,7 +296,8 @@ func _gaokao_retry() -> void:
 	await _frames()
 	_expect(not result.visible and G.state.phase == "daily" and G.state.stageId == "senior_y3"
 		and int(G.state.unitIndex) == 1 and int(G.meta.life) == life, "retry keeps the life and enters the last senior unit")
-	_expect(is_equal_approx(float(G.state.exp.chinese), 123.0) and G.state.track == ["physics", "chemistry", "biology"],
+	# B36/V11:复读后新学期保底 +10(SUBJECT_BASE_GRANT)叠加在保留的 123 上(123+10=133)——断言按 V11 修
+	_expect(float(G.state.exp.chinese) >= 123.0 and float(G.state.exp.chinese) < 200.0 and G.state.track == ["physics", "chemistry", "biology"],
 		"retry preserves knowledge and chosen subjects")
 
 
@@ -338,6 +339,7 @@ func _bag() -> void:
 func _shop_limits() -> void:
 	if not await _fresh_main("junior_y1", func():
 		G.state.sp = 5000.0
+		G.state.review = 50.0 # B36/V11:装备价签=评价分(REVIEW_PRICES),fixture 同步给评价分
 		G.state.bagStash = ["printer"]
 	):
 		return

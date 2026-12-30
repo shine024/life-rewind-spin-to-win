@@ -186,6 +186,11 @@ func settle_step(state: Dictionary, rng: Callable, smart: bool) -> void:
 		# B27 随机落位制：行为在 spin 时随机落位，无手牌放置
 		if state.phase == "exam" and smart and not state.examPrepUsed and float(state.prep) >= F.PREP_SPRINT_COST:
 			F.use_prep_sprint(state, "math")
+		# B36/V11 M1+M3：smart 策略付费加转（评价分消费口进入平衡模拟；攒够 2 次的钱才转；random 不加转）
+		if state.phase == "daily" and smart and float(state.get("review", 0.0)) >= 16.0 and float(state.get("paidSpinsThisWeek", 0.0)) < float(F.EXTRA_SPIN_PAID_CAP):
+			var er: Dictionary = F.reroll_board(state, rng)
+			if not er.ok:
+				push_error("extraSpin: " + str(er.get("error")))
 		if smart:
 			use_removals_smart(state, rng)
 		else:
@@ -333,6 +338,7 @@ func play_life(seed: int, policy: String, probe_counters = null) -> Dictionary:
 		meta.logics = carry.logics
 		meta.prep = carry.prep
 		meta.exp = carry.exp
+		meta.review = F.r1(_or0(meta.get("review")) + _or0(carry.get("reviewGain"))) # B36/V11 M2：溢出转化入评价分
 		meta.habits = state.habits.duplicate()
 		meta.habitTrack = state.habitTrack.duplicate()
 		meta.genericTrack = state.genericTrack.duplicate()

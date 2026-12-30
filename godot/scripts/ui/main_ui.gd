@@ -325,12 +325,13 @@ func _build_top(top: Control) -> void:
 	vsep.custom_minimum_size = Vector2(2, 26)
 	vsep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(vsep)
-	# 状态胶囊（思考/逻辑/准备）+ 资源胶囊（积分）
+	# 状态胶囊（思考/逻辑/准备）+ 资源胶囊（积分/评价分）——B36/V11 M3：评价分 = 日常表现货币（商城大件+付费加转）
 	var sub_lbls: Array = []
-	var sub_names := ["思考", "逻辑", "准备", "积分"]
-	for i in range(4):
-		var cfg: Array = [["🤔", false], ["🧩", false], ["🎒", false], ["💰", true]][i]
-		var sb := _pill(hb, str(cfg[0]), cfg[1], _icon_tex("stats", ["thinking", "logic", "prep", "sp"][i]))
+	var sub_names := ["思考", "逻辑", "准备", "积分", "评价分"]
+	for i in range(5):
+		var cfg: Array = [["🤔", false], ["🧩", false], ["🎒", false], ["💰", true], ["⭐", true]][i]
+		var icon_ids := ["thinking", "logic", "prep", "sp", "prep"]
+		var sb := _pill(hb, str(cfg[0]), cfg[1], _icon_tex("stats", icon_ids[i]))
 		sb.panel.tooltip_text = sub_names[i]
 		sub_lbls.append(sb.num)
 	var spacer := Control.new()
@@ -356,6 +357,7 @@ func _build_top(top: Control) -> void:
 	top.set_meta("stage_lbl", stage_lbl)
 	top.set_meta("stat_lbls", stat_lbls)
 	top.set_meta("res_lbl", sub_lbls[3])
+	top.set_meta("review_lbl", sub_lbls[4])
 	top.set_meta("sub_lbls", sub_lbls)
 	top.set_meta("shop_btn", shop_btn)
 	top.set_meta("sys_btn", sys_btn)
@@ -520,7 +522,7 @@ func _build_lever(wrap: Control) -> void:
 	lever.name = "Lever"
 	lever.position = wrap.position + Vector2(546 - 42, 112)
 	lever.size = Vector2(36, 164)
-	lever.tooltip_text = "拉杆重摇（本局重随机落位）"
+	lever.tooltip_text = "转盘加转：本周免费 1 次 → 重摇券 → 评价分 ⭐8/次（每周限 2）\n加转只重摇内容物——课表与你的行为布局驻留"
 	lever.focus_mode = Control.FOCUS_NONE
 	lever.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for st in ["normal", "hover", "pressed", "disabled"]:
@@ -1832,6 +1834,7 @@ func _stage_head_refresh(s: Dictionary) -> void:
 	var plate: StyleBoxFlat = readout.get_parent().get_theme_stylebox("panel")
 	plate.border_color = UiKit.C_GOLD_HI if settled else Color("9b7848")
 	readout.text = head_left
+	readout.tooltip_text = head_left # B36/V11：V11 课表可达 7 格（加转改变 rng 流），超窗时省略号截断+悬停看全文
 	readout.tooltip_text = head_left
 
 
@@ -3410,8 +3413,12 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 	var def: Dictionary = eq if not eq.is_empty() else F.ITEMS.get(id, {})
 	if def.is_empty():
 		return null
-	var price: float = float(def.get("price", 0.0))
-	var affordable: bool = float(s.get("sp", 0.0)) >= price
+	# B36/V11 M3 双币价签：REVIEW_PRICES 商品（装备/扩容/学霸笔记/春游）显示并扣评价分，其余积分
+	var use_review: bool = (F.REVIEW_PRICES as Dictionary).has(id)
+	var price: float = float((F.REVIEW_PRICES as Dictionary).get(id, def.get("price", 0.0)))
+	var cur_name: String = "评价分" if use_review else "积分"
+	var have: float = float(s.get("review", 0.0)) if use_review else float(s.get("sp", 0.0))
+	var affordable: bool = have >= price
 	var row := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("fffdf8")
@@ -3447,7 +3454,7 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 	item_head.add_theme_constant_override("separation", 10)
 	mid.add_child(item_head)
 	_label(item_head, str(def.get("name", id)), 16)
-	_label(item_head, "%d 积分" % int(price), 16, Color("79551d"))
+	_label(item_head, ("⭐ %d 评价分" if use_review else "💰 %d 积分") % int(price), 16, Color("79551d"))
 	var desc_lbl := _label(mid, _equip_desc(def), 12, Color("4b463c"))
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var btn := _button(hb, "", 14, C_NAVY, Color("f7f2e6"))
@@ -3472,7 +3479,7 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 			btn.text = "背包列数已满"
 		elif not affordable:
 			btn.disabled = true
-			btn.text = "积分不足（需 %d）" % int(price)
+			btn.text = "%s不足（需 %d）" % [cur_name, int(price)]
 		else:
 			btn.text = "购买 · %d" % int(price)
 	elif str(def.get("kind", "")) == "bagup":
@@ -3486,7 +3493,7 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 			btn.text = "需先扩容到 Lv%d" % int(target - 1.0)
 		elif not affordable:
 			btn.disabled = true
-			btn.text = "积分不足（需 %d）" % int(price)
+			btn.text = "%s不足（需 %d）" % [cur_name, int(price)]
 		else:
 			btn.text = "购买 · %d" % int(price)
 	elif str(def.get("kind", "")) == "onetime":
@@ -3495,7 +3502,7 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 			btn.text = "本局已参加"
 		elif not affordable:
 			btn.disabled = true
-			btn.text = "积分不足（需 %d）" % int(price)
+			btn.text = "%s不足（需 %d）" % [cur_name, int(price)]
 		else:
 			btn.text = "购买 · %d" % int(price)
 	else:
@@ -3523,7 +3530,7 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 		if not btn.disabled:
 			if not affordable:
 				btn.disabled = true
-				btn.text = "积分不足（需 %d）" % int(price)
+				btn.text = "%s不足（需 %d）" % [cur_name, int(price)]
 			else:
 				btn.text = "购买 · %d" % int(price)
 	if meta_text != "":
@@ -3865,6 +3872,9 @@ func _refresh() -> void:
 		sl.text = str(stat_vals[i])
 		sl.add_theme_color_override("font_color", C_RED if stat_warn[i] else C_INK)
 	(top.get_meta("res_lbl") as Label).text = str(int(s.get("sp", 0)))
+	# B36/V11 M3：评价分顶栏显示
+	if top.get_meta("review_lbl", null) != null:
+		(top.get_meta("review_lbl") as Label).text = str(int(float(s.get("review", 0.0))))
 	var sub_lbls: Array = top.get_meta("sub_lbls")
 	(sub_lbls[0] as Label).text = str(int(s.get("thinking", 0)))
 	(sub_lbls[1] as Label).text = str(int(s.get("logic", 0)))
