@@ -4861,12 +4861,13 @@ func settle_week(state: Dictionary, rng: Callable) -> Array:
 	# V12 R12-1 透支暗线：压力 ≥50 或体力 ≤35 的周 +1（封顶 7）——B27 阈值照用
 	if float(state.stats.stress) >= 50.0 or float(state.stats.stamina) <= 35.0:
 		state.burnout = minf(7.0, float(_or0(state.get("burnout"))) + 1.0)
-	# V11 R11-6：每 4 周阶段周薪 +20（可预期收入）
-	if int(state.round) % 4 == 0:
+	# V11 R11-6 周薪：V12 学期制锚=每学年第 4 周（sem1 W4，§15.8.4：6 次/世 vs V11 5-6 次同带——round 为学期内周号，
+	# round%4 会变每学期 1 次=12 次/世双倍 SP 通胀，故挂学年半判定）
+	if int(state.round) == 4 and int(_or0(state.get("unitIndex"))) % 2 == 0:
 		state.sp = r1(float(state.sp) + 20.0)
-		state.roundNotes.append({"type": "event", "text": "💰 阶段周薪 +20 积分（每 4 周发放）", "tone": "gain"})
-	if int(state.round) % SHOP_EVERY == 0:
-		events.append({"type": "shopHint"})
+		state.roundNotes.append({"type": "event", "text": "💰 阶段周薪 +20 积分（每学年第 4 周发放）", "tone": "gain"})
+	if int(state.round) == 4 and int(_or0(state.get("unitIndex"))) % 2 == 0:
+		events.append({"type": "shopHint"}) # 商城跟随周薪节拍（SHOP_EVERY 学期制重锚）
 	# 翻周键（原 advance 开头周级段——日推进不再触碰）：配方当周 fx/消耗品周记录/佩戴轮换标记/腺苷债结算/一次性 debuff
 	state.recipeFx = null
 	state.usedItemsWeek = []
