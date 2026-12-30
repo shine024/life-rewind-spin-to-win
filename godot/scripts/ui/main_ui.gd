@@ -1513,44 +1513,13 @@ func _build_theater(box: Control) -> void:
 	box.add_theme_stylebox_override("panel", th_sb)
 	box.clip_contents = true
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
-	# 宽幅舞台：满员教室背景（v4b：classroom_wide.png i2i 去烤字宽幅全景，回退 classroom_bg）+ 轻压暗 + 演出叠层
-	var wide_path := "res://assets/classroom_wide.png"
-	if not ResourceLoader.exists(wide_path):
-		wide_path = "res://assets/classroom_bg.png"
-	if ResourceLoader.exists(wide_path):
-		var bg := TextureRect.new()
-		bg.texture = load(wide_path)
-		bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		box.add_child(bg)
-	var warm := ColorRect.new()   # 轻压暗+暖色调，保证叠层可读
-	warm.color = Color(0.12, 0.08, 0.04, 0.16)
-	warm.set_anchors_preset(Control.PRESET_FULL_RECT)
-	warm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(warm)
-	# V14 theater 上下压暗渐变（::after：顶 .28 / 底 .22，边缘径向暗角近似）
-	var dim_tex := TextureRect.new()
-	var dg := Gradient.new()
-	dg.colors = PackedColorArray([Color(0.12, 0.08, 0.04, 0.30), Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0.12, 0.08, 0.04, 0.24)])
-	dg.offsets = PackedFloat32Array([0.0, 0.24, 0.72, 1.0])
-	var dgt := GradientTexture2D.new()
-	dgt.gradient = dg
-	dgt.fill_from = Vector2(0, 0)
-	dgt.fill_to = Vector2(0, 1)
-	dgt.width = 32
-	dgt.height = 64
-	dim_tex.texture = dgt
-	dim_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim_tex.stretch_mode = TextureRect.STRETCH_SCALE
-	dim_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(dim_tex)
-	var body := Control.new()   # 演出叠层（小人/飘字/感叹号/横幅挂这）——verify 依赖此 meta
-	body.set_anchors_preset(Control.PRESET_FULL_RECT)
-	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(body)
+	# 宽幅舞台：AI 生图场景组件接线（20261230 批）——场景层（AI 生图静态/sprite sheet
+	# 帧动画）+ 轻压暗 + 上下渐变 + 演出叠层由 TheaterStage 复刻原四段手搭；
+	# 每场演出经 set_scene_for_event 按类型/科目/语气/学段切 10 个生图场景（_play_stage）
+	var stage_comp := TheaterStage.new()
+	var body: Control = stage_comp.build_into(box)   # 演出叠层（小人/飘字/感叹号/横幅挂这）——verify 依赖此 meta
 	box.set_meta("body", body)
+	box.set_meta("stage_comp", stage_comp)
 	box.set_meta("playing", false)
 	# text meta → 旁白条文本（_show_stage_event / Timer 回调写；V14 旁白独立 Z5）
 	# 共享 Timer：R3 队列条 / R9 整场演出的收尾节拍
@@ -1662,6 +1631,27 @@ func _play_stage(lines: Array) -> void:
 	var capped: Array = list.slice(0, 14)   # web cap 14 条
 	if capped.is_empty():
 		return
+	# 按演出线切 AI 生图场景（20261230 批）：首条有效线兜底，event 线覆盖优先；
+	# 类型/科目/语气 + 当前学段 + 考试周 → 10 场景映射（组件 pick_scene_id）
+	if band.has_meta("stage_comp"):
+		var sc: TheaterStage = band.get_meta("stage_comp")
+		var lt := ""
+		var lsub := ""
+		var ltone := ""
+		var got_first := false
+		for l in capped:
+			var t2 := str(l.get("type", ""))
+			if not got_first:
+				lt = t2   # 首条有效线兜底
+				lsub = str(l.get("subject", ""))
+				ltone = str(l.get("tone", ""))
+				got_first = true
+			if t2 == "event":
+				lt = t2   # event 线覆盖（与横幅事件优先同向）
+				lsub = str(l.get("subject", ""))
+				ltone = str(l.get("tone", ""))
+				break
+		sc.set_scene_for_event(lt, lsub, ltone, str(Game.state.get("stageId", "")), str(Game.state.get("phase")) == "exam")
 	_stage_play_id += 1
 	var sid := _stage_play_id
 	band.set_meta("playing", true)
