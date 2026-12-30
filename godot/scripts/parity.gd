@@ -296,9 +296,17 @@ func play_life(seed: int, policy: String, probe_counters = null) -> Dictionary:
 				var notes_p: Array = state.get("roundNotes") if state.get("roundNotes") is Array else []
 				var wk_p := str(state.stageId) + ":" + str(state.get("round"))
 				for nn in notes_p:
-					if nn is Dictionary and str(nn.get("text", "")).contains("换座位生效") and not probe_counters.has("seatWk:" + wk_p):
+					if not (nn is Dictionary):
+						continue
+					var tx_p: String = str(nn.get("text", ""))
+					if tx_p.contains("换座位生效") and not probe_counters.has("seatWk:" + wk_p):
 						probe_counters["seatWk:" + wk_p] = true
 						probe_counters["seatWeeks"] = _or0(probe_counters.get("seatWeeks")) + 1.0
+					# B37 探针：V11 体感门只读计数（零 rng；probe_counters 为空时零影响）
+					if tx_p.contains("盘面联动"):
+						probe_counters["linkPops"] = _or0(probe_counters.get("linkPops")) + 1.0
+					if tx_p.contains("付费加转"):
+						probe_counters["paidSpins"] = _or0(probe_counters.get("paidSpins")) + 1.0
 			settle_step(state, rng, smart)
 		var stage_id: String = state.stageId
 		var result: Dictionary = state.get("result") if state.get("result") is Dictionary else {}

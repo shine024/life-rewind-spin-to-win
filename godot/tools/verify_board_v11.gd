@@ -233,10 +233,11 @@ func _v8_overflow() -> void:
 	var gain := -1.0
 	if F.has_method("subject_overflow_review"):
 		gain = float(F.call("subject_overflow_review", s))
-	check(absf(gain - 7.0) < 0.01, "V8 溢出转化 (800-730)*0.1=7.0（实际 %s）" % str(gain))
+	var exp_gain := (800.0 - 730.0) * float(F.OVERFLOW_REVIEW_RATE) # B37：跟随 OVERFLOW_REVIEW_RATE 常数（0.1→0.05 再平衡），不钉死旧值
+	check(absf(gain - exp_gain) < 0.01, "V8 溢出转化 (800-730)*%.2f=%s（实际 %s）" % [float(F.OVERFLOW_REVIEW_RATE), str(exp_gain), str(gain)])
 	var carry: Dictionary = F.end_stage(s)
-	check(float(carry.get("reviewGain", -1.0)) >= 6.99 and float(carry.get("reviewGain", -1.0)) <= 7.01,
-		"V8 end_stage 返回 reviewGain=7.0（实际 %s）" % str(carry.get("reviewGain", "-")))
+	check(float(carry.get("reviewGain", -1.0)) >= exp_gain - 0.01 and float(carry.get("reviewGain", -1.0)) <= exp_gain + 0.01,
+		"V8 end_stage 返回 reviewGain=%s（实际 %s）" % [str(exp_gain), str(carry.get("reviewGain", "-"))])
 	# 低于溢出线 → 0
 	var s2 := new_state()
 	for sid in F.SUBJECT_IDS:

@@ -36,7 +36,7 @@ func _initialize() -> void:
 	expect("intl", {"over": {"exp": {"english": 730.0}}, "result": {"tier": {"id": "u_intl", "rank": 4.0, "name": "国际名校"}}}, "国际+英语 S+爱好")
 	expect("specialty", {"over": {"result": {"tier": {"id": "u_teyi", "rank": 2.0, "name": "艺术/体育院校"}}, "stats": {"stamina": 80.0, "brain": 70.0, "mood": 70.0, "stress": 30.0, "efficiency": 60.0}}}, "艺体校+体力 70")
 	expect("comeback", {"over": {"result": {"tier": {"id": "u_985", "rank": 3.0, "name": "985/211"}}, "meta": {"schoolJump": true}, "habits": ["sleep", "notes", "morning", "listen"]}}, "985+逆袭+4 习惯")
-	expect("balanced", {"over": {"result": {"tier": {"id": "u_zhongdian", "rank": 2.0, "name": "重点本科"}}, "hobbies": ["reading", "sports"], "habits": ["sleep", "notes", "morning", "listen"]}}, "重点+平衡性格（reading+sports 组合推导）")
+	expect("balanced", {"over": {"result": {"tier": {"id": "u_zhongdian", "rank": 2.0, "name": "重点本科"}}, "hobbies": ["reading", "sports"], "habits": ["sleep", "notes"]}}, "重点+平衡性格（reading+sports 组合推导）——B37：judge 门 92→90 后 habit 4→2 压修正前 lifeScore，避 90 分带被 judge 截胡（fixture 同步，链路语义不变）")
 	expect("ordinary", {"over": {}}, "普通本科基线")
 
 	print("")
