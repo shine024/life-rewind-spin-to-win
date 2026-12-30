@@ -646,5 +646,185 @@
     "simple": false,
     "hard": true,
     "calc": false
+  },
+  {
+    "id": "daotu",
+    "subject": "chinese",
+    "name": "课文结构梳理题（思维导图）",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false,
+    "methodLink": "mindmap"
+  },
+  {
+    "id": "gushiJiyi",
+    "subject": "chinese",
+    "name": "古诗间隔复习题（记忆曲线）",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false,
+    "methodLink": "kewai"
+  },
+  {
+    "id": "cuoyin",
+    "subject": "math",
+    "name": "错因归类题（错题本）",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false,
+    "methodLink": "cuotiben"
+  },
+  {
+    "id": "yiduo",
+    "subject": "math",
+    "name": "一题多解题（波利亚）",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false,
+    "methodLink": "polya"
+  },
+  {
+    "id": "danziGen",
+    "subject": "english",
+    "name": "单词间隔复习题（记忆曲线）",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false,
+    "methodLink": "kewai"
+  },
+  {
+    "id": "fabin",
+    "subject": "english",
+    "name": "情景复述题（费曼）",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false,
+    "methodLink": "feynman"
+  },
+  {
+    "id": "kongzhi",
+    "subject": "physics",
+    "name": "控制变量法题（方法论经典）",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false,
+    "methodLink": "zhuiwen"
+  },
+  {
+    "id": "cuoChong",
+    "subject": "physics",
+    "name": "错题重做题（三刷法）",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false,
+    "methodLink": "cuotiben"
+  },
+  {
+    "id": "zhoutulian",
+    "subject": "chemistry",
+    "name": "周期表联想记忆题（双重编码）",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false,
+    "methodLink": "shuangchong"
+  },
+  {
+    "id": "shiyanFu",
+    "subject": "chemistry",
+    "name": "实验步骤复述题（自我解释）",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false,
+    "methodLink": "zijiejeshi"
+  },
+  {
+    "id": "gainiantu",
+    "subject": "biology",
+    "name": "概念图题（双重编码）",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false,
+    "methodLink": "shuangchong"
+  },
+  {
+    "id": "leibi",
+    "subject": "biology",
+    "name": "类比推理题（精细加工）",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false,
+    "methodLink": "zhuiwen"
+  },
+  {
+    "id": "guanjianci",
+    "subject": "politics",
+    "name": "关键词检索题（自我测试）",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false,
+    "methodLink": "ziceshi"
+  },
+  {
+    "id": "guandianJiegou",
+    "subject": "politics",
+    "name": "观点结构化题（康奈尔）",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false,
+    "methodLink": "cornell"
+  },
+  {
+    "id": "shijianxian",
+    "subject": "history",
+    "name": "时间线定位题（记忆宫殿）",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false,
+    "methodLink": "gongdian"
+  },
+  {
+    "id": "guoyinlian",
+    "subject": "history",
+    "name": "因果链题（追问法）",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false,
+    "methodLink": "zhuiwen"
+  },
+  {
+    "id": "dituShuang",
+    "subject": "geography",
+    "name": "地图双重编码题（双重编码）",
+    "base": 17.5,
+    "simple": true,
+    "hard": false,
+    "calc": false,
+    "methodLink": "shuangchong"
+  },
+  {
+    "id": "quyuDubi",
+    "subject": "geography",
+    "name": "区域对比交叉学习题（交叉学习）",
+    "base": 26.2,
+    "simple": false,
+    "hard": true,
+    "calc": false,
+    "methodLink": "jiaocha"
   }
 ]

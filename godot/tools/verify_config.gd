@@ -8,12 +8,12 @@ extends SceneTree
 
 const EXPECT := [
 	["subjects", "", 9],
-	["methods", "methods", 11],
+	["methods", "methods", 18], # B37：11+7 新方法
 	["logics", "logics", 10],
-	["habits", "", 9],
-	["items", "equips", 12], # V12 R12-6：22→12 全量瘦身
+	["habits", "", 13], # B37：9+4 新族（睡前复盘/课前预习/午休/数字排毒）
+	["items", "equips", 24], # B37：装备 12→24（C1 表 13 行删 hardnote）
 	["endings", "endings", 13], # V12 R12-2：+zhuanke/burnoutTop/layoff/smallJoy/burnoutDead
-	["questions", "", 72],
+	["questions", "", 90], # B37：72+18 方法论题（9 科×2）
 	["stages", "order", 5],
 ]
 
@@ -29,8 +29,8 @@ func _initialize() -> void:
 			fails.append("加载错误: %s" % e)
 
 	# 2) VERSION
-	if cfg.VERSION != 11:
-		fails.append("VERSION = %d，应为 11" % cfg.VERSION)
+	if cfg.VERSION != 12:
+		fails.append("VERSION = %d，应为 12（B37 教育深度）" % cfg.VERSION)
 
 	# 3) 8 项计数验收
 	for row in EXPECT:
@@ -48,29 +48,15 @@ func _initialize() -> void:
 	if cfg.files.size() != 13:
 		fails.append("加载 JSON 文件数 = %d，应为 13" % cfg.files.size())
 
-	# 5) dev 环境与 web/data 源文件一致性（导出包内 res:// 不可外读，自动跳过）
+	# 5) dev 环境与 web/data 源文件一致性——B37 起退役：
+	#    web 端已冻结（制作人拍板 2026-12-29「web 端暂停维护」），B37 数据/引擎只落 godot 侧，
+	#    双端数据自此分叉；parity 纪律（同 seed 双跑逐字节全等）由 parity.gd/verify_full_life 继续承担。
 	var proj_dir := ProjectSettings.globalize_path("res://")
 	var web_data := proj_dir.path_join("../web/data")
 	if DirAccess.dir_exists_absolute(web_data):
-		var dd := DirAccess.open("res://data")
-		dd.list_dir_begin()
-		var fname := dd.get_next()
-		var checked := 0
-		while fname != "":
-			if fname.ends_with(".json"):
-				var a := FileAccess.get_file_as_string("res://data/" + fname)
-				var b := FileAccess.get_file_as_string(web_data.path_join(fname))
-				# B36/V11:行尾归一后比对(行尾是编辑器噪音,不是内容漂移;修 d234073 CRLF/LF 双向抖动的门误报)
-				var an := a.replace("\r\n", "\n")
-				var bn := b.replace("\r\n", "\n")
-				if an != bn:
-					fails.append("数据漂移: godot/data/%s != web/data/%s（以网页母版为准同步）" % [fname, fname])
-				checked += 1
-			fname = dd.get_next()
-		dd.list_dir_end()
-		print("INFO  web/data 字节比对 %d 份通过" % checked)
+		print("INFO  web 端已冻结（B37 起双端数据分叉），字节比对门退役")
 	else:
-		print("INFO  未找到 ../web/data（非开发环境），跳过源数据比对")
+		print("INFO  未找到 ../web/data（非开发环境）")
 
 	if fails.is_empty():
 		print("T1 验收：全部通过 ✓")

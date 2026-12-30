@@ -5,7 +5,7 @@ extends RefCounted
 ## 注意：Godot JSON 解析数字一律为 float；本引擎全程按 f64 运算，与 JS Number 一致。
 
 # ============ 可调参数（冻结数值） ============
-const VERSION := 11   # B36 盘面经济重设计：幸运房东式盘面（课表驻留+加转）/分科积累封顶/日常评价分/联动选择，旧档不兼容（boot 侧按版本拒载开新世）
+const VERSION := 12   # B37 教育深度：方法 5 级+9 科差异矩阵+7 新方法+习惯 3 档 4 新族+物品 33+配方 36+熟练度/三能力佩戴格（旧档 boot 侧按版本拒载开新世）
 const FULL_SCORE := 300.0 # B27 口径换算：单科基准 300（总分 900 = 海南 900 分制同构；出分同步 ×EXAM_SCORE_SCALE，比率/分档逐位不变）
 const EXAM_SCORE_SCALE := 0.3 # B27 口径换算：与 FULL_SCORE 1000→300 等比配对（300/1000），档线比率不受影响
 const SP_PER_EXP := 1.4 # B27 平衡批：2.0→1.4——SP 产出乘区收紧（晚期通胀主阀；报告 P2-11 建议口径）
@@ -28,6 +28,109 @@ const HABIT_NEED := 4
 const HABIT_ROUND_CAP := 3
 const HABIT_MAX_OFFER := 3
 const EPIPHANY_RATE := 0.05
+# ============ B37/V12 教育深度常量区 ============
+const METHOD_LV_MAX := 5
+const METHOD_LV_NAMES := ["入门", "基础", "熟练", "精通", "大师"]
+const METHOD_UP_RECIPE_NEED := {"lv4": 2.0, "lv5": 5.0} # A1：Lv4/Lv5 附加配方门（counters.recipeHits 达成次数）
+const METHOD_BENCH_RATE := 0.4 # H4：备用（已解锁未佩戴）主线效果档——「方法要一直用才一直灵」的生锈隐喻
+const ABILITY_TIERS := {"thresholds": [20.0, 45.0, 70.0], "stageFloorGain": 5.0, "grain": 1.0} # H2：三能力档位（<20→0；20-44→1；45-69→2；≥70→3）
+const METHOD_SLOTS_CFG := {"start": 3, "cap": 6} # H3：佩戴格数公式参数 equipSlots=clamp(3+floor(tierSum/2),3,6)
+const HABIT_LV_NEED := [4.0, 8.0, 8.0] # B0：习惯档位消耗（点亮 4 点；每再累计 8 点升 1 档，cap 3）
+const HABIT_TIER_SCALE := [1.0, 1.5, 2.0] # B0：档位 fx 放大（个别族带真实代价曲线另行处理）
+## A5：方法效果表（显式 5 值数组 vals[Lv1..Lv5]）。Lv1-3 = V11 代码现值逐位冻结（E2 铁律）；
+## Lv4/Lv5 = 设计文档 §A2 数值阶梯（feynman.adjThink 为唯一例外：A2 表值 +1.0/+1.2 低于现 Lv3=1.2，倒退不合法，按 A1「同一 perLv 系数续写」修正为 +1.6/+2.0，已在批注报告登记）。
+const METHOD_EFFECT := {
+	"kewai": {"langMult": [1.5, 1.6, 1.7, 1.8, 1.9], "examLang": [1.15, 1.17, 1.19, 1.21, 1.23]},
+	"cuotiben": {"selfMult": [2.0, 2.5, 3.0, 3.5, 4.0], "examClearNeg": [1.0, 1.0, 1.0, 1.0, 2.0]},
+	"mindmap": {"mathThink": [0.5, 0.75, 1.0, 1.25, 1.5], "mathFlat": [0.4, 0.8, 1.2, 1.6, 2.0], "examMath": [1.08, 1.11, 1.14, 1.16, 1.18]},
+	"pomodoro": {"adjMult": [1.15, 1.18, 1.21, 1.24, 1.27], "stressCut": [0.5, 0.5, 0.5, 0.75, 1.0], "examAll": [1.04, 1.055, 1.07, 1.08, 1.09]},
+	"contest": {"mathMult": [1.2, 1.25, 1.3, 1.35, 1.4], "examMath": [1.15, 1.19, 1.23, 1.26, 1.29]},
+	"morning": {"chineseMult": [1.15, 1.2, 1.25, 1.3, 1.35], "chineseThink": [0.3, 0.6, 0.9, 1.2, 1.5], "examChinese": [1.15, 1.19, 1.23, 1.26, 1.29]},
+	"feynman": {"adjThink": [0.4, 0.8, 1.2, 1.6, 2.0], "examExp": [0.03, 0.03, 0.03, 0.035, 0.04]},
+	"cornell": {"allMult": [1.06, 1.07, 1.08, 1.09, 1.1], "brainUp": [0.3, 0.3, 0.3, 0.4, 0.5]},
+	"ebbinghaus": {"spBase": 1.1, "weekExpExtra": [0.02, 0.03, 0.04, 0.05, 0.06]},
+	"metacog": {"examAll": [1.04, 1.05, 1.06, 1.07, 1.08], "recalcCount": [1.0, 1.0, 1.0, 2.0, 2.0]},
+	"polya": {"adjThink": [0.3, 0.5, 0.7, 0.9, 1.1], "examMath": [1.1, 1.13, 1.16, 1.2, 1.24]},
+	# 新增 7 方法（设计文档 §A3 未给基础效果数值，实施批按存量量级裁量；matrix 倍率照 §A4 全表）
+	"jiaocha": {"hwAdjMult": [1.02, 1.03, 1.04, 1.05, 1.06], "examSci": [1.02, 1.03, 1.04, 1.05, 1.06]},
+	"ziceshi": {"selfMult": [1.06, 1.08, 1.1, 1.12, 1.14], "examMem": [1.03, 1.045, 1.06, 1.075, 1.09]},
+	"shuangchong": {"spaceMult": [1.04, 1.06, 1.08, 1.1, 1.12], "examSpace": [1.02, 1.03, 1.04, 1.05, 1.06]},
+	"gongdian": {"itemMult": [1.05, 1.07, 1.09, 1.11, 1.13], "examItem": [1.03, 1.04, 1.05, 1.06, 1.07]},
+	"zhuiwen": {"listenThink": [0.2, 0.3, 0.4, 0.5, 0.6], "examSci": [1.02, 1.025, 1.03, 1.04, 1.05]},
+	"zijiejeshi": {"hwAdjMult": [1.03, 1.045, 1.06, 1.075, 1.09], "examSci": [1.02, 1.03, 1.04, 1.05, 1.06]},
+	"mubiao": {"workMult": [1.03, 1.04, 1.05, 1.06, 1.07], "questSp": [0.0, 0.0, 0.0, 5.0, 8.0]},
+}
+## A4：9 科差异矩阵（效果尺寸科目倍率；1.0=标准；逐行「为什么」见设计文档——禁一行九个 1.0）
+## 口径：矩阵倍率只乘方法效果尺寸；考试乘区在 exam_method 同位查表（防止 B27 分布被二次放大）。
+const METHOD_SUBJECT_MULT := {
+	"cuotiben":   {"chinese": 0.8, "math": 2.0, "english": 1.0, "physics": 1.8, "chemistry": 1.6, "biology": 1.2, "politics": 0.9, "history": 0.9, "geography": 1.0},
+	"kewai":      {"chinese": 1.8, "math": 0.7, "english": 2.0, "physics": 0.8, "chemistry": 1.0, "biology": 1.4, "politics": 1.5, "history": 1.5, "geography": 1.3},
+	"mindmap":    {"chinese": 1.5, "math": 1.2, "english": 1.0, "physics": 1.1, "chemistry": 1.2, "biology": 1.5, "politics": 1.8, "history": 1.8, "geography": 1.6},
+	"pomodoro":   {"chinese": 0.9, "math": 1.1, "english": 0.9, "physics": 1.1, "chemistry": 1.1, "biology": 1.0, "politics": 1.0, "history": 1.0, "geography": 1.0},
+	"contest":    {"chinese": 0.7, "math": 2.0, "english": 0.7, "physics": 1.7, "chemistry": 1.4, "biology": 1.0, "politics": 0.8, "history": 0.8, "geography": 0.8},
+	"morning":    {"chinese": 1.0, "math": 1.1, "english": 1.0, "physics": 1.2, "chemistry": 1.2, "biology": 1.1, "politics": 1.0, "history": 1.0, "geography": 1.0},
+	"feynman":    {"chinese": 1.5, "math": 1.0, "english": 1.8, "physics": 0.9, "chemistry": 1.2, "biology": 1.4, "politics": 1.6, "history": 1.5, "geography": 1.2},
+	"cornell":    {"chinese": 1.2, "math": 0.9, "english": 1.1, "physics": 1.0, "chemistry": 1.0, "biology": 1.2, "politics": 1.5, "history": 1.4, "geography": 1.3},
+	"ebbinghaus": {"chinese": 1.5, "math": 0.7, "english": 1.6, "physics": 0.8, "chemistry": 1.0, "biology": 1.2, "politics": 1.5, "history": 1.4, "geography": 1.2},
+	"metacog":    {"chinese": 0.8, "math": 1.5, "english": 1.1, "physics": 1.4, "chemistry": 1.2, "biology": 1.0, "politics": 0.9, "history": 0.9, "geography": 1.0},
+	"polya":      {"chinese": 0.7, "math": 2.2, "english": 0.8, "physics": 1.4, "chemistry": 1.0, "biology": 0.8, "politics": 0.7, "history": 0.8, "geography": 0.8},
+	"jiaocha":    {"chinese": 0.8, "math": 1.8, "english": 1.0, "physics": 1.7, "chemistry": 1.5, "biology": 1.2, "politics": 0.9, "history": 1.0, "geography": 1.2},
+	"ziceshi":    {"chinese": 1.1, "math": 1.0, "english": 1.6, "physics": 1.0, "chemistry": 1.3, "biology": 1.5, "politics": 1.8, "history": 1.8, "geography": 1.4},
+	"shuangchong": {"chinese": 0.9, "math": 1.2, "english": 1.0, "physics": 1.5, "chemistry": 1.4, "biology": 1.8, "politics": 0.9, "history": 1.3, "geography": 2.0},
+	"gongdian":   {"chinese": 1.0, "math": 0.6, "english": 1.2, "physics": 0.7, "chemistry": 1.3, "biology": 1.5, "politics": 1.6, "history": 2.0, "geography": 1.4},
+	"zhuiwen":    {"chinese": 0.8, "math": 1.5, "english": 0.9, "physics": 1.8, "chemistry": 1.6, "biology": 1.5, "politics": 1.0, "history": 1.2, "geography": 1.2},
+	"zijiejeshi": {"chinese": 0.9, "math": 1.7, "english": 1.0, "physics": 1.6, "chemistry": 1.4, "biology": 1.3, "politics": 0.9, "history": 1.0, "geography": 1.1},
+	"mubiao":     {"chinese": 0.8, "math": 1.2, "english": 1.3, "physics": 1.0, "chemistry": 1.1, "biology": 1.0, "politics": 1.2, "history": 1.1, "geography": 1.1},
+}
+## 新方法科目组（考试乘区用）
+const METHOD_SUBJ_GROUP := {
+	"sci": ["math", "physics", "chemistry"],      # 理科（刷题/推理）
+	"mem": ["chinese", "english", "politics", "history"], # 记忆论述科
+	"space": ["physics", "chemistry", "biology", "geography"], # 空间/结构/过程科
+	"item": ["politics", "history", "biology", "english"], # 条目记忆科
+}
+## D0：联动配方表（36 条 = D1 R01-R32 + H5 修炼配方 R33-R36）。conds 求值语义见 _recipe_conds_ok；
+## fx 键：think/expAllPct/selfMult/adjMult/expBy/courseThink/examSubjectPct/examAllPct/sp/brain/stress/mood/stamina/methodS/famHalf。
+const RECIPES := [
+	{"id": "R01", "name": "教学相长", "group": "equip", "conds": [{"methodEq": "feynman"}, {"behaviorAdjCourse": {"bid": "handup", "min": 2.0}}], "fx": {"think": 1.0, "adjExpPct": 0.05}, "tip": "讲给别人听是最深的加工——费曼法的行为形态就是发言"},
+	{"id": "R02", "name": "三刷闭环", "group": "equip", "conds": [{"methodEq": "cuotiben"}, {"behaviorAdjCell": {"bid": "review", "kind": "self"}}], "fx": {"selfMultAdd": 0.15}, "tip": "当周做+隔周做+考前做，三刷法缺一环就只是抄题"},
+	{"id": "R03", "name": "画图解题", "group": "equip", "conds": [{"methodEq": "mindmap"}, {"behaviorAdjCourse": {"bid": "homework", "course": "math"}}], "fx": {"courseThink": {"math": 0.5}}, "tip": "先画结构再动笔，作业是导图的落地"},
+	{"id": "R04", "name": "跟读复习", "group": "equip", "conds": [{"methodEq": "kewai"}, {"behaviorAdjCourse": {"bid": "morning", "course": "english"}}], "fx": {"expBy": {"english": 0.06}}, "tip": "单词的间隔重复，现实形态就是每天跟读"},
+	{"id": "R05", "name": "笔记自问", "group": "equip", "conds": [{"methodEq": "cornell"}, {"behaviorAdjCourse": {"bid": "notes", "anyCourse": true}}], "fx": {"brain": 0.5}, "tip": "康奈尔线索栏=把笔记变成自测题"},
+	{"id": "R06", "name": "闭卷默写", "group": "equip", "conds": [{"methodEq": "ziceshi"}, {"behaviorPlaced": {"bid": "review"}}], "fx": {"selfMultAdd": 0.08}, "tip": "合上书能写出来的才算学会"},
+	{"id": "R07", "name": "混刷防骗", "group": "equip", "conds": [{"methodEq": "jiaocha"}, {"behaviorAdjTwoCourse": {"bid": "homework"}}], "fx": {"expBy2": 0.04}, "tip": "混合练习逼你先判断题型，判断本身就是复习"},
+	{"id": "R08", "name": "追问三连", "group": "equip", "conds": [{"methodEq": "zhuiwen"}, {"behaviorAdjCourse": {"bid": "listen", "min": 2.0}}], "fx": {"adjExpPct": 0.04, "think": 0.3}, "tip": "听课听「为什么」，不只是听「是什么」"},
+	{"id": "R09", "name": "检索间隔双引擎", "group": "equip", "conds": [{"methodEq": "ziceshi"}, {"methodEq": "kewai"}], "fx": {"examSubjectPct": {"subjects": ["chinese", "english"], "pct": 0.03}}, "tip": "检索+间隔是记忆研究里被重复验证最多的黄金组合"},
+	{"id": "R10", "name": "图文互证", "group": "equip", "conds": [{"methodEq": "shuangchong"}, {"methodEq": "mindmap"}], "fx": {"thinkPct": 0.05}, "tip": "导图是结构，配图是表象，两个编码通道互相校验"},
+	{"id": "R11", "name": "环环相扣", "group": "equip", "conds": [{"methodEq": "morning"}, {"methodEq": "cornell"}], "fx": {"expAllPct": 0.03}, "tip": "预习的框架进笔记，笔记的线索栏进复习——闭环闭合"},
+	{"id": "R12", "name": "双保险复盘", "group": "equip", "conds": [{"methodEq": "metacog"}, {"methodEq": "polya"}], "fx": {"recalcAdd": 1.0}, "tip": "策略层（先四步）+监控层（回头算）双层防错"},
+	{"id": "R13", "name": "有目标的番茄", "group": "equip", "conds": [{"methodEq": "pomodoro"}, {"methodEq": "mubiao"}], "fx": {"methodAdjMultAdd": {"id": "pomodoro", "add": 0.03}}, "tip": "没有目标的 25 分钟只是发呆的定时版"},
+	{"id": "R14", "name": "番茄实体化", "group": "equip", "conds": [{"methodEq": "pomodoro"}, {"itemOwned": "timer"}], "fx": {"methodAdjMultAdd": {"id": "pomodoro", "add": 0.02}, "stress": -0.5}, "tip": "机械计时把专注从意志力问题变成机械问题"},
+	{"id": "R15", "name": "复读跟读机", "group": "equip", "conds": [{"methodEq": "kewai"}, {"itemOwned": "repeatmachine"}], "fx": {"expBy": {"english": 0.08}}, "tip": "跟读-对比-再读，间隔重复的语言版"},
+	{"id": "R16", "name": "灯下自习", "group": "equip", "conds": [{"itemOwned": "lamp"}, {"selfTilesGe": 2.0}], "fx": {"selfMultAdd": 0.05}, "tip": "照度拉起警觉度，晚自习不再昏沉"},
+	{"id": "R17", "name": "卡片检索盒", "group": "equip", "conds": [{"methodEq": "ziceshi"}, {"usedItem": "wordcard"}], "fx": {"examSubjectPct": {"subjects": ["english"], "pct": 0.02}}, "tip": "卡片盒按「不会的」收缩复习量，检索密度翻倍"},
+	{"id": "R18", "name": "波利亚书桌", "group": "equip", "conds": [{"methodEq": "polya"}, {"itemOwned": "polyaBook"}], "fx": {"examHardPct": 0.03}, "tip": "读《怎样解题》的人，桌上得真摆着它"},
+	{"id": "R19", "name": "地理角", "group": "equip", "conds": [{"methodEq": "shuangchong"}, {"itemOwned": "globe"}], "fx": {"expBy": {"geography": 0.06}}, "tip": "转地球仪就是双重编码的空间通道"},
+	{"id": "R20", "name": "归档流水线", "group": "equip", "conds": [{"methodEq": "cuotiben"}, {"itemOwned": "printer"}], "fx": {"selfMultAdd": 0.2, "clearAdd": 1.0}, "tip": "整理摩擦归零后，错题法才跑得起来"},
+	{"id": "R21", "name": "晨读卡片组", "group": "equip", "conds": [{"behaviorPlaced": {"bid": "morning"}}, {"usedItem": "wordcard"}], "fx": {"expBy": {"english": 0.05}}, "tip": "早读+卡片，输入和检索各一次"},
+	{"id": "R22", "name": "查证作业", "group": "equip", "conds": [{"behaviorPlaced": {"bid": "homework"}}, {"itemOwned": "dict"}], "fx": {"expBy": {"chinese": 0.04, "english": 0.04}}, "tip": "作业里的生词当场查=两次检索（先猜后查）"},
+	{"id": "R23", "name": "牛奶睡前仪式", "group": "equip", "conds": [{"behaviorPlaced": {"bid": "sleep"}}, {"usedItem": "milk"}], "fx": {"stress": -3.0, "nextStamina": 1.0}, "tip": "固定睡前仪式是可靠的「心理开关」"},
+	{"id": "R24", "name": "活页笔记", "group": "equip", "conds": [{"behaviorPlaced": {"bid": "notes"}}, {"usedItem": "looseleaf"}], "fx": {"brain": 0.5}, "tip": "摩擦降低，习惯才养得成"},
+	{"id": "R25", "name": "字帖热身", "group": "equip", "conds": [{"courseOnBoard": "chinese"}, {"itemOwned": "copybook"}], "fx": {"expBy": {"chinese": 0.03}, "examSubjectPct": {"subjects": ["chinese"], "pct": 0.01}}, "tip": "描红当开机仪式，手热了再写作业"},
+	{"id": "R26", "name": "双格攻坚", "group": "equip", "conds": [{"selfTilesGe": 2.0}, {"methodEq": "cuotiben"}], "fx": {"selfMultAdd": 0.3}, "tip": "一周给出两格自习，三刷法的第三刷才有地方发生"},
+	{"id": "R27", "name": "玩耍清零周", "group": "equip", "conds": [{"playCellsZero": true}, {"methodEq": "pomodoro"}], "fx": {"examAllPct": 0.01}, "tip": "时间分配全给正事，专注方法才全功率"},
+	{"id": "R28", "name": "稳压复盘", "group": "equip", "conds": [{"counterGe": {"key": "calmStreak", "v": 3.0}}, {"methodEq": "metacog"}], "fx": {"recalcAdd": 1.0}, "tip": "冷静才复盘得动——焦虑中的反思是反刍不是复盘"},
+	{"id": "R29", "name": "深耕课表周", "group": "equip", "conds": [{"sameScheduleThirdWeek": true}, {"methodEq": "jiaocha"}], "fx": {"expAllPct": 0.02}, "tip": "稳定的课表让交叉安排成为可能，飘摇的周程只能救火"},
+	{"id": "R30", "name": "透支遮蔽", "group": "equip", "conds": [{"negHabitActive": "nightOwl"}, {"usedItem": "coffee"}], "fx": {"efficiency": 10.0, "nextStamina": -3.0}, "tip": "咖啡因挡住困觉信号，不消除疲劳——债后付"},
+	{"id": "R31", "name": "划重点错觉", "group": "equip", "conds": [{"usedItem": "highlighter"}, {"noBehaviorPlaced": {"bid": "ziceshi"}}], "fx": {"mood": 2.0}, "tip": "标记≠记住；这条配方达成的意义是让玩家看见它什么都没给"},
+	{"id": "R32", "name": "崩溃干预", "group": "equip", "conds": [{"stressAbove": 85.0}, {"usedItem": "talk"}], "fx": {"stress": -8.0}, "tip": "崩溃边缘先接住人，再谈方法——社会支持是真实的减压变量"},
+	# —— H5 修炼配方（备用即可达成；效果减半；奖熟练度 S——「备用方法也在积累，只是打折」）——
+	{"id": "R33", "name": "备用亦修", "group": "bench", "conds": [{"methodBench": "feynman"}, {"behaviorAdjCourse": {"bid": "handup", "min": 2.0}}], "fx": {"methodS": {"id": "feynman", "n": 2.0}}, "tip": "没佩戴也在讲题——方法在生活里，不只是格子里"},
+	{"id": "R34", "name": "温故常备", "group": "bench", "conds": [{"methodBench": "kewai"}, {"usedItem": "wordcard"}], "fx": {"examSubjectPct": {"subjects": ["chinese", "english"], "pct": 0.01}}, "tip": "备用记忆法+实体词卡，半功率也在转"},
+	{"id": "R35", "name": "轮换驻守", "group": "bench", "conds": [{"equipSwapped": true}, {"benchCountGe": 2.0}], "fx": {"benchSAll": 1.0}, "tip": "按考试科目切换方法，轮换本身是元技能"},
+	{"id": "R36", "name": "满编阵型", "group": "bench", "conds": [{"slotsFull": true}], "fx": {"expAllPct": 0.03}, "tip": "槽位满编=成长属性的即时期待"},
+]
+const METHOD_QUESTION_LINK := 0.5 # E2：methodLink 题型权重 ×(1+0.5) if 对应方法佩戴
 # ============ B36/V11 盘面经济 ============
 const SUBJECT_BASE_GRANT := 5.0 # M2：每学段开学每科基础保底经验（「每学期固定可得一个基础分」）；B37 再平衡 10→5：保底垫高 random 中段（重点 56%/ordinary 41.5% 超门）——机制保留、量减半
 const OVERFLOW_REVIEW_RATE := 0.05 # M2：单科积累超 S 线(730)溢出部分→评价分转化率（转化不扣经验）；B37 再平衡 0.1→0.05：评价分通胀减半，装备购买反馈减弱
@@ -42,6 +145,9 @@ const REVIEW_PRICES := { # M3：评价分商品价签（装备/扩容/学霸笔�
 	"polyaBook": 15.0, "nce": 15.0,
 	"bag1": 14.0, "bag2": 20.0, "bag3": 30.0,
 	"xueba": 12.0, "spring": 10.0,
+	# B37 §C1 新装备（同 ≈积分价÷6 口径）
+	"lamp": 2.0, "whitemag": 2.0, "timer": 1.5, "dict": 2.0, "globe": 2.5, "chart": 1.5,
+	"bookstand": 1.5, "copybook": 1.5, "alarmclock": 1.5, "calcu": 2.5, "basketball": 2.0, "repeatmachine": 2.5,
 }
 
 const HABIT_START_POOL := ["listen", "listen", "homework", "roughhouse", "daydream"]
@@ -50,13 +156,13 @@ const BASE_PLAY_IDS := ["play", "daze", "chat"]
 const STAT_KEYS := ["stamina", "brain", "mood", "stress", "efficiency"]
 const SENIOR_IDS := ["senior_y1", "senior_y2", "senior_y3"]
 const TRACK_POOL := ["physics", "history", "chemistry", "politics", "biology", "geography"]
-const HABIT_SOURCE_ORDER := ["listen", "homework", "handup", "sleep", "notes", "morning"]
-const GENERIC_HABIT_ORDER := ["timemanage", "review", "exercise"]
+const HABIT_SOURCE_ORDER := ["listen", "homework", "handup", "sleep", "notes", "morning", "eveningReview", "preview"] # B37：+睡前复盘/课前预习
+const GENERIC_HABIT_ORDER := ["timemanage", "review", "exercise", "nap", "digitalDetox"] # B37：+午休小睡/数字排毒
 const HOBBY_ORDER := ["reading", "sports", "grind", "hobby"]
 const CENTER_IDX := [6, 7, 8, 11, 12, 13, 16, 17, 18]
 const HABIT_IDX := [1, 2, 3, 5, 9, 10, 14, 15, 19, 21, 22, 23]
 const METHOD_IDX := [0, 4, 20, 24]
-const BAG_EQUIP_ORDER := ["bookset", "gym", "aiTablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "printer", "artset", "labkit", "polyaBook", "nce"] # V12 R12-6：装备 22→12（hobby 觉醒：bookset=reading/gym=sports/aiTablet=grind）
+const BAG_EQUIP_ORDER := ["bookset", "gym", "aiTablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "printer", "artset", "labkit", "polyaBook", "nce", "lamp", "whitemag", "timer", "dict", "globe", "chart", "bookstand", "copybook", "alarmclock", "calcu", "basketball", "repeatmachine"] # B37 §C1：装备 12→24（C1 表 13 行删 hardnote——与 cornell/notebook 语义最近，开放问题 3 裁决）
 const SHOP_ORDER := ["bag1", "bag2", "bag3", "bookset", "gym", "aiTablet", "hobbyact", "bagpack", "lockclip", "rerollcore", "xueba", "spring", "sticker", "reroll", "energy"] # V12 R12-6：锁定券并入章节规则（孤儿购买链移除）
 const BAG_LEVELS := [
 	{"lv": 0, "w": 2.0, "h": 2.0, "price": 0.0},
@@ -66,7 +172,7 @@ const BAG_LEVELS := [
 	{"lv": 4, "w": 4.0, "h": 4.0, "price": 0.0},
 ]
 const INIT_STATS := {"stamina": 60.0, "brain": 50.0, "mood": 60.0, "stress": 40.0, "efficiency": 50.0}
-const BEHAVIOR_OFFER_W := {"listen": 18.0, "homework": 18.0, "handup": 16.0, "sleep": 14.0, "notes": 14.0, "morning": 14.0, "roughhouse": 11.0, "daydream": 11.0, "chatBeh": 11.0}
+const BEHAVIOR_OFFER_W := {"listen": 18.0, "homework": 18.0, "handup": 16.0, "sleep": 14.0, "notes": 14.0, "morning": 14.0, "eveningReview": 12.0, "preview": 12.0, "roughhouse": 11.0, "daydream": 11.0, "chatBeh": 11.0}
 const ANSWER_OFFER_W := {"review": 18.0, "check": 16.0, "focus": 16.0, "guess": 10.0, "nervous": 10.0, "skip": 6.0}
 
 # ============ 内嵌基础定义（engine.js 字面量表） ============
@@ -89,6 +195,8 @@ const BEHAVIORS := {
 	"chatBeh": {"id": "chatBeh", "name": "闲聊", "icon": "🗣️", "positive": false, "pool": true, "desc": "全局：心情 +1；无知识产出"},
 	"notes": {"id": "notes", "name": "整理笔记", "icon": "📝", "positive": true, "pool": true, "desc": "每邻接一格课时，该格经验等效 +0.25×等级（多格叠加）；脑力 +0.5/回合"},
 	"morning": {"id": "morning", "name": "晨读", "icon": "☀️", "positive": true, "pool": true, "desc": "每邻接一格语文课/英语课，该格经验等效 +0.2×等级（多格叠加）；心情 -0.3/回合"},
+	"eveningReview": {"id": "eveningReview", "name": "睡前复盘", "icon": "🌙", "positive": true, "pool": true, "desc": "每邻接一格自习/课时，该格经验等效 +0.15×等级（多格叠加）；心情 -0.3/回合（占用睡眠时间的小代价）"},
+	"preview": {"id": "preview", "name": "课前预习", "icon": "👀", "positive": true, "pool": true, "desc": "每邻接一格课时，该格经验等效 +0.2×等级（铺垫效应）"},
 }
 const ANSWER_BEHAVIORS := {
 	"review": {"id": "review", "name": "审题", "icon": "🔍", "kind": "positive", "desc": "邻接题目 ×1.2（应用题再 ×1.1）；触发消耗 1 体力"},
@@ -269,13 +377,16 @@ func _init(files: Dictionary) -> void:
 	ITEMS.tutor = FAMILY_ITEMS.tutor
 	ITEMS.cram = FAMILY_ITEMS.cram
 	ITEMS.phone = FAMILY_ITEMS.phone
+	# B37 §C3：家庭/社会物品上架（真实机制注释 9 件；grandpaBooks/quietroom 事件主源，商城兜底可购）
+	for fid in ["deskcorner", "eveningtalk", "librarytrip", "magazine", "rulecorner", "rewardcontract", "grandpaBooks", "cousinTutor", "quietroom"]:
+		ITEMS[fid] = FAMILY_ITEMS[fid]
 	SHOP_SECTIONS = [
 		{"name": "背包扩容", "ids": ["bag1", "bag2", "bag3"]},
 		{"name": "背包装备", "ids": BAG_EQUIP_ORDER},
 		{"name": "方法", "ids": ["xueba"]},
 		{"name": "一次性", "ids": ["spring"]},
-		{"name": "消耗品", "ids": ["sticker", "reroll", "energy", "mindcard", "checkup", "sprint", "talk"]}, # V11 R11-6：锁定券并入章节规则、任务刷新券/情报卡砍除
-		{"name": "家庭·社会", "ids": ["tutor", "cram", "phone"]},
+		{"name": "消耗品", "ids": ["sticker", "reroll", "energy", "mindcard", "checkup", "sprint", "talk", "coffee", "mint", "looseleaf", "wordcard", "highlighter", "eyedrop", "milk", "mockpaper", "penrefill", "timetape", "puzzlebook", "fruit"]}, # B37 §C2：+12 教育消耗品（买即用）
+		{"name": "家庭·社会", "ids": ["tutor", "cram", "phone", "deskcorner", "eveningtalk", "librarytrip", "magazine", "rulecorner", "rewardcontract", "grandpaBooks", "cousinTutor", "quietroom"]}, # B37 §C3：+9
 	]
 
 	# 行为池 / 答题池（保持 JS 对象插入顺序）
@@ -560,6 +671,31 @@ func method_lv(state: Dictionary, id: String) -> float:
 	return 0.0
 
 
+## B37/V12：METHOD_EFFECT 查表（显式 5 值 vals[Lv1..Lv5]；Lv1-3 与 V11 逐位冻结）
+func method_effect_val(id: String, key: String, lv: float) -> float:
+	var tab: Dictionary = METHOD_EFFECT.get(id, {})
+	var vals: Array = tab.get(key, [])
+	if vals.is_empty():
+		return 0.0
+	return float(vals[clampi(int(lv) - 1, 0, vals.size() - 1)])
+
+
+## B37/V12：9 科差异矩阵（A4 全表；1.0=标准）
+func method_subj_mult(id: String, course: String) -> float:
+	var row: Dictionary = METHOD_SUBJECT_MULT.get(id, {})
+	return float(row.get(course, 1.0))
+
+
+## B37/V12 H4：三态生效档——佩戴 1.0 / 备用（已解锁未佩戴）METHOD_BENCH_RATE / 未拥有 0
+func method_rate_of(state: Dictionary, id: String) -> float:
+	if v2_method_equipped(state, id):
+		return 1.0
+	for m in state.get("methods", []):
+		if m.id == id:
+			return METHOD_BENCH_RATE
+	return 0.0
+
+
 func method_power(state: Dictionary) -> float:
 	for p in get_personalities(state):
 		if p.id == "talent":
@@ -578,6 +714,25 @@ func get_personalities(state: Dictionary) -> Array:
 
 func method_up_need(lv: float) -> float:
 	return lv + 1.0
+
+
+## B37 H2/H3：三能力档位（<20→0；20-44→1；45-69→2；≥70→3）
+func ability_tier(v: float) -> int:
+	var th: Array = ABILITY_TIERS.thresholds
+	if v >= float(th[2]):
+		return 3
+	if v >= float(th[1]):
+		return 2
+	if v >= float(th[0]):
+		return 1
+	return 0
+
+
+## B37 H2/H3：佩戴格数公式（纯函数）——tierSum=tier(thinking)+tier(memory)+tier(learning)
+## equipSlots = clamp(3 + floor(tierSum/2), 3, 6)；(0,0,0)→3；(3,2,2)→6；(3,0,0)→4（E15）
+func derived_equip_slots(abilities: Dictionary) -> float:
+	var tsum := ability_tier(_num(abilities.get("thinking"))) + ability_tier(_num(abilities.get("memory"))) + ability_tier(_num(abilities.get("learning")))
+	return float(clampi(int(METHOD_SLOTS_CFG.start) + int(tsum / 2.0), int(METHOD_SLOTS_CFG.start), int(METHOD_SLOTS_CFG.cap)))
 
 # ============ 学段 / 课表 ============
 func stage_of(state: Dictionary) -> Dictionary:
@@ -751,9 +906,10 @@ func v2_pick_behavior_id(state: Dictionary, bclass: String, rng: Callable) -> St
 		weights = BEHAVIOR_OFFER_W.duplicate()
 		# gen 格：正/负都出（负面权重随负面习惯微调，与 draw_behavior_pick 同源思路）
 		var neg_mod := 1.15 if state.get("negativeHabits", []).size() > 0 else 1.0
+		var tidy_mod: float = 1.0 - minf(_or0(bag_effects(state).tidy), 0.5) # B37：书立与文件盒——桌面整洁降低无关线索（daydream 抽取率 -10%）
 		for id in weights.keys():
 			if not BEHAVIORS[id].positive:
-				weights[id] = float(weights[id]) * neg_mod
+				weights[id] = float(weights[id]) * neg_mod * (tidy_mod if id == "daydream" else 1.0)
 	var total := 0.0
 	for k in weights.keys():
 		total += float(weights[k])
@@ -848,6 +1004,11 @@ func apply_meta_to_state(state: Dictionary, meta) -> void:
 		if has and eq_out.size() < 4:
 			eq_out.append(id)
 	state.equippedMethods = eq_out
+	# B37 H2：三能力（meta 跨世继承；缺省 20——档位表 20/45/70 的起步档）
+	state.memory = clamp(r1(_num(m.get("memory")) if m.get("memory") != null else 20.0), 0.0, 100.0)
+	state.learning = clamp(r1(_num(m.get("learning")) if m.get("learning") != null else 20.0), 0.0, 100.0)
+	# B37 B0：习惯档位（meta.habitLv 新键；缺省 1）
+	state.habitLv = (m.get("habitLv") if m.get("habitLv") is Dictionary else {}).duplicate()
 	state.counters = {
 		"clears": 0.0, "readingHits": 0.0, "mathThink": 0.0, "calmStreak": 0.0, "contestEvents": 0.0, "morningPlaced": 0.0, "playHeavyStreak": 0.0, "weekClears": 0.0, "genericTimemanage": 0.0, "genericReview": 0.0, "genericExercise": 0.0, "listenHomework": 0.0, "handupPlaced": 0.0, "notesPlaced": 0.0, "spinCount": 0.0,
 	}
@@ -936,6 +1097,9 @@ func end_stage(state: Dictionary) -> Dictionary:
 	var exp := {}
 	for s in SUBJECT_IDS:
 		exp[s] = r1(max(0.0, _num(state.exp.get(s))))
+	# B37 H2：三能力学段收尾——学段保底 +5/能力（防死锁）+行为粒度累计
+	var mem_gain := float(ABILITY_TIERS.stageFloorGain)
+	var lrn_gain := float(ABILITY_TIERS.stageFloorGain)
 	return {
 		"statsCarry": {
 			"stamina": r1((st.stamina - 50.0) * 0.5),
@@ -950,6 +1114,9 @@ func end_stage(state: Dictionary) -> Dictionary:
 		"prep": clamp(_or0(state.get("prep")), 0.0, PREP_MAX),
 		"exp": exp,
 		"reviewGain": r1(review_gain), # B36/V11 M2：溢出转化额（调用方累加进 meta.review）
+		"memory": clamp(r1(_num(state.get("memory")) + mem_gain), 0.0, 100.0), # B37 H2/H3：学段保底成长
+		"learning": clamp(r1(_num(state.get("learning")) + lrn_gain), 0.0, 100.0),
+		"methodUpsTotal": _num(state.get("methodUpsTotal")), # B37 H2：学习能力供给（方法升级总次数）
 	}
 
 
@@ -1030,7 +1197,7 @@ func remove_bag_item(state: Dictionary, pid) -> Dictionary:
 
 ## 背包效果汇总：V14 v2 装备常驻驱动——摆放即生效（原「触底边出口行」门槛废除；h 保留供装备校验）
 func bag_effects(state: Dictionary) -> Dictionary:
-	var out := {"replace": {}, "courseWeight": {}, "perWeek": {}, "lockCells": 0.0, "rerollBonus": 0.0, "cuoBonus": 0.0, "clearBonus": 0.0}
+	var out := {"replace": {}, "courseWeight": {}, "perWeek": {}, "lockCells": 0.0, "rerollBonus": 0.0, "cuoBonus": 0.0, "clearBonus": 0.0, "nightSelf": 0.0, "noiseShield": 0.0, "tidy": 0.0, "pomodoroAux": 0.0, "examChineseBonus": 0.0, "calcPenalty": 0.0, "kewaiRepeat": 0.0, "sleepBoost": 0.0}
 	if state == null or not state.get("bag") is Dictionary:
 		return out
 	var h: float = bag_size(state).h
@@ -1062,6 +1229,23 @@ func bag_effects(state: Dictionary) -> Dictionary:
 			out.cuoBonus = r2(out.cuoBonus + float(fx.cuoBonus))
 		if fx.get("clearBonus"):
 			out.clearBonus += float(fx.clearBonus)
+		# B37 §C 新 fx 键（真实机制注释物品）
+		if fx.get("nightSelf"):
+			out.nightSelf = _or0(out.nightSelf) + float(fx.nightSelf)          # lamp：邻接自习经验 +%
+		if fx.get("noiseShield"):
+			out.noiseShield = maxf(_or0(out.noiseShield), float(fx.noiseShield)) # whitemag：负面邻接惩罚减半
+		if fx.get("tidy"):
+			out.tidy = maxf(_or0(out.tidy), float(fx.tidy))                    # bookstand：daydream 抽取率 -%
+		if fx.get("pomodoroAux"):
+			out.pomodoroAux = _or0(out.pomodoroAux) + float(fx.pomodoroAux)    # timer：番茄钟邻接 mult +
+		if fx.get("examChineseBonus"):
+			out.examChineseBonus = _or0(out.examChineseBonus) + float(fx.examChineseBonus) # copybook：考试语文 +%
+		if fx.get("calcPenalty"):
+			out.calcPenalty = maxf(_or0(out.calcPenalty), float(fx.calcPenalty)) # calcu：考试 calc 题 -%（真实代价）
+		if fx.get("kewaiRepeat"):
+			out.kewaiRepeat = _or0(out.kewaiRepeat) + float(fx.kewaiRepeat)    # repeatmachine：kewai 佩戴英语课 +%
+		if fx.get("sleepBoost"):
+			out.sleepBoost = _or0(out.sleepBoost) + float(fx.sleepBoost)       # alarmclock：早睡落位产效 +
 	return out
 
 # ============ 习惯系统 ============
@@ -1100,21 +1284,33 @@ func behavior_interactions(state: Dictionary, idx: int, bid: String) -> int:
 
 func compute_habit_interactions(state: Dictionary) -> Dictionary:
 	var out := {}
-	var habits: Array = state.get("habits", [])
 	for idx in v2_behavior_cells(state):
 		var cell: Dictionary = state.board[idx]
 		var b = cell.get("behavior")
 		if b == null:
 			continue
-		if habits.has(b.id):
-			continue
 		# V14 v2：习惯出盘——习惯源行为落盘即 +1（原「外圈格邻接课时」触发废除）
+		# B37 B0：已点亮族继续累计（升档消耗走 HABIT_LV_NEED），不再跳过
 		var pts: int = 1 if behavior_interactions(state, idx, b.id) >= 0 and HABIT_SOURCE_ORDER.has(b.id) else 0
 		if pts > 0:
 			out[b.id] = _or0(out.get(b.id)) + pts
 	for k in out:
 		out[k] = min(float(HABIT_ROUND_CAP), out[k])
 	return out
+
+
+## B37 B0：习惯档位（1-3；state.habitLv / meta.habitLv 跨学段保留；缺省 1）
+func habit_lv_of(state: Dictionary, bid: String) -> int:
+	var lv: Dictionary = state.get("habitLv") if state.get("habitLv") is Dictionary else {}
+	if lv.get(bid) == null:
+		return 1
+	return clampi(int(_or0(lv.get(bid))), 1, 3)
+
+
+func set_habit_lv(state: Dictionary, bid: String, lv: int) -> void:
+	if not state.get("habitLv") is Dictionary:
+		state.habitLv = {}
+	state.habitLv[bid] = float(lv)
 
 
 func habit_track_of(state: Dictionary, bid: String) -> float:
@@ -1140,6 +1336,22 @@ func accumulate_habits(state: Dictionary, events: Array) -> Array:
 	var inc := compute_habit_interactions(state)
 	for bid in inc:
 		var before: float = _or0(state.habitTrack.get(bid))
+		if state.habits.has(bid):
+			# B37 B0：已点亮族继续累计升档（每再累计 HABIT_LV_NEED[lv] 点升 1 档，cap 3）
+			var lv_now := habit_lv_of(state, bid)
+			if lv_now >= HABIT_LV_NEED.size():
+				continue
+			var acc: float = before + inc[bid]
+			if acc >= float(HABIT_LV_NEED[lv_now]):
+				set_habit_lv(state, bid, lv_now + 1)
+				state.habitTrack[bid] = r1(acc - float(HABIT_LV_NEED[lv_now]))
+				var h2: Dictionary = HABITS[bid]
+				var tdesc := str(_habit_tier_desc(h2, lv_now + 1))
+				state.roundNotes.append({"type": "habit", "text": "⬆ 习惯升档：「%s」→ %s档——%s" % [str(h2.name), str(lv_now + 1), tdesc], "tone": "hobby"})
+				events.append({"type": "habitUp", "id": bid, "lv": float(lv_now + 1)})
+			else:
+				state.habitTrack[bid] = acc
+			continue
 		var after: float = min(float(HABIT_NEED), before + inc[bid])
 		state.habitTrack[bid] = after
 		if after >= HABIT_NEED and before < HABIT_NEED and not state.habits.has(bid):
@@ -1148,9 +1360,20 @@ func accumulate_habits(state: Dictionary, events: Array) -> Array:
 			var h: Dictionary = HABITS[bid]
 			state.roundNotes.append({"type": "habit", "text": "💡 习惯点亮：「%s」——%s" % [h.name, h.desc], "tone": "hobby"})
 			events.append({"type": "habitAwaken", "id": bid})
-	# 通用习惯（时间管理/错题复盘/运动）——累计在 applyDaily/操作处
+	# 通用习惯（时间管理/错题复盘/运动/午休/数字排毒）——累计在 applyDaily/操作处
 	for gid in GENERIC_HABIT_ORDER:
 		var track: float = _or0(state.genericTrack.get(gid))
+		if state.habits.has(gid):
+			# B37 B0：已点亮通用族升档（累计点即升档进度）
+			var glv := habit_lv_of(state, gid)
+			if glv >= HABIT_LV_NEED.size() or track < float(HABIT_LV_NEED[glv]):
+				continue
+			set_habit_lv(state, gid, glv + 1)
+			state.genericTrack[gid] = r1(track - float(HABIT_LV_NEED[glv]))
+			var g2: Dictionary = HABITS[gid]
+			state.roundNotes.append({"type": "habit", "text": "⬆ 习惯升档：「%s」→ %s档——%s" % [str(g2.name), str(glv + 1), str(_habit_tier_desc(g2, glv + 1))], "tone": "hobby"})
+			events.append({"type": "habitUp", "id": gid, "lv": float(glv + 1)})
+			continue
 		if track >= HABIT_NEED and not state.habits.has(gid):
 			state.habits.append(gid)
 			state.genericTrack[gid] = 0.0
@@ -1161,6 +1384,14 @@ func accumulate_habits(state: Dictionary, events: Array) -> Array:
 		state.genericTrack.timemanage = _or0(state.genericTrack.get("timemanage")) + 1.0
 		state.usedLockOrReroll = false
 	return events
+
+
+## B37 B0/B6：习惯档位文案（habits.json tierDescs[lv-1]；缺省 fx 描述）
+func _habit_tier_desc(h: Dictionary, lv: int) -> String:
+	var td = h.get("tierDescs")
+	if td is Array and (td as Array).size() >= lv:
+		return str(td[lv - 1])
+	return str(h.get("desc", ""))
 
 
 func draw_habit_offer(state: Dictionary, rng: Callable):
@@ -1179,11 +1410,33 @@ func draw_habit_offer(state: Dictionary, rng: Callable):
 	return cards if not cards.is_empty() else null
 
 
+## B37 B0：习惯档位 fx——fxTiers 显式三档（nap/digitalDetox 代价曲线）优先；否则按 HABIT_TIER_SCALE 放大
+func habit_fx_at(state: Dictionary, h: Dictionary) -> Dictionary:
+	var ft = h.get("fxTiers")
+	if ft is Array and not (ft as Array).is_empty():
+		var lv := habit_lv_of(state, str(h.get("id")))
+		var pick: Dictionary = ft[minf(int(lv) - 1, (ft as Array).size() - 1)] if (ft as Array).size() > 0 else {}
+		return pick if pick is Dictionary else {}
+	var fx: Dictionary = h.get("fx") if h.get("fx") is Dictionary else {}
+	var lv2 := habit_lv_of(state, str(h.get("id")))
+	var scale: float = float(HABIT_TIER_SCALE[clampi(int(lv2) - 1, 0, HABIT_TIER_SCALE.size() - 1)])
+	if scale == 1.0:
+		return fx
+	var out := {}
+	for k in fx:
+		var v: float = float(fx[k])
+		if k in ["expAll", "expCore", "expMath", "expLang", "spMult", "selfMult"]:
+			out[k] = 1.0 + (v - 1.0) * scale
+		else:
+			out[k] = v * scale
+	return out
+
+
 ## 习惯效果汇总（含负面习惯 debuff）
 func habit_fx_of(state: Dictionary) -> Dictionary:
 	var out := {"expAll": 1.0, "expCore": 1.0, "expMath": 1.0, "expLang": 1.0, "think": 0.0, "stamina": 0.0, "stress": 0.0, "mood": 0.0, "efficiency": 0.0, "brain": 0.0, "spMult": 1.0, "selfMult": 1.0, "brainMult": 1.0, "posDrawMod": 1.0}
 	for h in get_active_habits(state):
-		var fx: Dictionary = h.get("fx") if h.get("fx") is Dictionary else {}
+		var fx: Dictionary = habit_fx_at(state, h)
 		if fx.get("expAll"):
 			out.expAll *= float(fx.expAll)
 		if fx.get("expCore"):
@@ -1221,6 +1474,12 @@ func exam_habit(state: Dictionary, subject: String) -> Dictionary:
 	var notes: Array = []
 	for h in get_active_habits(state):
 		var ex: Dictionary = h.get("examFx") if h.get("examFx") is Dictionary else {}
+		var ft = h.get("fxTiers") # B37 B0：档位化 examFx（fxTiers[lv-1].examFx 优先）
+		if ft is Array and not (ft as Array).is_empty():
+			var lvi := habit_lv_of(state, str(h.get("id")))
+			var ti = ft[minf(int(lvi) - 1, (ft as Array).size() - 1)]
+			if ti is Dictionary and ti.get("examFx") is Dictionary:
+				ex = ti.examFx
 		var m := 1.0
 		if ex.get("all"):
 			m *= float(ex.all)
@@ -1288,6 +1547,14 @@ func unlock_cond_met(state: Dictionary, cond: Variant) -> bool:
 		for s in c.level:
 			if level_of_exp(_or0(state.exp.get(s))) < float(c.level[s]):
 				return false
+	if c.get("levelAny") is Dictionary:   # B37：多科或门（A3-N03 双重编码 unlock）
+		var any_ok := false
+		for s in c.levelAny:
+			if level_of_exp(_or0(state.exp.get(s))) >= float(c.levelAny[s]):
+				any_ok = true
+				break
+		if not any_ok:
+			return false
 	if c.get("countersGe") is Dictionary:
 		for k in c.countersGe:
 			if _or0(state.counters.get(k)) < float(c.countersGe[k]):
@@ -1299,6 +1566,59 @@ func unlock_cond_met(state: Dictionary, cond: Variant) -> bool:
 	if c.get("prep") != null and _or0(state.get("prep")) < float(c.prep):
 		return false
 	return true
+
+
+func _recipe_by_id(rid: String):
+	for r in RECIPES:
+		if str(r.id) == rid:
+			return r
+	return null
+
+
+## B37 A1：Lv4/Lv5 升级配方门（精通=会在真实组合里用 ×2；大师=方法已长进生活方式 ×5）
+## 计数口径：该方法相关的全部配方达成次数合计（recipeHits 键=配方 id）
+func method_recipe_gate_ok(state: Dictionary, id: String, next_lv: int) -> bool:
+	if next_lv < 4:
+		return true
+	var rh: Dictionary = state.counters.get("recipeHits") if state.counters.get("recipeHits") is Dictionary else {}
+	var total := 0.0
+	for rid in rh:
+		var r = _recipe_by_id(str(rid))
+		if r != null and _recipe_method_of(r) == id:
+			total += _or0(rh.get(rid))
+	var gate: float = float(METHOD_UP_RECIPE_NEED.lv4) if next_lv == 4 else float(METHOD_UP_RECIPE_NEED.lv5)
+	return total >= gate
+
+
+## B37：该方法相关配方达成总次数（UI 门进度显示用）
+func method_recipe_hits_total(state: Dictionary, id: String) -> float:
+	var rh: Dictionary = state.counters.get("recipeHits") if state.counters.get("recipeHits") is Dictionary else {}
+	var total := 0.0
+	for rid in rh:
+		var r = _recipe_by_id(str(rid))
+		if r != null and _recipe_method_of(r) == id:
+			total += _or0(rh.get(rid))
+	return total
+
+
+## B37 H1：熟练度经验 S 接入（配方达成/方法论题命中/教学事件；抽取/任务重复学会走既有链）
+func method_gain_epiphany(state: Dictionary, id: String, n: float, events: Array, src: String = "") -> void:
+	for m in state.methods:
+		if m.id != id:
+			continue
+		if float(m.lv) >= float(METHODS[id].maxLv):
+			return
+		m.progress = _or0(m.get("progress")) + n
+		while float(m.progress) >= method_up_need(float(m.lv)) and float(m.lv) < float(METHODS[id].maxLv):
+			var nxt := int(float(m.lv)) + 1
+			if not method_recipe_gate_ok(state, id, nxt):
+				m.progress = minf(float(m.progress), method_up_need(float(m.lv)))
+				return
+			m.progress = r1(float(m.progress) - method_up_need(float(m.lv)))
+			m.lv = float(nxt)
+			state.roundNotes.append({"type": "method", "text": "🔼 %s %s 升到 Lv%s（%s）" % [str(METHODS[id].icon), str(METHODS[id].name), str(nxt), src], "tone": "item"})
+			events.append({"type": "methodUp", "id": id, "lv": float(nxt), "src": src})
+		return
 
 
 func check_method_unlocks(state: Dictionary, rng: Callable, events: Array) -> Array:
@@ -1322,7 +1642,11 @@ func check_method_unlocks(state: Dictionary, rng: Callable, events: Array) -> Ar
 		elif float(owned.lv) < float(METHODS[id].maxLv) and met:
 			satisfied += 1
 			owned.progress = _or0(owned.get("progress")) + 1.0
-			if float(owned.progress) >= method_up_need(float(owned.lv)):
+			# B37 A1：Lv4/Lv5 需配方门（recipeHits ≥2/≥5）；门未过进度封顶保留
+			if float(owned.progress) >= method_up_need(float(owned.lv)) and not method_recipe_gate_ok(state, id, int(float(owned.lv)) + 1):
+				owned.progress = minf(float(owned.progress), method_up_need(float(owned.lv)))
+				events.append({"type": "methodProgress", "id": id, "progress": owned.progress, "gateBlocked": true})
+			elif float(owned.progress) >= method_up_need(float(owned.lv)):
 				owned.lv = float(owned.lv) + 1.0
 				owned.progress = 0.0
 				state.roundNotes.append({"type": "method", "text": "🔼 %s %s 升到 Lv%s（条件达成）" % [str(METHODS[id].icon), str(METHODS[id].name), str(owned.lv)], "tone": "item"})
@@ -1350,7 +1674,9 @@ func check_method_unlocks(state: Dictionary, rng: Callable, events: Array) -> Ar
 				events.append({"type": "methodUnlock", "id": pick.id, "epiphany": true})
 			else:
 				p_owned.progress = _or0(p_owned.get("progress")) + 1.0
-				if float(p_owned.progress) >= method_up_need(float(p_owned.lv)):
+				if float(p_owned.progress) >= method_up_need(float(p_owned.lv)) and not method_recipe_gate_ok(state, pick.id, int(float(p_owned.lv)) + 1):
+					p_owned.progress = minf(float(p_owned.progress), method_up_need(float(p_owned.lv)))  # B37：Lv4/Lv5 配方门
+				elif float(p_owned.progress) >= method_up_need(float(p_owned.lv)):
 					p_owned.lv = float(p_owned.lv) + 1.0
 					p_owned.progress = 0.0
 					events.append({"type": "methodUp", "id": pick.id, "lv": p_owned.lv, "epiphany": true})
@@ -1536,6 +1862,9 @@ func evaluate_quest(state: Dictionary, summary: Dictionary, events: Array) -> vo
 	if reward.get("sp"):
 		var expect_mult := 1.1 if (state.get("familyItems") is Array and state.familyItems.has("expect")) else 1.0
 		state.sp = r1(state.sp + float(reward.sp) * expect_mult)
+		var mb_lv := method_lv(state, "mubiao") # B37：目标拆解 Lv4/5——周任务完成额外 SP（反馈环）
+		if mb_lv >= 4.0:
+			state.sp = r1(state.sp + method_effect_val("mubiao", "questSp", mb_lv))
 	if reward.get("methodProgress"):
 		for m in state.methods:
 			if m.id == reward.methodProgress:
@@ -2233,7 +2562,13 @@ func compute_daily(state: Dictionary) -> Dictionary:
 	for p in pers:
 		pers_ids.append(p.id)
 	var power := 1.15 if pers_ids.has("talent") else 1.0
+	var exp_all_fam_mult: float = 1.03 if (state.get("familyItems") if state.get("familyItems") is Array else []).has("librarytrip") else 1.0 # B37：周末图书馆 全课时经验+3%/周
 	var eff_eff: float = (st.efficiency + (10.0 if state.energyRounds > 0 else 0.0)) * (0.95 if state.negativeHabits.has("nightOwl") else 1.0)
+	# B37 §C3：书桌角/学习角家规——情境一致与权威型教养的效率加成
+	if (state.get("familyItems") if state.get("familyItems") is Array else []).has("deskcorner"):
+		eff_eff *= 1.05
+	if (state.get("familyItems") if state.get("familyItems") is Array else []).has("rulecorner"):
+		eff_eff *= 1.04
 	var pers_exp_mod := (1.05 if pers_ids.has("balanced") else 1.0) * (0.95 if pers_ids.has("sunny") else 1.0)
 	var habits_on := get_active_habits(state)
 	var habit_fx := habit_fx_of(state)
@@ -2258,43 +2593,77 @@ func compute_daily(state: Dictionary) -> Dictionary:
 				break
 		eq_lvs[id] = lv
 	var sch_bonus: Dictionary = state.schoolBonus if state.schoolBonus is Dictionary else {}
+	var rfx: Dictionary = state.get("recipeFx") if state.get("recipeFx") is Dictionary else {} # B37：配方当周 fx（settle_round 评估写入）
+	var fam_items: Array = state.get("familyItems") if state.get("familyItems") is Array else [] # B37：家庭物品（课时乘区+全局段共用）
 	var cornell_base := 1.05 if eq_lvs.has("cornell") else 1.0
 	var lv_ebing_pre: float = _or(eq_lvs.get("ebbinghaus"), 0.0)
 	var ebing_exp_base := (1.0 + 0.01 + 0.01 * lv_ebing_pre) if lv_ebing_pre else 1.0
-	var exp_mod: float = (st.brain / 50.0) * (eff_eff / 50.0) * pers_exp_mod * brain_fog * _or(habit_fx.get("brainMult"), 1.0) * cornell_base * ebing_exp_base * _or(sch_bonus.get("expMult"), 1.0)
+	var exp_mod: float = (st.brain / 50.0) * (eff_eff / 50.0) * pers_exp_mod * brain_fog * _or(habit_fx.get("brainMult"), 1.0) * cornell_base * ebing_exp_base * _or(sch_bonus.get("expMult"), 1.0) * exp_all_fam_mult
+	if _or0(rfx.get("expAllPct")) != 0.0: # B37：配方 expAllPct（R11/R29/R36 全课时经验+%）
+		exp_mod *= 1.0 + _or0(rfx.get("expAllPct"))
 	var subj_exp_mult = sch_bonus.get("subjectExp") if sch_bonus.get("subjectExp") is Dictionary else null
 	# 疲惫：行为等效 ×0.7
-	var tired := 0.7 if st.stamina < 30.0 else 1.0
+	var tired := (1.0 if _or0(state.get("eyedropUsed")) > 0.0 else (0.7 if st.stamina < 30.0 else 1.0)) # B37：eyedrop 清除疲惫（当周免疫）
 	var spring: float = 0.9 if state.get("springTripActive") else 1.0
 	# 双轨：佩戴（邻接/全局倍率） vs 已解锁（盘外小加成）
 	var un_eq := {}
 	for m in state.methods:
 		un_eq[m.id] = m.lv
-	var lv_kewai: float = _or(eq_lvs.get("kewai"), 0.0)
-	var lv_cuo: float = _or(eq_lvs.get("cuotiben"), 0.0)
-	var lv_mind: float = _or(eq_lvs.get("mindmap"), 0.0)
-	var lv_pomo: float = _or(eq_lvs.get("pomodoro"), 0.0)
-	var lv_contest: float = _or(eq_lvs.get("contest"), 0.0)
-	var lv_morning: float = _or(eq_lvs.get("morning"), 0.0)
-	var lv_feyn: float = _or(eq_lvs.get("feynman"), 0.0)
-	var lv_corn: float = _or(eq_lvs.get("cornell"), 0.0)
-	var lv_polya: float = _or(eq_lvs.get("polya"), 0.0)
-	var kewai_mult := (1.0 + (0.5 + 0.1 * (lv_kewai - 1.0)) * power) if lv_kewai else 1.0
-	var cuo_mult := (1.0 + (1.0 + 0.5 * (lv_cuo - 1.0)) * power) if lv_cuo else 1.0
-	var mind_think := ((0.5 + 0.25 * (lv_mind - 1.0)) * power) if lv_mind else 0.0
-	var mind_flat := (0.4 * lv_mind * power) if lv_mind else 0.0
-	var polya_think := ((0.3 + 0.2 * (lv_polya - 1.0)) * power) if lv_polya else 0.0
-	var pomo_mult := (1.0 + (0.15 + 0.03 * (lv_pomo - 1.0)) * power) if lv_pomo else 1.0
-	var contest_mult := (1.0 + (0.2 + 0.05 * (lv_contest - 1.0)) * power) if lv_contest else 1.0
-	var morning_mult := (1.0 + (0.15 + 0.05 * (lv_morning - 1.0)) * power) if lv_morning else 1.0
-	var morning_think := (0.3 * lv_morning * power) if lv_morning else 0.0
+	# B37/V12：方法效果查表化（METHOD_EFFECT 显式 5 值）+ 三态生效档 method_rate（H4：佩戴 1.0/备用 0.4/未拥有 0）
+	# + 9 科差异矩阵 _msm（A4：效果尺寸科目倍率）。Lv1-3 数值逐位冻结（E2）。
+	var _me := func(id: String, key: String, lv: float) -> float:
+		var tab: Dictionary = METHOD_EFFECT.get(id, {})
+		var vals: Array = tab.get(key, [])
+		var i: int = clampi(int(lv) - 1, 0, vals.size() - 1)
+		return float(vals[i]) if i >= 0 else 0.0
+	var _msm := func(id: String, course: String) -> float:
+		var row: Dictionary = METHOD_SUBJECT_MULT.get(id, {})
+		return float(row.get(course, 1.0))
+	var _rate := func(id: String) -> float:
+		if v2_method_equipped(state, id):
+			return 1.0
+		return METHOD_BENCH_RATE if un_eq.has(id) else 0.0
+	# 主线乘区统一构造：mult 类 = 1+(val-1)×rate×msm×power（cornell 例外不乘 power，单独构造）；flat/think 类 = val×rate×msm×power
+	var _mk_mult := func(id: String, key: String, course: String) -> float:
+		var lv: float = method_lv(state, id)
+		if lv <= 0.0:
+			return 1.0
+		return 1.0 + (_me.call(id, key, lv) - 1.0) * _rate.call(id) * _msm.call(id, course) * power
+	var _mk_flat := func(id: String, key: String, course: String) -> float:
+		var lv: float = method_lv(state, id)
+		if lv <= 0.0:
+			return 0.0
+		return _me.call(id, key, lv) * _rate.call(id) * _msm.call(id, course) * power
+	var lv_kewai: float = _or(un_eq.get("kewai"), 0.0)
+	var lv_mind: float = _or(un_eq.get("mindmap"), 0.0)
+	var lv_feyn: float = _or(un_eq.get("feynman"), 0.0)
+	var kewai_mult_cn: float = _mk_mult.call("kewai", "langMult", "chinese")
+	var kewai_mult_en: float = _mk_mult.call("kewai", "langMult", "english")
+	var kewai_mult: float = minf(kewai_mult_cn, kewai_mult_en)  # 展示用近似（实际逐科目乘）
+	var cuo_mult: float = _mk_mult.call("cuotiben", "selfMult", "")
+	var mind_think: float = _mk_flat.call("mindmap", "mathThink", "math")
+	var mind_flat: float = _mk_flat.call("mindmap", "mathFlat", "math")
+	var polya_think: float = _mk_flat.call("polya", "adjThink", "math")
+	var pomo_mult: float = _mk_mult.call("pomodoro", "adjMult", "")  # 通用值（自习格/展示）；课时循环内逐科目乘矩阵
+	var contest_mult: float = _mk_mult.call("contest", "mathMult", "math")
+	var morning_mult: float = _mk_mult.call("morning", "chineseMult", "chinese")
+	var morning_think: float = _mk_flat.call("morning", "chineseThink", "chinese")
+	var feyn_adj_think: float = _mk_flat.call("feynman", "adjThink", "")  # 课时循环内逐科目乘矩阵
+	var zhuiwen_think: float = _mk_flat.call("zhuiwen", "listenThink", "")  # 听课邻接（循环内逐科目乘矩阵）
+	var jiaocha_mult: float = _mk_mult.call("jiaocha", "hwAdjMult", "")    # 作业邻接（循环内逐科目乘矩阵）
+	var zijie_mult: float = _mk_mult.call("zijiejeshi", "hwAdjMult", "")  # 作业邻接（循环内逐科目乘矩阵）
+	var shuang_mult: float = _mk_mult.call("shuangchong", "spaceMult", "") # 空间科课时（循环内逐科目乘矩阵）
+	var gongdian_mult: float = _mk_mult.call("gongdian", "itemMult", "")  # 条目科课时（循环内逐科目乘矩阵）
+	var ziceshi_mult: float = _mk_mult.call("ziceshi", "selfMult", "")    # 自习格（不挂科，矩阵=1.0）
+	var mubiao_mult: float = _mk_mult.call("mubiao", "workMult", "")      # 自习/作业（不挂科）
 	var kewai_base := 1.05 if un_eq.has("kewai") else 1.0
 	var contest_base := 1.08 if un_eq.has("contest") else 1.0
 	var mind_think_base := 1.10 if un_eq.has("mindmap") else 1.0
 	var morning_base := 1.05 if un_eq.has("morning") else 1.0
 	var feyn_think_base := 1.08 if un_eq.has("feynman") else 1.0
 	var ebing_sp_base := 1.10 if un_eq.has("ebbinghaus") else 1.0
-	var cornell_mult := (1.0 + 0.05 + 0.01 * lv_corn) if lv_corn else 1.0
+	var cornell_mult_base := method_lv(state, "cornell")  # cornell 不乘 power（原式 1+0.05+0.01*lv 无 talent 放大）
+	var cornell_mult: float = (1.0 + (method_effect_val("cornell", "allMult", maxf(1.0, cornell_mult_base)) - 1.0) * method_rate_of(state, "cornell")) if cornell_mult_base else 1.0  # 课时循环内逐科目乘矩阵
 	var bag_fx := bag_effects(state)
 	var d_logic := 0.0
 	var d_exp := {}
@@ -2416,8 +2785,8 @@ func compute_daily(state: Dictionary) -> Dictionary:
 			agg.self.tiles += 1.0
 			var self_base := float(COURSES.self.base)
 			var mult := 1.0
-			var has_cuo: bool = v2_method_equipped(state, "cuotiben")   # V14 v2：方法出盘全局生效
-			var has_pomo: bool = v2_method_equipped(state, "pomodoro")
+			var has_cuo: bool = method_lv(state, "cuotiben") > 0.0   # B37：备用也按 40% 档生效（rate 已并入 cuo_mult）
+			var has_pomo: bool = method_lv(state, "pomodoro") > 0.0
 			for n in NEIGHBORS[idx]:
 				var b = by_cell.get(n)
 				if b == null:
@@ -2426,16 +2795,35 @@ func compute_daily(state: Dictionary) -> Dictionary:
 					mult += 0.3 * float(b.tier)
 				elif b.id == "notes":
 					mult += 0.25 * float(b.tier)
+				elif b.id == "eveningReview":
+					mult += 0.15 * float(b.tier)   # B37：睡前复盘（邻接自习/课时加点）
+				elif b.id == "preview":
+					mult += 0.2 * float(b.tier)    # B37：课前预习（自习格同吃铺垫）
 				elif b.id == "daydream":
 					mult -= 0.5
 			mult = max(0.0, mult)
 			var m_mult := 1.0
-			if has_cuo:
+			var m_parts_zi := false
+			if has_cuo and cuo_mult != 1.0:
 				m_mult *= cuo_mult
 				agg.self.cuotibenTiles += 1.0
-			if has_pomo:
+			if has_pomo and pomo_mult != 1.0:
 				m_mult *= pomo_mult
 				agg.self.pomoTiles += 1.0
+			if _or0(rfx.get("selfMultAdd")) != 0.0: # B37：配方 selfMultAdd（R02/R06/R16/R20/R26）
+				m_mult *= 1.0 + _or0(rfx.get("selfMultAdd"))
+				m_parts_zi = true
+			if ziceshi_mult != 1.0:   # B37：自我测试——自习检索
+				m_mult *= ziceshi_mult
+				m_parts_zi = true
+			if mubiao_mult != 1.0:    # B37：目标拆解——自习任务化
+				m_mult *= mubiao_mult
+			if _or0(bag_fx.nightSelf) > 0.0:   # B37：护眼台灯——照度拉起警觉（邻接自习 +5%）
+				m_mult *= 1.0 + _or0(bag_fx.nightSelf)
+				m_parts_zi = true
+			if fam_items.has("quietroom"):  # B37：安静的里屋——自习经验 +5%
+				m_mult *= 1.05
+				m_parts_zi = true
 			var b_mult := float(habit_fx.expAll) * float(habit_fx.selfMult)
 			agg.self.habitMult = b_mult
 			var per := 0.0
@@ -2448,10 +2836,14 @@ func compute_daily(state: Dictionary) -> Dictionary:
 				exclaim_count += 1.0
 			var tags: Array = beh_tags.call(idx, func(b): return b.id == "listen" or b.id == "notes" or b.id == "daydream")
 			var m_parts: Array = []
-			if has_cuo:
+			if has_cuo and cuo_mult != 1.0:
 				m_parts.append("📕错题本×" + to_fixed(cuo_mult, 2))
-			if has_pomo:
+			if has_pomo and pomo_mult != 1.0:
 				m_parts.append("⏱️番茄钟×" + to_fixed(pomo_mult, 2))
+			if m_parts_zi:
+				m_parts.append("🎯自我测试×" + to_fixed(ziceshi_mult, 2))
+			if mubiao_mult != 1.0:
+				m_parts.append("🪜目标拆解×" + to_fixed(mubiao_mult, 2))
 			var m_txt := "、".join(m_parts)
 			cell_info[idx] = {
 				"title": "📝 自习课：在修科目各 +%s" % to_fixed(r1(per), 1),
@@ -2479,20 +2871,28 @@ func compute_daily(state: Dictionary) -> Dictionary:
 			a.base += base
 			var mult := 1.0
 			var flat := 0.0
+			var hw_adj := false    # B37：邻接按时作业（jiaocha/zijiejeshi 挂点）
+			var listen_adj := false  # B37：邻接认真听讲（zhuiwen 挂点）
 			for n in NEIGHBORS[idx]:
 				var b = by_cell.get(n)
 				if b == null:
 					continue
 				if b.id == "listen":
 					mult += 0.3 * float(b.tier)
+					listen_adj = true
 				elif b.id == "notes":
 					mult += 0.25 * float(b.tier)
+				elif b.id == "eveningReview":
+					mult += 0.15 * float(b.tier)   # B37：睡前复盘（邻接自习/课时加点）
+				elif b.id == "preview":
+					mult += 0.2 * float(b.tier)    # B37：课前预习（铺垫效应）
 				elif b.id == "homework":
 					flat += float(b.tier)
+					hw_adj = true
 				elif b.id == "daydream":
-					mult -= 0.5
+					mult -= 0.5 * (1.0 - minf(_or0(bag_fx.noiseShield), 0.5)) # B37：白噪音磁带机——负面惩罚减半
 				elif b.id == "roughhouse":
-					flat -= 1.0
+					flat -= 1.0 * (1.0 - minf(_or0(bag_fx.noiseShield), 0.5))
 				elif b.id == "morning" and (course == "chinese" or course == "english"):
 					mult += 0.2 * float(b.tier)
 				elif b.id == "handup" and course == "math":
@@ -2502,9 +2902,12 @@ func compute_daily(state: Dictionary) -> Dictionary:
 			var method_mult := 1.0
 			var m_parts: Array = []
 			if course == "chinese" or course == "english":
-				if kewai_mult != 1.0:
-					method_mult *= kewai_mult
-					m_parts.append("课外阅读×" + to_fixed(kewai_mult, 2))
+				var kx: float = kewai_mult_cn if course == "chinese" else kewai_mult_en  # B37：分科矩阵（语文/英语行倍率不同）
+				if course == "english" and _or0(bag_fx.kewaiRepeat) > 0.0 and v2_method_equipped(state, "kewai"):
+					kx += _or0(bag_fx.kewaiRepeat) # B37：复读机——间隔重复佩戴时英语课再 +3%
+				if kx != 1.0:
+					method_mult *= kx
+					m_parts.append("课外阅读×" + to_fixed(kx, 2))
 					combo_kewai = true
 			if course == "math":
 				if contest_mult != 1.0:
@@ -2515,16 +2918,53 @@ func compute_daily(state: Dictionary) -> Dictionary:
 				if morning_mult != 1.0:
 					method_mult *= morning_mult
 					m_parts.append("晨读计划×" + to_fixed(morning_mult, 2))
-			if has_method_at.call(idx, "pomodoro") and pomo_mult != 1.0:
-				method_mult *= pomo_mult
-				m_parts.append("番茄钟×" + to_fixed(pomo_mult, 2))
-			if has_method_at.call(idx, "cornell") and cornell_mult != 1.0:
-				method_mult *= cornell_mult
-				m_parts.append("康奈尔×" + to_fixed(cornell_mult, 2))
-			if has_method_at.call(idx, "feynman"):
-				d_think += 0.4 * lv_feyn
+			var pomo_m: float = _mk_mult.call("pomodoro", "adjMult", course)  # B37：逐科矩阵（P04 番茄钟行）
+			if _or0(bag_fx.pomodoroAux) > 0.0 and v2_method_equipped(state, "pomodoro"):
+				pomo_m += _or0(bag_fx.pomodoroAux) # B37：厨房计时器——番茄实体化 +0.02
+			if has_method_at.call(idx, "pomodoro") and pomo_m != 1.0:
+				method_mult *= pomo_m
+				m_parts.append("番茄钟×" + to_fixed(pomo_m, 2))
+			var cornell_m: float = 1.0 + (method_effect_val("cornell", "allMult", maxf(1.0, cornell_mult_base)) - 1.0) * method_rate_of(state, "cornell") * method_subj_mult("cornell", course) if cornell_mult_base else 1.0
+			if has_method_at.call(idx, "cornell") and cornell_m != 1.0:
+				method_mult *= cornell_m
+				m_parts.append("康奈尔×" + to_fixed(cornell_m, 2))
+			if has_method_at.call(idx, "feynman") and feyn_adj_think != 0.0:
+				d_think += feyn_adj_think * _msm.call("feynman", course)  # B37：费曼思考挂点（逐科矩阵）
 			if course == "math" and has_method_at.call(idx, "polya") and polya_think > 0.0:
 				d_think += polya_think
+			# —— B37 新方法主线乘区 ——
+			var _eb: Dictionary = rfx.get("expBy") if rfx.get("expBy") is Dictionary else {}
+			if _eb.has(course) and _or0(_eb.get(course)) != 0.0: # B37：配方 expBy（R04/R15/R19/R21/R22/R25 逐科目+%）
+				var ebv: float = _or0(_eb.get(course))
+				method_mult *= 1.0 + ebv
+				m_parts.append("🔥配方×" + to_fixed(1.0 + ebv, 2))
+			if hw_adj and _or0(rfx.get("hwAdjPct")) != 0.0: # B37：配方 hwAdjPct（R07 两课各+4%）
+				method_mult *= 1.0 + _or0(rfx.get("hwAdjPct"))
+				m_parts.append("🔥配方×" + to_fixed(1.0 + _or0(rfx.get("hwAdjPct")), 2))
+			var _ct: Dictionary = rfx.get("courseThink") if rfx.get("courseThink") is Dictionary else {}
+			if course == "math" and _or0(_ct.get("math")) != 0.0: # B37：配方 courseThink（R03 画图解题）
+				d_think += _or0(_ct.get("math"))
+			# —— B37 §C3 家庭物品课时乘区 ——
+			if course == "chinese" and fam_items.has("magazine"):
+				method_mult *= 1.06 # 杂志订阅：语文课 ×1.06/周
+			if course in ["politics", "history", "geography"] and fam_items.has("grandpaBooks"):
+				method_mult *= 1.03 # 旧百科：政史地经验 +3%
+			if fam_items.has("cousinTutor") and course == SUBJECT_IDS[int(state.round) % SUBJECT_IDS.size()]:
+				method_mult *= 1.10 # 大学生家教：单科经验 +10%/周（按周轮转科，零 rng）
+			if hw_adj and jiaocha_mult != 1.0:
+				method_mult *= jiaocha_mult * _msm.call("jiaocha", course)
+				m_parts.append("🔀交叉学习×" + to_fixed(jiaocha_mult * _msm.call("jiaocha", course), 2))
+			if hw_adj and zijie_mult != 1.0:
+				method_mult *= zijie_mult * _msm.call("zijiejeshi", course)
+				m_parts.append("💬自我解释×" + to_fixed(zijie_mult * _msm.call("zijiejeshi", course), 2))
+			if listen_adj and zhuiwen_think > 0.0:
+				d_think += zhuiwen_think * _msm.call("zhuiwen", course)
+			if METHOD_SUBJ_GROUP.space.has(course) and shuang_mult != 1.0:
+				method_mult *= shuang_mult * _msm.call("shuangchong", course)
+				m_parts.append("🖼️双重编码×" + to_fixed(shuang_mult * _msm.call("shuangchong", course), 2))
+			if METHOD_SUBJ_GROUP.item.has(course) and gongdian_mult != 1.0:
+				method_mult *= gongdian_mult * _msm.call("gongdian", course)
+				m_parts.append("🏛️记忆宫殿×" + to_fixed(gongdian_mult * _msm.call("gongdian", course), 2))
 			var method_flat := 0.0
 			if course == "math" and has_method_at.call(idx, "mindmap") and mind_flat > 0.0:
 				method_flat += mind_flat
@@ -2631,7 +3071,7 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		elif b.id == "handup":
 			d_stat.stress += 0.5
 		elif b.id == "sleep":
-			d_stat.stamina += 1.0
+			d_stat.stamina += 1.0 + _or0(bag_fx.sleepBoost) + (1.0 if _or0(state.get("milkUsed")) > 0.0 else 0.0) # B37：alarmclock 睡眠锚点 +0.5/格；milk 睡眠仪式 +1/格
 			d_stat.stress -= 1.0
 			d_stat.efficiency += 1.0
 		elif b.id == "roughhouse":
@@ -2642,6 +3082,10 @@ func compute_daily(state: Dictionary) -> Dictionary:
 			d_stat.brain -= 1.0
 		elif b.id == "chatBeh":
 			d_stat.mood += 1.0
+		elif b.id == "eveningReview":
+			d_stat.mood -= 0.3 # B37：睡前复盘占用睡眠时间的小代价（B1）
+		elif b.id == "preview":
+			pass # B37：课前预习无副作用（B2）
 
 	# 已觉醒爱好（回合末效果）
 	var hobbies: Array = state.get("hobbies", [])
@@ -2659,21 +3103,27 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		d_stat.mood += 1.0
 		d_think += 0.5
 
-	# 学习方法：全局属性/思考部分
-	if lv_corn:
-		d_stat.brain += 0.3
-	if lv_pomo:
-		d_stat.stress -= 0.5
+	# 学习方法：全局属性/思考部分（B37：查表+三态 rate；基础小加成段保留原判定）
+	if method_lv(state, "cornell") > 0.0:
+		d_stat.brain += _me.call("cornell", "brainUp", method_lv(state, "cornell")) * _rate.call("cornell")
+	if method_lv(state, "pomodoro") > 0.0:
+		d_stat.stress -= _me.call("pomodoro", "stressCut", method_lv(state, "pomodoro")) * _rate.call("pomodoro")
 	if un_eq.has("pomodoro"):
 		d_stat.stress -= 1.0
-	if lv_contest:
-		d_stat.stress += 1.0
-	if lv_mind:
+	if method_lv(state, "contest") > 0.0:
+		d_stat.stress += 1.0 * _rate.call("contest")
+	if method_lv(state, "mindmap") > 0.0:
 		d_think += mind_think
-	if lv_morning:
+	if method_lv(state, "morning") > 0.0:
 		d_think += morning_think
-		d_stat.mood += 0.3
+		d_stat.mood += 0.3 * _rate.call("morning")
+	d_think += _or0(rfx.get("think")) # B37：配方 think（R01/R08）
+	if _or0(rfx.get("thinkPct")) != 0.0: # B37：配方 thinkPct（R10 思考获取+5%）
+		d_think *= 1.0 + _or0(rfx.get("thinkPct"))
 	d_think *= feyn_think_base * _or(sch_bonus.get("thinkMult"), 1.0)
+	for rk in ["brain", "stress", "mood", "efficiency", "stamina"]: # B37：配方属性项（R05/R14/R23/R30/R31/R32…）
+		if _or0(rfx.get(rk)) != 0.0:
+			d_stat[rk] += _or0(rfx.get(rk))
 
 	# 背包装备每周效果（触出口）
 	if bag_fx.perWeek.get("stress"):
@@ -2693,7 +3143,6 @@ func compute_daily(state: Dictionary) -> Dictionary:
 			p.prof = _or0(p.get("prof")) + float(bag_fx.perWeek.hobby)
 
 	# V10.2 R1：家庭/社会物品每周效果
-	var fam_items = state.get("familyItems") if state.get("familyItems") is Array else []
 	if fam_items.has("friends"):
 		d_stat.mood += 5.0
 	if fam_items.has("love"):
@@ -2706,6 +3155,22 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		d_stat.stress += 3.0
 	if fam_items.has("cram"):
 		d_stat.stress += 1.0
+	# B37 §C3：家庭/社会新 9 件（真实机制注释物品）
+	if fam_items.has("deskcorner"):
+		d_stat.mood += 2.0 # 效率+5% 在 eff_eff 段落
+	if fam_items.has("eveningtalk"):
+		d_stat.stress -= 4.0
+		d_stat.mood += 4.0
+	if fam_items.has("librarytrip"):
+		d_stat.mood += 3.0
+	if fam_items.has("rulecorner"):
+		d_stat.mood -= 2.0 # 效率+4% 在 eff_eff 段落
+	if fam_items.has("grandpaBooks"):
+		d_think += 1.0
+	if fam_items.has("cousinTutor"):
+		d_stat.mood += 2.0 # 单科+10% 在课时乘区（按周轮转科）
+	if fam_items.has("magazine"):
+		d_think += 0.2
 
 	# 周事件固定效果
 	if ev_id == "quiz":
@@ -3066,11 +3531,45 @@ func apply_daily(state: Dictionary, summary: Dictionary) -> void:
 		state.counters.handupPlaced = _or0(state.counters.get("handupPlaced")) + 1.0
 	if placed_ids.has("notes"):
 		state.counters.notesPlaced = _or0(state.counters.get("notesPlaced")) + 1.0
+	if placed_ids.has("homework"):
+		state.counters.homeworkPlaced = _or0(state.counters.get("homeworkPlaced")) + 1.0 # B37：A3-N01 交叉学习 unlock 独立计数
 	state.counters.mathThink = r1(_or0(state.counters.get("mathThink")) + _or0(summary.get("mathThinkGain")))
 	state.counters.morningPlaced = _or0(state.counters.get("morningPlaced")) + _or0(summary.get("morningPlaced"))
 	if state.get("equippedMethods", []).has("contest"):
 		state.counters.contestEvents = _or0(state.counters.get("contestEvents")) + 1.0
 	state.counters.calmStreak = _or0(state.counters.get("calmStreak")) + 1.0 if state.stats.stress <= 50.0 else 0.0
+	# B37 B0：新通用族累计——nap=早睡落位（白天小睡节律操作化）；digitalDetox=本周零负向落位（克制周）
+	var sleep_n37 := 0
+	var neg_n37 := 0
+	for i2 in v2_behavior_cells(state):
+		var b2 = state.board[i2].get("behavior")
+		if b2 == null:
+			continue
+		if str(b2.id) == "sleep":
+			sleep_n37 += 1
+		if not (BEHAVIORS.get(str(b2.id), {}).get("positive", false)):
+			neg_n37 += 1
+	if sleep_n37 > 0:
+		state.genericTrack.nap = _or0(state.genericTrack.get("nap")) + float(sleep_n37)
+	if neg_n37 == 0:
+		state.genericTrack.digitalDetox = _or0(state.genericTrack.get("digitalDetox")) + 1.0
+	# B37 H2：三能力成长（行为粒度 grain 1.0/学段保底 5 在 end_stage）——
+	# 记忆力：晨读落位/睡前复盘/间隔记忆方法佩戴/规律作息；学习能力：配方达成数/方法论题命中/佩戴轮换
+	var mem_gain := 0.0
+	if placed_ids.has("morning"):
+		mem_gain += 1.0
+	if placed_ids.has("eveningReview"):
+		mem_gain += 1.0
+	if v2_method_equipped(state, "kewai") or v2_method_equipped(state, "gongdian"):
+		mem_gain += 0.5
+	var lrn_gain := 0.0
+	var rh37: Dictionary = state.counters.get("recipeHits") if state.counters.get("recipeHits") is Dictionary else {}
+	if not rh37.is_empty():
+		lrn_gain += 1.0
+	if _or0(state.get("equipSwappedFlag")) > 0.0:
+		lrn_gain += 1.0
+	state.memory = clamp(r1(_num(state.get("memory")) + mem_gain), 0.0, 100.0)
+	state.learning = clamp(r1(_num(state.get("learning")) + lrn_gain), 0.0, 100.0)
 	# 通用习惯累计：错题复盘=自习课时格；运动习惯=体育运动玩耍格
 	if state.get("weekCourses", []).has("self"):
 		state.genericTrack.review = _or0(state.genericTrack.get("review")) + 1.0
@@ -3175,7 +3674,30 @@ func spin_exam_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 		for q in QUESTION_TYPES:
 			if q.subject == subject:
 				types.append(q)
-		var qt: Dictionary = pick_one(types, rng)
+		# B37 E2：methodLink 题型权重 ×(1+0.5) if 对应方法佩戴（题型亲和,可反推）
+		var qt: Dictionary
+		var any_link := false
+		var wts := {}
+		for t2 in types:
+			var ml = t2.get("methodLink")
+			var w := 1.0
+			if ml != null and str(ml) != "" and v2_method_equipped(state, str(ml)):
+				w = 1.0 + METHOD_QUESTION_LINK
+				any_link = true
+			wts[str(t2.id)] = w
+		if any_link:
+			var tot2 := 0.0
+			for t3 in types:
+				tot2 += float(wts[str(t3.id)])
+			var x2: float = rng.call() * tot2
+			qt = types[0]
+			for t4 in types:
+				x2 -= float(wts[str(t4.id)])
+				if x2 <= 0.0:
+					qt = t4
+					break
+		else:
+			qt = pick_one(types, rng)
 		cell.kind = "question"
 		cell.content = subject
 		cell.question = {"id": qt.id, "subject": qt.subject, "name": qt.name, "base": r1(float(qt.base) * week_base), "simple": (true if qt.get("simple") else false), "hard": (true if qt.get("hard") else false), "calc": (true if qt.get("calc") else false), "icon": str(SUBJECTS[qt.subject].icon)}
@@ -3208,6 +3730,7 @@ func start_exam(state: Dictionary, rng: Callable) -> Array:
 	state.stats.stress = clamp(r1(float(state.stats.stress) - 5.0), 0.0, 100.0)
 	state.sessionLog = []
 	state.usedClearing = false
+	state.recipeExamFx = null # B37：配方考试加成一场一清
 	state.shop = null
 	state.settled = false
 	state.awaitingOffer = false
@@ -3226,16 +3749,18 @@ func start_exam(state: Dictionary, rng: Callable) -> Array:
 		for id in start_pool:
 			mapped.append("nervous" if (id == "review" or id == "check" or id == "focus") else id)
 		start_pool = mapped
-	# 模考事件：12% 黑马 / 10% 失利
+	# 模考事件：12% 黑马 / 10% 失利（B37：mockpaper 模拟卷 +5% 黑马判定）
 	if unit.get("examType") == "mock":
 		var roll: float = rng.call()
-		if roll < 0.12:
+		var star_gate: float = 0.12 + _or0(state.get("mockPaperBonus"))
+		if roll < star_gate:
 			state.mockEvent = {"id": "mockStar", "name": "模考黑马", "mult": 1.2}
-		elif roll < 0.22:
+		elif roll < star_gate + 0.10:
 			state.mockEvent = {"id": "mockFail", "name": "模考失利", "stress": 8.0}
 			state.stats.stress = clamp(r1(float(state.stats.stress) + 8.0), 0.0, 100.0)
 		else:
 			state.mockEvent = null
+		state.mockPaperBonus = 0.0 # 一次性消费
 		if state.get("mockEvent") is Dictionary:
 			events.append({"type": "mockEvent", "mock": state.mockEvent})
 	else:
@@ -3296,45 +3821,93 @@ func exam_stat(state: Dictionary) -> Dictionary:
 
 func exam_method(state: Dictionary, subject: String) -> Dictionary:
 	var power := method_power(state)
-	var lv_kewai := method_lv(state, "kewai")
-	var lv_mind := method_lv(state, "mindmap")
-	var lv_pomo := method_lv(state, "pomodoro")
-	var lv_contest := method_lv(state, "contest")
-	var lv_morning := method_lv(state, "morning")
-	var lv_polya := method_lv(state, "polya")
+	var un_eq := {}
+	for m in state.methods:
+		un_eq[m.id] = m.lv
+	var _me := func(id: String, key: String, lv: float) -> float:
+		var tab: Dictionary = METHOD_EFFECT.get(id, {})
+		var vals: Array = tab.get(key, [])
+		var i: int = clampi(int(lv) - 1, 0, vals.size() - 1)
+		return float(vals[i]) if i >= 0 else 0.0
+	var _msm := func(id: String, course: String) -> float:
+		var row: Dictionary = METHOD_SUBJECT_MULT.get(id, {})
+		return float(row.get(course, 1.0))
+	var _rate := func(id: String) -> float:
+		if v2_method_equipped(state, id):
+			return 1.0
+		return METHOD_BENCH_RATE if un_eq.has(id) else 0.0
+	var _mk := func(id: String, key: String) -> float:
+		var lv: float = method_lv(state, id)
+		if lv <= 0.0:
+			return 1.0
+		return 1.0 + (_me.call(id, key, lv) - 1.0) * _rate.call(id) * _msm.call(id, subject) * power
 	var mult := 1.0
 	var notes: Array = []
-	if lv_pomo:
-		var m := 1.0 + (0.04 + 0.015 * (lv_pomo - 1.0)) * power
-		mult *= m
-		notes.append("⏱️番茄钟×" + to_fixed(m, 3))
+	# B37/V12：查表化（Lv1-3 与 V11 逐位等价）+9 科矩阵（考试侧同位查表）+三态 rate（H4）
+	var m_pomo: float = _mk.call("pomodoro", "examAll")
+	if m_pomo != 1.0:
+		mult *= m_pomo
+		notes.append("⏱️番茄钟×" + to_fixed(m_pomo, 3))
 	if subject == "chinese" or subject == "english":
-		if lv_kewai:
-			var m := 1.0 + (0.15 + 0.02 * (lv_kewai - 1.0)) * power
-			mult *= m
-			notes.append("📗课外阅读×" + to_fixed(m, 2))
-	if subject == "chinese" and lv_morning:
-		var m := 1.0 + (0.15 + 0.04 * (lv_morning - 1.0)) * power
-		mult *= m
-		notes.append("☀️晨读计划×" + to_fixed(m, 2))
+		var m_kewai: float = _mk.call("kewai", "examLang")
+		if m_kewai != 1.0:
+			mult *= m_kewai
+			notes.append("📗课外阅读×" + to_fixed(m_kewai, 2))
+	if subject == "chinese":
+		var m_morning: float = _mk.call("morning", "examChinese")
+		if m_morning != 1.0:
+			mult *= m_morning
+			notes.append("☀️晨读计划×" + to_fixed(m_morning, 2))
 	if subject == "math":
-		if lv_polya:
-			var mp := 1.0 + (0.10 + 0.03 * (lv_polya - 1.0)) * power
-			mult *= mp
-			notes.append("📐解题四步法×" + to_fixed(mp, 2))
-		if lv_mind:
-			var m := 1.0 + (0.08 + 0.03 * (lv_mind - 1.0)) * power
-			mult *= m
-			notes.append("🧭思维导图×" + to_fixed(m, 2))
-		if lv_contest:
-			var m := 1.0 + (0.15 + 0.04 * (lv_contest - 1.0)) * power
-			mult *= m
-			notes.append("🏆竞赛训练×" + to_fixed(m, 2))
+		var m_polya: float = _mk.call("polya", "examMath")
+		if m_polya != 1.0:
+			mult *= m_polya
+			notes.append("📐解题四步法×" + to_fixed(m_polya, 2))
+		var m_mind: float = _mk.call("mindmap", "examMath")
+		if m_mind != 1.0:
+			mult *= m_mind
+			notes.append("🧭思维导图×" + to_fixed(m_mind, 2))
+		var m_contest: float = _mk.call("contest", "examMath")
+		if m_contest != 1.0:
+			mult *= m_contest
+			notes.append("🏆竞赛训练×" + to_fixed(m_contest, 2))
+	# —— B37 新方法考试乘区（科目组查表）+ 费曼考试经验（desc 承诺段,现状未实现,本批补齐）——
+	var m_feyn: float = _mk.call("feynman", "examExp")
+	if m_feyn != 1.0:
+		mult *= m_feyn
+		notes.append("🗣️费曼×" + to_fixed(m_feyn, 3))
+	if METHOD_SUBJ_GROUP.sci.has(subject):
+		for mid in ["jiaocha", "zhuiwen", "zijiejeshi"]:
+			var mm: float = _mk.call(mid, "examSci")
+			if mm != 1.0:
+				mult *= mm
+				notes.append("%s×%s" % [str(METHODS.get(mid, {}).get("icon", "")), to_fixed(mm, 3)])
+	if METHOD_SUBJ_GROUP.mem.has(subject):
+		var mm2: float = _mk.call("ziceshi", "examMem")
+		if mm2 != 1.0:
+			mult *= mm2
+			notes.append("🎯自我测试×" + to_fixed(mm2, 3))
+	if METHOD_SUBJ_GROUP.space.has(subject):
+		var mm3: float = _mk.call("shuangchong", "examSpace")
+		if mm3 != 1.0:
+			mult *= mm3
+			notes.append("🖼️双重编码×" + to_fixed(mm3, 3))
+	if METHOD_SUBJ_GROUP.item.has(subject):
+		var mm4: float = _mk.call("gongdian", "examItem")
+		if mm4 != 1.0:
+			mult *= mm4
+			notes.append("🏛️记忆宫殿×" + to_fixed(mm4, 3))
+	# B37 §C1 装备考试段：字帖卷面（考试语文 +1%）
+	var bfx: Dictionary = bag_effects(state)
+	if subject == "chinese" and _or0(bfx.examChineseBonus) > 0.0:
+		mult *= 1.0 + _or0(bfx.examChineseBonus)
+		notes.append("✒️字帖卷面×" + to_fixed(1.0 + _or0(bfx.examChineseBonus), 3))
 	return {"mult": mult, "notes": notes}
 
 
 func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 	var st: Dictionary = state.stats
+	var bfx_exam: Dictionary = bag_effects(state) # B37：装备考试段（calcPenalty）
 	var es := exam_stat(state)
 	var sm: Dictionary = es.sm
 	var stat_mod := float(es.statMod)
@@ -3474,9 +4047,22 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 		var method_notes: Array = em.notes
 		var lv_meta_e := method_lv(state, "metacog")
 		if lv_meta_e:
-			var m := 1.0 + 0.02 + 0.01 * lv_meta_e
-			method_mult *= m
-			method_notes.append("🪞元认知×" + to_fixed(m, 2))
+			var rfx_e: Dictionary = state.get("recipeFx") if state.get("recipeFx") is Dictionary else {}
+			var mm_e: float = 1.0 + (method_effect_val("metacog", "examAll", lv_meta_e) - 1.0) * method_rate_of(state, "metacog") * method_subj_mult("metacog", q.subject) + _or0(rfx_e.get("examAllPct"))
+			method_mult *= mm_e
+			method_notes.append("🪞元认知×" + to_fixed(mm_e, 2))
+		# B37：配方考试加成（R09/R17/R18/R25/R27/R34/R36；recipeExamFx 自达成周起持续至本场考试结束）
+		var refx: Dictionary = state.get("recipeExamFx") if state.get("recipeExamFx") is Dictionary else {}
+		if _or0(refx.get("examAllPct")) != 0.0:
+			method_mult *= 1.0 + _or0(refx.get("examAllPct"))
+		var esx: Dictionary = refx.get("examSubjectPct") if refx.get("examSubjectPct") is Dictionary else {}
+		if (esx.get("subjects") is Array) and (esx.subjects as Array).has(q.subject) and _or0(esx.get("pct")) != 0.0:
+			method_mult *= 1.0 + _or0(esx.get("pct"))
+		if (true if q.get("hard") else false) and _or0(refx.get("examHardPct")) != 0.0:
+			method_mult *= 1.0 + _or0(refx.get("examHardPct"))
+		# B37 §C1：计算器真实代价——考试 calc 题 -3%（外包计算的计算流畅度税）
+		if (true if q.get("calc") else false) and _or0(bfx_exam.calcPenalty) > 0.0:
+			method_mult *= 1.0 - bfx_exam.calcPenalty
 		var hm := exam_habit(state, q.subject)
 		var habit_mult := float(hm.mult)
 		var habit_notes: Array = hm.notes
@@ -3491,6 +4077,11 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 		gain_by_subject[q.subject] = r1(float(gain_by_subject[q.subject]) + gain)
 		raw_by_subject[q.subject] = r1(float(raw_by_subject[q.subject]) + raw)
 		raw_total = r1(raw_total + raw)
+		# B37 E2/H1：方法论题命中——methodLink 题作答得分（非跳过）→ 对应方法熟练度 S+1（「考过的才是会的」）
+		var ml_id = q.get("methodLink")
+		if ml_id != null and str(ml_id) != "" and not qm.skip and gain > 0.0:
+			var ev_ml: Array = []
+			method_gain_epiphany(state, str(ml_id), 1.0, ev_ml, "方法论题「%s」命中" % str(q.name))
 
 		answers.append({
 			"cellIdx": qc, "subject": q.subject, "q": q, "behaviors": qm.notes.duplicate(), "skip": qm.skip, "checkHit": qm.checkHit, "checkTried": qm.checkTried,
@@ -3527,9 +4118,11 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 		if float(state.exam.scores[s]) < FULL_SCORE and float(temp_scores[s]) >= FULL_SCORE:
 			lines.append({"type": "event", "text": "🎉 %s已达满分 %s，之后不再刷新%s题！" % [str(SUBJECTS[s].name), str(int(FULL_SCORE)), str(SUBJECTS[s].name)], "tone": "hobby"})
 
-	# 元认知复盘：每场 1 次（首周触发）
+	# 元认知复盘：每场重算次数 = METHOD_EFFECT.recalcCount[lv]（B37：Lv4/Lv5 各 2 次）+ 配方 recalcAdd（R12/R28）
 	var lv_meta_d := method_lv(state, "metacog")
-	if lv_meta_d and float(state.round) == 1.0:
+	var rfx_d: Dictionary = state.get("recipeFx") if state.get("recipeFx") is Dictionary else {}
+	var recalc_n := (int(method_effect_val("metacog", "recalcCount", lv_meta_d)) + int(_or0(rfx_d.get("recalcAdd")))) if lv_meta_d else 0
+	if recalc_n > 0 and float(state.round) <= float(recalc_n):
 		var low = null
 		for a in answers:
 			if a.skip:
@@ -3599,6 +4192,14 @@ func apply_exam(state: Dictionary, summary: Dictionary) -> void:
 # ============ 推进 / 结算 ============
 func advance(state: Dictionary, rng: Callable) -> Dictionary:
 	var events: Array = []
+	state.recipeFx = null # B37：配方当周加成只活一周（评估于 settle_round）
+	state.usedItemsWeek = [] # B37：消耗品「当周用过」记录翻周
+	state.equipSwappedFlag = 0.0 # B37：佩戴轮换标记翻周
+	if _or0(state.get("nextWeekStamina")) != 0.0: # B37：腺苷债（coffee/R30）——下周体力结算
+		state.stats.stamina = clamp(r1(float(state.stats.stamina) + _or0(state.nextWeekStamina)), 0.0, 100.0)
+		state.nextWeekStamina = 0.0
+	state.eyedropUsed = false # B37：一次性 debuff 清除翻周
+	state.milkUsed = false
 	if state.phase == "daily":
 		if float(state.round) < float(state.maxRound):
 			state.round = float(state.round) + 1.0
@@ -3723,6 +4324,7 @@ func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 			apply_choice(state, str((lco.options as Array)[0].id))
 		accumulate_habits(state, events)
 		accumulate_negative_habits(state, events)
+		eval_recipes(state, events) # B37 D0：配方评估（达成→具名行+hits+fx 当周生效）
 		var summary := compute_daily(state)
 		evaluate_quest(state, summary, events)
 		apply_daily(state, summary)
@@ -3870,7 +4472,10 @@ func draw_behavior_pick(state: Dictionary, rng: Callable) -> Dictionary:
 					break
 			cur.progress = _or0(cur.get("progress")) + 1.0
 			var ev: Dictionary
-			if float(cur.progress) >= method_up_need(float(cur.lv)):
+			if float(cur.progress) >= method_up_need(float(cur.lv)) and not method_recipe_gate_ok(state, mid, int(float(cur.lv)) + 1):
+				cur.progress = minf(float(cur.progress), method_up_need(float(cur.lv)))  # B37：Lv4/Lv5 配方门
+				ev = {"type": "methodProgress", "id": mid, "progress": cur.progress, "gateBlocked": true}
+			elif float(cur.progress) >= method_up_need(float(cur.lv)):
 				cur.lv = float(cur.lv) + 1.0
 				cur.progress = 0.0
 				ev = {"type": "methodUp", "id": mid, "lv": cur.lv, "byDraw": true}
@@ -4097,6 +4702,10 @@ func use_talk(state: Dictionary) -> Dictionary:
 	state.consumables.talk = float(state.consumables.talk) - 1.0
 	state.stats.stress = clamp(r1(float(state.stats.stress) - 5.0), 0.0, 100.0)
 	state.stats.mood = clamp(r1(float(state.stats.mood) + 5.0), 0.0, 100.0)
+	# B37：谈心计「当周用过」（R32 崩溃干预配方条件输入）
+	if not state.get("usedItemsWeek") is Array:
+		state.usedItemsWeek = []
+	state.usedItemsWeek.append("talk")
 	return {"ok": true, "events": [{"type": "talk"}]}
 
 
@@ -4260,10 +4869,209 @@ func _check_link_pick(state: Dictionary, events: Array) -> void:
 		{"id": "linkHabit", "label": "巩固习惯", "desc": "联动养成：未点亮习惯中累计最高者点数 +1"},
 		{"id": "linkReview", "label": "表现加分", "desc": "联动奖励：评价分 +%s" % to_fixed(LINK_REVIEW_REWARD, 0)},
 	]
+	# B37 D0：本周已达成配方 → 第 4 候选「配方深化」（选了给配方 fx ×1.5 当周强化；不稀释三选一框架）
+	if state.get("recipeFx") is Dictionary and not (state.recipeFx as Dictionary).is_empty():
+		options.append({"id": "recipeDeepen", "label": "配方深化", "desc": "本周达成配方强化：配方效果 ×1.5（当周）"})
 	state.weekChoice = {"evId": "linkPick", "chosen": null}
 	state.pendingChoiceOptions = {"id": "linkPick", "options": options}
 	state.roundNotes.append({"type": "event", "text": "🔗 盘面联动：内容物组合产生了新机会，选择一项收获", "tone": "hobby"})
 	events.append({"type": "choice", "id": "linkPick", "title": "盘面联动", "text": "转盘内容物相互作用产生了持久物候选——选择一项（本周内选择；未选默认第一项）", "options": options})
+
+
+# ============ B37/V12 D0 联动配方评估器（数据驱动，RECIPES 36 条） ============
+## 周结算时评估（settle_round → compute_daily 前调一次）：达成 → 结算流水具名行（反推性硬验收）
+## +counters.recipeHits[配方id]+1 +fx 当周落地（state.recipeFx；考试项累积 state.recipeExamFx 至本场考试）。
+## 修炼配方（R33-R36，H5）：备用可达成/效果按半额设计/多数奖熟练度 S（H1）。
+func eval_recipes(state: Dictionary, events: Array) -> void:
+	if not state.counters.get("recipeHits") is Dictionary:
+		state.counters.recipeHits = {}
+	var placed_ids: Array = []
+	for i in v2_behavior_cells(state):
+		var b = state.board[i].get("behavior")
+		if b != null and not placed_ids.has(str(b.id)):
+			placed_ids.append(str(b.id))
+	var bag_ids: Array = []
+	var bag: Dictionary = state.get("bag") if state.get("bag") is Dictionary else {}
+	for p in bag.get("placed", []) if bag.get("placed") is Array else []:
+		if not bag_ids.has(str(p.get("id"))):
+			bag_ids.append(str(p.get("id")))
+	var used: Array = state.get("usedItemsWeek") if state.get("usedItemsWeek") is Array else []
+	var self_tiles := 0.0
+	var wco: Array = state.get("weekCourses") if state.get("weekCourses") is Array else []
+	for c in wco:
+		if c == "self":
+			self_tiles += 1.0
+	var play_cells := 0
+	for i in range(25):
+		if state.board[i].kind == "play":
+			play_cells += 1
+	var rfx: Dictionary = {}
+	var exam_fx: Dictionary = state.get("recipeExamFx") if state.get("recipeExamFx") is Dictionary else {}
+	for r in RECIPES:
+		var ok := true
+		for cond in r.conds:
+			if not _recipe_cond_ok(state, cond, placed_ids, bag_ids, used, self_tiles, play_cells):
+				ok = false
+				break
+		if not ok:
+			continue
+		var rname: String = str(r.name)
+		var rtip: String = str(r.tip)
+		state.roundNotes.append({"type": "recipe", "text": "🔥 配方达成：%s——%s" % [rname, rtip], "tone": "item"})
+		events.append({"type": "recipeHit", "id": str(r.id), "name": rname})
+		state.counters.recipeHits[str(r.id)] = _or0(state.counters.recipeHits.get(str(r.id))) + 1.0
+		var mid := _recipe_method_of(r)
+		if mid != "":
+			method_gain_epiphany(state, mid, 1.0, events, "配方「%s」达成" % rname)  # H1：在真实组合里用才算练
+		var fx: Dictionary = r.get("fx") if r.get("fx") is Dictionary else {}
+		for k in fx:
+			var v = fx[k]
+			match k:
+				"think", "brain", "stress", "mood", "efficiency", "stamina":
+					rfx[k] = _or0(rfx.get(k)) + float(v)
+				"thinkPct":
+					rfx["thinkPct"] = _or0(rfx.get("thinkPct")) + float(v)
+				"expAllPct":
+					rfx["expAllPct"] = _or0(rfx.get("expAllPct")) + float(v)
+				"expBy":
+					var eb: Dictionary = rfx.get("expBy") if rfx.get("expBy") is Dictionary else {}
+					for s in v:
+						eb[s] = _or0(eb.get(s)) + float(v[s])
+					rfx["expBy"] = eb
+				"expBy2":
+					rfx["hwAdjPct"] = _or0(rfx.get("hwAdjPct")) + float(v)
+				"selfMultAdd":
+					rfx["selfMultAdd"] = _or0(rfx.get("selfMultAdd")) + float(v)
+				"courseThink":
+					var ct: Dictionary = rfx.get("courseThink") if rfx.get("courseThink") is Dictionary else {}
+					for s2 in v:
+						ct[s2] = _or0(ct.get(s2)) + float(v[s2])
+					rfx["courseThink"] = ct
+				"methodAdjMultAdd":
+					rfx["pomoAdjAdd"] = _or0(rfx.get("pomoAdjAdd")) + float(v.get("add"))
+				"nextStamina":
+					# 腺苷债语义：下周体力结算（advance 消费 nextWeekStamina），不是当周
+					state.nextWeekStamina = _or0(state.get("nextWeekStamina")) + float(v)
+				"recalcAdd":
+					rfx["recalcAdd"] = _or0(rfx.get("recalcAdd")) + float(v)
+				"clearAdd":
+					rfx["clearAdd"] = _or0(rfx.get("clearAdd")) + float(v)
+				"methodS":
+					method_gain_epiphany(state, str(v.get("id")), float(v.get("n")), events, "配方「%s」修炼" % rname)
+				"benchSAll":
+					for m3 in state.methods:
+						if not v2_method_equipped(state, str(m3.id)):
+							method_gain_epiphany(state, str(m3.id), float(v), events, "配方「%s」轮换" % rname)
+				"examSubjectPct", "examAllPct", "examHardPct":
+					exam_fx[k] = v
+				_:
+					pass
+	if not rfx.is_empty():
+		state.recipeFx = rfx
+	if not exam_fx.is_empty():
+		state.recipeExamFx = exam_fx
+
+
+func _recipe_method_of(r: Dictionary) -> String:
+	for cond in r.conds:
+		if cond.get("methodEq") != null:
+			return str(cond.methodEq)
+		if cond.get("methodBench") != null:
+			return str(cond.methodBench)
+	return ""
+
+
+## 配方条件求值（数据驱动；输入=本周盘面快照。R29「同课表第 3 周」V11 无驻留周数计数器，
+## 操作化为「本周零加转」——登记实施报告）
+func _recipe_cond_ok(state: Dictionary, cond: Dictionary, placed_ids: Array, bag_ids: Array, used: Array, self_tiles: float, play_cells: int) -> bool:
+	if cond.get("methodEq") != null:
+		return v2_method_equipped(state, str(cond.methodEq))
+	if cond.get("methodBench") != null:
+		var id := str(cond.methodBench)
+		return not v2_method_equipped(state, id) and method_lv(state, id) > 0.0
+	if cond.get("behaviorPlaced") != null:
+		return placed_ids.has(str(cond.get("behaviorPlaced").get("bid")))
+	if cond.get("noBehaviorPlaced") != null:
+		return not v2_method_equipped(state, str(cond.get("noBehaviorPlaced").get("bid")))
+	if cond.get("behaviorAdjCourse") != null:
+		var cd: Dictionary = cond.behaviorAdjCourse
+		var bid: String = str(cd.get("bid"))
+		var minn: float = float(cd.get("min", 1.0))
+		var want_course: String = str(cd.get("course", ""))
+		var n := 0
+		for i in v2_behavior_cells(state):
+			var b = state.board[i].get("behavior")
+			if b == null or str(b.id) != bid:
+				continue
+			for nb in NEIGHBORS[i]:
+				var c: Dictionary = state.board[nb]
+				if c.kind != "course":
+					continue
+				if want_course != "" and c.content != want_course:
+					continue
+				n += 1
+				break
+		return float(n) >= minn
+	if cond.get("behaviorAdjCell") != null:
+		var bid2: String = str(cond.get("behaviorAdjCell").get("bid"))
+		for i2 in v2_behavior_cells(state):
+			var b2 = state.board[i2].get("behavior")
+			if b2 == null or str(b2.id) != bid2:
+				continue
+			for nb2 in NEIGHBORS[i2]:
+				if state.board[nb2].kind == "course" and state.board[nb2].content == "self":
+					return true
+		return false
+	if cond.get("behaviorAdjTwoCourse") != null:
+		var bid3: String = str(cond.get("behaviorAdjTwoCourse").get("bid"))
+		var courses := {}
+		for i3 in v2_behavior_cells(state):
+			var b3 = state.board[i3].get("behavior")
+			if b3 == null or str(b3.id) != bid3:
+				continue
+			for nb3 in NEIGHBORS[i3]:
+				var c3: Dictionary = state.board[nb3]
+				if c3.kind == "course" and SUBJECT_IDS.has(c3.content):
+					courses[c3.content] = true
+		return courses.size() >= 2
+	if cond.get("itemOwned") != null:
+		return bag_ids.has(str(cond.itemOwned))
+	if cond.get("usedItem") != null:
+		return used.has(str(cond.usedItem))
+	if cond.get("selfTilesGe") != null:
+		return self_tiles >= float(cond.selfTilesGe)
+	if cond.get("playCellsZero") != null:
+		return play_cells == 0
+	if cond.get("counterGe") != null:
+		return _or0(state.counters.get(str(cond.get("counterGe").get("key")))) >= float(cond.get("counterGe").get("v"))
+	if cond.get("sameScheduleThirdWeek") != null:
+		# 「本周零加转」=未消耗任何加转（免费配额未动 + 无付费加转）；V11 无课表驻留周数计数器（登记实施报告）
+		return _or0(state.get("rerollsThisWeek")) >= 1.0 and _or0(state.get("paidSpinsThisWeek")) == 0.0
+	if cond.get("negHabitActive") != null:
+		return state.get("negativeHabits", []).has(str(cond.negHabitActive))
+	if cond.get("stressAbove") != null:
+		return float(state.stats.stress) > float(cond.stressAbove)
+	if cond.get("equipSwapped") != null:
+		return _or0(state.get("equipSwappedFlag")) > 0.0
+	if cond.get("benchCountGe") != null:
+		var bn := 0
+		for m2 in state.methods:
+			if not v2_method_equipped(state, str(m2.id)):
+				bn += 1
+		return float(bn) >= float(cond.benchCountGe)
+	if cond.get("slotsFull") != null:
+		var slots := float(state.get("equipSlots", 3.0))
+		return slots >= float(METHOD_SLOTS_CFG.cap) and float(state.get("equippedMethods", []).size()) >= slots
+	if cond.get("courseOnBoard") != null:
+		return wco_has(state, str(cond.courseOnBoard))
+	return false
+
+
+func wco_has(state: Dictionary, course: String) -> bool:
+	for c in state.get("weekCourses", []) if state.get("weekCourses") is Array else []:
+		if c == course:
+			return true
+	return false
 
 
 func close_shop(state: Dictionary) -> Dictionary:
@@ -4362,6 +5170,16 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 		state.stats.mood = clamp(r1(float(state.stats.mood) + 20.0), 0.0, 100.0)
 		state.stats.stress = clamp(r1(float(state.stats.stress) - 10.0), 0.0, 100.0)
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}, {"type": "spring"}]}
+	# B37 §C2：教育消耗品（买即用）——先扣费后落 fx（即时效果无拒绝分支）
+	var EDU_CONSUMABLES: Array = ["coffee", "mint", "looseleaf", "wordcard", "highlighter", "eyedrop", "milk", "mockpaper", "penrefill", "timetape", "puzzlebook", "fruit"]
+	if EDU_CONSUMABLES.has(item_id):
+		var payc: Dictionary = _pay_shop(state, item_id, price_i)
+		if not bool(payc.get("ok")):
+			return payc
+		var evc: Array = [{"type": "buy", "item": item_id}]
+		var fx_txt := apply_edu_consumable(state, item_id, evc)
+		state.roundNotes.append({"type": "event", "text": "🛒 使用「%s」：%s" % [str(ITEMS[item_id].get("name", item_id)), fx_txt], "tone": "item"})
+		return {"ok": true, "events": evc}
 	var pay5: Dictionary = _pay_shop(state, item_id, price_i)
 	if not bool(pay5.get("ok")):
 		return pay5
@@ -4419,12 +5237,15 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 			state.review = r1(float(state.get("review", 0.0)) + price_i) # B36/V11：pay5 已扣,拒绝退款(评价分)
 			return {"ok": false, "error": "所有已解锁方法都已满级，不需要再买了"}
 		best.progress = _or0(best.get("progress")) + 1.0
-		if float(best.progress) >= method_up_need(float(best.lv)):
+		if float(best.progress) >= method_up_need(float(best.lv)) and not method_recipe_gate_ok(state, best.id, int(float(best.lv)) + 1):
+			best.progress = minf(float(best.progress), method_up_need(float(best.lv)))  # B37：Lv4/Lv5 配方门
+		elif float(best.progress) >= method_up_need(float(best.lv)):
 			best.lv = float(best.lv) + 1.0
 			best.progress = 0.0
 			return {"ok": true, "events": [{"type": "buy", "item": item_id}, {"type": "methodUp", "id": best.id, "lv": best.lv, "fromShop": true}]}
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}, {"type": "methodProgress", "id": best.id, "progress": best.progress, "fromShop": true}]}
-	if item_id == "tutor" or item_id == "cram" or item_id == "phone":
+	if FAMILY_ITEMS.has(item_id) and ITEMS.has(item_id) and _num(ITEMS[item_id].get("price")) > 0.0:
+		# B37 §C3：家庭/社会物品上架购买（tutor/cram/phone 既有 + 新 9 件；事件物无价签不走此分支）
 		var fam_owned = state.get("familyItems") if state.get("familyItems") is Array else []
 		if fam_owned.has(item_id):
 			state.sp = r1(float(state.sp) + price_i) # B36/V11:pay5 已扣,拒绝退款
@@ -4435,6 +5256,81 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 			return {"ok": false, "error": "获得失败"}
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
 	return {"ok": false, "error": "该物品尚未实装"}
+
+
+## B37 §C2：教育消耗品（买即用型）——购买立即落 fx + 记入 usedItemsWeek（配方条件输入；
+## advance 翻周清零）。荧光笔经验 +0 是反直觉教育点（E7 断言）。
+func apply_edu_consumable(state: Dictionary, item_id: String, events: Array) -> String:
+	if not state.get("usedItemsWeek") is Array:
+		state.usedItemsWeek = []
+	state.usedItemsWeek.append(item_id)
+	match item_id:
+		"coffee":
+			state.stats.efficiency = clamp(r1(float(state.stats.efficiency) + 10.0), 0.0, 100.0)
+			state.nextWeekStamina = _or0(state.get("nextWeekStamina")) - 3.0 # 腺苷债：下周体力 -3
+			return "效率 +10（当周）；下周体力 -3"
+		"mint":
+			if state.phase == "exam":
+				state.stats.stress = clamp(r1(float(state.stats.stress) - 2.0), 0.0, 100.0)
+				state.stats.mood = clamp(r1(float(state.stats.mood) + 2.0), 0.0, 100.0)
+				return "考试周：压力 -2，心情 +2"
+			return "非考试周（效果未触发）"
+		"looseleaf":
+			method_gain_epiphany(state, "cuotiben", 1.0, events, "活页补充纸")
+			return "错题本顿悟进度 +1"
+		"wordcard":
+			method_gain_epiphany(state, "ziceshi", 1.0, events, "单词卡套装")
+			method_gain_epiphany(state, "kewai", 1.0, events, "单词卡套装")
+			_recipe_exam_acc(state, "examSubjectPct", {"subjects": ["english"], "pct": 0.01})
+			return "自我测试/间隔重复进度 +1；考试英语题 +1%（本场）"
+		"highlighter":
+			state.stats.mood = clamp(r1(float(state.stats.mood) + 2.0), 0.0, 100.0)
+			return "心情 +2，经验 +0（标记≠记住）" # 反直觉教育点：无经验收益
+		"eyedrop":
+			state.eyedropUsed = true
+			return "本周「疲惫」debuff 清除一次"
+		"milk":
+			state.stats.stress = clamp(r1(float(state.stats.stress) - 3.0), 0.0, 100.0)
+			state.milkUsed = true
+			return "压力 -3；本周早睡落位产效 +1"
+		"mockpaper":
+			state.mockPaperBonus = 0.05
+			return "下场考试黑马判定 +5%"
+		"penrefill":
+			state.stats.mood = clamp(r1(float(state.stats.mood) + 3.0), 0.0, 100.0)
+			state.stats.stress = clamp(r1(float(state.stats.stress) - 1.0), 0.0, 100.0)
+			return "心情 +3，压力 -1"
+		"timetape":
+			var rfx_t: Dictionary = state.get("recipeFx") if state.get("recipeFx") is Dictionary else {}
+			rfx_t["selfMultAdd"] = _or0(rfx_t.get("selfMultAdd")) + 0.1
+			state.recipeFx = rfx_t
+			return "本周错题本邻接自习倍率 +0.1"
+		"puzzlebook":
+			state.thinking = clamp(r1(float(state.thinking) + 2.0), 0.0, 100.0)
+			state.stats.mood = clamp(r1(float(state.stats.mood) + 2.0), 0.0, 100.0)
+			return "思考 +2，心情 +2"
+		"fruit":
+			state.stats.stamina = clamp(r1(float(state.stats.stamina) + 4.0), 0.0, 100.0)
+			state.stats.brain = clamp(r1(float(state.stats.brain) + 2.0), 0.0, 100.0)
+			return "体力 +4，脑力 +2"
+	return ""
+
+
+## B37：配方考试 fx 累积（同键同类合并：subjects 并集，pct 取 max——多来源不叠乘）
+func _recipe_exam_acc(state: Dictionary, key: String, val) -> void:
+	var refx: Dictionary = state.get("recipeExamFx") if state.get("recipeExamFx") is Dictionary else {}
+	if key == "examSubjectPct" and (val is Dictionary):
+		var cur: Dictionary = refx.get(key) if refx.get(key) is Dictionary else {}
+		var subs: Array = (cur.get("subjects") if cur.get("subjects") is Array else []).duplicate()
+		for s in val.get("subjects", []):
+			if not subs.has(s):
+				subs.append(s)
+		cur["subjects"] = subs
+		cur["pct"] = maxf(_or0(cur.get("pct")), _or0(val.get("pct")))
+		refx[key] = cur
+	else:
+		refx[key] = _or0(refx.get(key)) + _num(val)
+	state.recipeExamFx = refx
 
 
 # R5：卖出（镜像 web sellItem——半价返还；纯状态操作，零 rng）
@@ -4903,6 +5799,7 @@ func start_makeup_exam(state: Dictionary, rng: Callable) -> Array:
 	state.stats.stress = clamp(r1(float(state.stats.stress) - 5.0), 0.0, 100.0)
 	state.sessionLog = []
 	state.usedClearing = false
+	state.recipeExamFx = null # B37：配方考试加成一场一清
 	state.shop = null
 	state.settled = false
 	state.awaitingOffer = false
@@ -4973,7 +5870,9 @@ func apply_choice(state: Dictionary, choice_id: String) -> Dictionary:
 						best_m = m
 				if best_m != null:
 					best_m.progress = _or0(best_m.get("progress")) + 1.0
-					if float(best_m.progress) >= method_up_need(float(best_m.lv)):
+					if float(best_m.progress) >= method_up_need(float(best_m.lv)) and not method_recipe_gate_ok(state, best_m.id, int(float(best_m.lv)) + 1):
+						best_m.progress = minf(float(best_m.progress), method_up_need(float(best_m.lv)))  # B37：Lv4/Lv5 配方门
+					elif float(best_m.progress) >= method_up_need(float(best_m.lv)):
 						best_m.lv = float(best_m.lv) + 1.0
 						best_m.progress = 0.0
 					return {"ok": true, "applied": "方法进度 +1"}
@@ -5005,6 +5904,18 @@ func apply_choice(state: Dictionary, choice_id: String) -> Dictionary:
 			if choice_id == "linkReview":
 				state.review = r1(float(state.get("review", 0.0)) + LINK_REVIEW_REWARD)
 				return {"ok": true, "applied": "评价分 +%s" % to_fixed(LINK_REVIEW_REWARD, 0)}
+			if choice_id == "recipeDeepen":
+				# B37 D0/E9：配方深化——本周 recipeFx 各值 ×1.5（数值项+字典项均放大；考试项走 recipeExamFx 不动）
+				var rfxd: Dictionary = state.get("recipeFx") if state.get("recipeFx") is Dictionary else {}
+				for k3 in rfxd:
+					if rfxd[k3] is Dictionary:
+						var dd: Dictionary = rfxd[k3]
+						for k4 in dd:
+							dd[k4] = _or0(dd.get(k4)) * 1.5
+						continue
+					rfxd[k3] = _or0(rfxd.get(k3)) * 1.5
+				state.recipeFx = rfxd
+				return {"ok": true, "applied": "配方深化：本周配方效果 ×1.5"}
 	# V12 R12-1：选项化周事件（pending_choice_options 由 spin 落定处写入）
 	var wco: Dictionary = state.get("pendingChoiceOptions") if state.get("pendingChoiceOptions") is Dictionary else {}
 	if not wco.is_empty() and wco.get("options") is Array:
@@ -5144,7 +6055,8 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"phase": "daily" if (roundf(_num(m.get("stageResumeUnit"))) > 0.0 or stage_id != STAGE_ORDER[0]) else "story", # B34：序章每世一次（仅初一起局）；V11 R11-3 复读跳过
 		"round": 0.0,
 		"maxRound": _or(STAGE_CONFIG[stage_id].units[int(clampf(roundf(_num(m.get("stageResumeUnit"))), 0.0, float(STAGE_CONFIG[stage_id].units.size() - 1)))].get("weeks"), 8.0),
-		"equipSlots": clamp(_num(m.get("equipSlots")) if m.get("equipSlots") != null else 2.0, 2.0, 4.0),
+		# B37 H2/H3：equipSlots 派生化——旧档值 clamp 3-6 兼容读取，学段进入按三能力重算覆盖（升学升格线废止）
+		"equipSlots": clamp(_num(m.get("equipSlots")) if m.get("equipSlots") != null else 3.0, 3.0, 6.0),
 		"stats": {
 			"stamina": clamp(r1(float(INIT_STATS.stamina) + _num(carry.get("stamina"))), 0.0, 100.0),
 			"brain": clamp(r1(float(INIT_STATS.brain) + _num(carry.get("brain"))), 0.0, 100.0),
@@ -5170,7 +6082,13 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"eraFlags": [], "sarsWeeks": 0.0, "weekEventUp": false, "lastTierRank": null,
 		"familyItems": [], "houseOwned": false,
 		"prep": 0.0,
-		"consumables": {"sticker": 0.0, "reroll": 0.0, "lockticket": 0.0, "mindcard": 0.0, "checkup": 0.0, "sprint": 0.0, "questRefresh": 0.0, "talk": 0.0, "intel": 0.0},
+		"consumables": {"sticker": 0.0, "reroll": 0.0, "lockticket": 0.0, "mindcard": 0.0, "checkup": 0.0, "sprint": 0.0, "questRefresh": 0.0, "talk": 0.0, "intel": 0.0, "coffee": 0.0, "mint": 0.0, "looseleaf": 0.0, "wordcard": 0.0, "highlighter": 0.0, "eyedrop": 0.0, "milk": 0.0, "mockpaper": 0.0, "penrefill": 0.0, "timetape": 0.0, "puzzlebook": 0.0, "fruit": 0.0},
+		"usedItemsWeek": [], # B37：消耗品「当周用过」记录（配方条件输入；advance 清）
+		"recipeFx": null, # B37：配方当周 fx（settle_round 评估写入）
+		"recipeExamFx": null, # B37：配方考试 fx（持续至本场考试）
+		"equipSwappedFlag": 0.0, # B37：本周佩戴轮换标记（R35 条件）
+		"memory": 0.0, "learning": 0.0, # B37 H2：记忆力/学习能力（0-100；meta 跨世继承）
+		"habitLv": {}, # B37 B0：习惯档位（1-3；meta.habitLv 跨世保留）
 		"energyRounds": 0.0,
 		"springTripUsed": false,
 		"springTripActive": false,
@@ -5217,6 +6135,8 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"hand": [],
 	}
 	apply_meta_to_state(state, m)
+	# B37 H2/H3：equipSlots 派生化——学段进入按三能力重算覆盖（旧档值仅兼容读取）
+	state.equipSlots = derived_equip_slots({"thinking": state.thinking, "memory": state.memory, "learning": state.learning})
 	var habit_pool: Array = []
 	for id in HABIT_START_POOL:
 		habit_pool.append({"uid": "h" + str(int(state.nextUid)), "id": id, "tier": 1.0})

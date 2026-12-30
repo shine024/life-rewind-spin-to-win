@@ -323,9 +323,12 @@ func toggle_equip(id: String) -> String:
 				kept.append(x)
 		meta.equippedMethods = kept
 	else:
-		if meta.equippedMethods.size() >= int(meta.get("equipSlots", 2)):
-			return "佩戴槽已满（%d），先卸下一个" % int(meta.get("equipSlots", 2))
+		if meta.equippedMethods.size() >= int(meta.get("equipSlots", 3)):
+			return "佩戴槽已满（%d），先卸下一个" % int(meta.get("equipSlots", 3))
 		meta.equippedMethods.append(id)
+	# B37：本周佩戴轮换标记（R35 修炼配方条件「卸一装一」；state 在局内直接记）
+	if state is Dictionary and not state.is_empty():
+		state.equipSwappedFlag = 1.0
 	SV.save_meta(meta)
 	state_changed.emit()
 	return ""
@@ -554,6 +557,17 @@ func finalize_stage() -> String:
 	meta.houseOwned = true if state.get("houseOwned") else false
 	if after == "ending":
 		var ending: Dictionary = F.compute_ending(state, meta)
+		# B37 E1：最强方法快照（lv 最高 tie 取最早获得）——epilogue methodBeat 渲染用
+		var best_m := ""
+		var best_lv := -1.0
+		for m2 in state.methods:
+			if float(m2.lv) > best_lv:
+				best_lv = float(m2.lv)
+				best_m = str(m2.id)
+		if best_m != "":
+			var md: Dictionary = F.METHODS.get(best_m, {})
+			var lv_names: Array = F.METHOD_LV_NAMES
+			meta.lastMethod = {"id": best_m, "name": str(md.get("name", best_m)), "lvName": str(lv_names[int(best_lv) - 1]) if int(best_lv) >= 1 and int(best_lv) <= lv_names.size() else ""}
 		var training_round := int(meta.get("life", 1))
 		ending.trainingRound = training_round
 		ending.voluntaryRetrain = int(meta.get("trainingVoluntaryRound", 0)) == training_round
@@ -590,12 +604,13 @@ func finalize_stage() -> String:
 		meta.bag = {"level": state.bag.level, "placed": []}
 		for pl in state.bag.placed:
 			meta.bag.placed.append({"id": pl.id, "x": pl.x, "y": pl.y, "rot": pl.rot, "prof": float(pl.get("prof", 0))})
-		if tier_rank >= 1.0 and float(meta.equipSlots) < 3.0:
-			meta.equipSlots = 3.0
-		if tier_rank >= 3.0:
-			meta.equipSlots = 4.0
-			if float(meta.bag.level) < 4.0:
-				meta.bag.level = 4.0
+		# B37 H2/H3：三能力回写（学段保底 +5 已在 end_stage）+ equipSlots 派生化——
+		# 旧「选校档位升格 2→3→4」线废止（E18），格数每学段按三能力重算覆盖
+		meta.memory = carry.memory
+		meta.learning = carry.learning
+		if meta.get("habitLv") is Dictionary:
+			meta.habitLv = (state.get("habitLv") if state.get("habitLv") is Dictionary else {}).duplicate() # B37 B0：习惯档位跨学段保留
+		meta.equipSlots = F.derived_equip_slots({"thinking": carry.thinking, "memory": carry.memory, "learning": carry.learning})
 	SV.save_meta(meta)
 	SV.clear_run()
 	# 毒舌反馈
@@ -838,6 +853,21 @@ func epilogue_beats() -> Array:
 	var out: Array = []
 	for b in beats_in:
 		out.append(str(b).replace("%d", str(n)))
+	# B37 E1：方法回扣拍——第 3 拍后插入（methodBeat 模板双 %s：方法名/Lv 名，顺序替换）
+	var mb: String = str(eps.get("methodBeat", ""))
+	var lm: Dictionary = meta.get("lastMethod") if meta.get("lastMethod") is Dictionary else {}
+	if mb != "" and not lm.is_empty():
+		var mtxt: String = mb
+		var i1 := mtxt.find("%s")
+		if i1 >= 0:
+			mtxt = mtxt.substr(0, i1) + str(lm.get("name", "")) + mtxt.substr(i1 + 2)
+		var i2 := mtxt.find("%s")
+		if i2 >= 0:
+			mtxt = mtxt.substr(0, i2) + str(lm.get("lvName", "")) + mtxt.substr(i2 + 2)
+		if out.size() >= 3:
+			out.insert(3, mtxt)
+		else:
+			out.append(mtxt)
 	# V12 R12-4 双声部：第 5 拍「现世回响」——按结局 id 定制（对齐 web epilogueBeats 的 ECHO 表）
 	var echoes := {
 		"ordinary": "前世的工位改成了绿植位。你的猫继承了你的加班日程。",

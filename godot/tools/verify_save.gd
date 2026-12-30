@@ -44,8 +44,8 @@ func _initialize() -> void:
 		fails.append("habits 清洗失败: %s" % str(clean.habits))
 	if clean.negativeHabits != ["fidget"]:
 		fails.append("negativeHabits 清洗失败: %s" % str(clean.negativeHabits))
-	if clean.methods.size() != 1 or float(clean.methods[0].lv) != 3.0 or float(clean.methods[0].progress) != -3.0:
-		# JS 语义：Number(x.progress)||0 → -3 为 truthy 保留；lv=99 钳到 maxLv=3
+	if clean.methods.size() != 1 or float(clean.methods[0].lv) != 5.0 or float(clean.methods[0].progress) != -3.0:
+		# JS 语义：Number(x.progress)||0 → -3 为 truthy 保留；lv=99 钳到 maxLv（B37：maxLv 3→5，E1 平滑口径）
 		fails.append("methods 清洗失败: %s" % str(clean.methods))
 	if clean.equippedMethods != ["cuotiben"]:
 		fails.append("equippedMethods 清洗失败: %s" % str(clean.equippedMethods))

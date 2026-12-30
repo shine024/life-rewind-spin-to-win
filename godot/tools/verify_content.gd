@@ -61,8 +61,8 @@ func _initialize() -> void:
 			fails.append("缺少周事件 %s" % eid)
 
 	# R1 家庭物品链
-	if F.FAMILY_ITEM_IDS.size() != 9:
-		fails.append("FAMILY_ITEM_IDS = %d，应为 9" % F.FAMILY_ITEM_IDS.size())
+	if F.FAMILY_ITEM_IDS.size() != 18:
+		fails.append("FAMILY_ITEM_IDS = %d，应为 18" % F.FAMILY_ITEM_IDS.size())
 
 	if fails.is_empty():
 		print("PASS  同学名池 8 / era 映射 5 学段 / 新事件抽查 8 项")
