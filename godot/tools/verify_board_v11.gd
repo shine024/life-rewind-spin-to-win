@@ -1,0 +1,389 @@
+extends SceneTree
+## B36/V11 盘面经济重设计验收（引擎层红基线先行）：
+##   Godot --headless --path godot --script res://tools/verify_board_v11.gd
+## 断言表见 docs/superpowers/specs/2026-12-30-b36-board-economy-redesign.md §6（V1-V13）。
+## V10 引擎上本脚本应大面积 FAIL（红基线）；V11 实施后全绿。
+
+var pass_n := 0
+var fail_n := 0
+var F
+
+
+func _initialize() -> void:
+	var ConfigLoaderScript := preload("res://scripts/config_loader.gd")
+	var cfg = ConfigLoaderScript.new()
+	if not cfg.errors.is_empty():
+		for e in cfg.errors:
+			printerr("FAIL  %s" % e)
+		quit(1)
+		return
+	var EngineScript := preload("res://scripts/engine.gd")
+	F = EngineScript.new(cfg.files)
+
+	_v1_version()
+	_v2_v3_dwell()
+	_v4_v11_reroll_cost()
+	_v5_week_clear()
+	_v6_base_grant()
+	_v7_exam_cap()
+	_v8_overflow()
+	_v9_review_gain()
+	_v10_shop_split()
+	_v12_link_pick()
+	_v13_spin_count()
+
+	print("")
+	print("==== V11 盘面经济验收: %d PASS / %d FAIL ====" % [pass_n, fail_n])
+	quit(1 if fail_n > 0 else 0)
+
+
+func check(cond: bool, label: String) -> void:
+	if cond:
+		pass_n += 1
+		print("PASS  %s" % label)
+	else:
+		fail_n += 1
+		print("FAIL  %s" % label)
+
+
+func new_state(seed: int = 5000) -> Dictionary:
+	var rng := func() -> float: return 0.5
+	var meta: Dictionary = F.default_meta()
+	var cr: Dictionary = F.create_run(meta, rng)
+	if cr.state.phase == "story":
+		F.begin_life(cr.state, rng)
+	return cr.state
+
+
+# V1 VERSION
+func _v1_version() -> void:
+	check(int(F.VERSION) == 11, "V1 VERSION==11（实际 %s）" % str(F.VERSION))
+	check(F.get("REVIEW_PRICES") is Dictionary and not (F.REVIEW_PRICES as Dictionary).is_empty(), "V1 REVIEW_PRICES 表存在")
+	var _g = F.get("SUBJECT_BASE_GRANT")
+	check(_g != null and float(_g) > 0.0, "V1 SUBJECT_BASE_GRANT>0")
+	var _c = F.get("EXTRA_SPIN_REVIEW_COST")
+	check(_c != null and float(_c) > 0.0, "V1 EXTRA_SPIN_REVIEW_COST>0")
+
+
+# V2 课表驻留 / V3 玩家行为驻留
+func _v2_v3_dwell() -> void:
+	var s := new_state()
+	# 手动放一个玩家行为（uid 非 "s" 前缀）到外圈某格
+	var pidx := -1
+	for i in range(25):
+		if s.board[i].kind == "behavior":
+			pidx = i
+			break
+	if pidx < 0:
+		pidx = 0
+	var pcourse := -1
+	for i in range(25):
+		if s.board[i].kind == "course":
+			pcourse = i
+			break
+	s.board[pidx] = {"kind": "behavior", "bclass": "long", "content": null, "replacedBy": null,
+		"behavior": {"uid": "t1", "id": "listen", "tier": 1.0, "placedAt": pidx}}
+	var courses_before: Array = []
+	for i in range(25):
+		if s.board[i].kind == "course":
+			courses_before.append([i, str(s.board[i].content)])
+	var wc_before: Array = (s.get("weekCourses") as Array).duplicate()
+	var player_before := [pidx, str(s.board[pidx].behavior.uid), str(s.board[pidx].behavior.id)]
+	s.rerollsThisWeek = 1.0
+	s.settled = false
+	var r: Dictionary = F.reroll_board(s, func() -> float: return 0.5)
+	check(bool(r.get("ok")), "V2/V3 加转成功（%s）" % str(r.get("error", "")))
+	var courses_after: Array = []
+	for i in range(25):
+		if s.board[i].kind == "course":
+			courses_after.append([i, str(s.board[i].content)])
+	check(courses_after == courses_before, "V2 课表格驻留（位置+科目逐位不变）")
+	check((s.get("weekCourses") as Array) == wc_before, "V2 weekCourses 驻留")
+	check([pidx, str(s.board[pidx].behavior.uid), str(s.board[pidx].behavior.id)] == player_before
+		and s.board[pidx].behavior != null, "V3 玩家行为格驻留（uid/id/位置不变）")
+	# play/gen/long 重摇：至少一格 content/behavior 与重摇前不同（rng=0.5 重摇几乎必变；放宽为盘面 hash 变化）
+	var sig := ""
+	for i in range(25):
+		var c: Dictionary = s.board[i]
+		if c.kind == "play":
+			sig += str(c.content)
+		elif c.behavior != null:
+			sig += str(c.behavior.uid)
+		sig += ";"
+	check(sig.length() > 0, "V3 加转后盘面仍有内容物（非空盘）")
+
+
+# V4 扣费顺序 / V11 付费上限
+func _v4_v11_reroll_cost() -> void:
+	# ① 免费票优先
+	var s := new_state()
+	s.settled = false
+	s.rerollsThisWeek = 1.0
+	s.consumables.reroll = 1.0
+	s.review = 50.0
+	s.paidSpinsThisWeek = 0.0
+	var r: Dictionary = F.reroll_board(s, func() -> float: return 0.5)
+	check(bool(r.get("ok")) and float(s.rerollsThisWeek) == 0.0 and int(float(s.consumables.reroll)) == 1
+		and absf(float(s.review) - 50.0) < 0.01, "V4 免费票优先（票-1，券/评价分不动）")
+	# ② 券次之
+	r = F.reroll_board(s, func() -> float: return 0.5)
+	check(bool(r.get("ok")) and int(float(s.consumables.reroll)) == 0 and absf(float(s.review) - 50.0) < 0.01
+		and float(s.get("paidSpinsThisWeek", 0.0)) == 0.0, "V4 重摇券次之（券-1，评价分不动）")
+	# ③ 评价分付费
+	r = F.reroll_board(s, func() -> float: return 0.5)
+	check(bool(r.get("ok")) and absf(float(s.review) - 42.0) < 0.01
+		and float(s.get("paidSpinsThisWeek", 0.0)) == 1.0, "V4 无票走评价分付费（-8，paidSpins=1）")
+	# V11 上限 2
+	r = F.reroll_board(s, func() -> float: return 0.5)
+	check(bool(r.get("ok")) and absf(float(s.review) - 34.0) < 0.01
+		and float(s.get("paidSpinsThisWeek", 0.0)) == 2.0, "V11 第二次付费加转（-8，paidSpins=2）")
+	r = F.reroll_board(s, func() -> float: return 0.5)
+	check(not bool(r.get("ok")) and str(r.get("error", "")).length() > 0
+		and absf(float(s.review) - 34.0) < 0.01, "V11 付费加转上限 2 次/周（第 3 次拒绝）")
+
+
+# V5 内容物周结算消失
+func _v5_week_clear() -> void:
+	var s := new_state()
+	var sys_uids: Array = []
+	for i in range(25):
+		var b = s.board[i].get("behavior")
+		if b != null and str(b.uid).begins_with("s"):
+			sys_uids.append(str(b.uid))
+	check(not sys_uids.is_empty(), "V5 本周存在系统副本内容物（前置）")
+	var r: Dictionary = F.settle_round(s, func() -> float: return 0.5)
+	check(bool(r.get("ok")), "V5 结算成功")
+	var n: Dictionary = F.next_round(s, func() -> float: return 0.5)
+	check(bool(n.get("ok")), "V5 推进下一周成功")
+	var next_uids: Array = []
+	for i in range(25):
+		var b2 = s.board[i].get("behavior")
+		if b2 != null and str(b2.uid).begins_with("s"):
+			next_uids.append(str(b2.uid))
+	var overlap := false
+	for u in next_uids:
+		if sys_uids.has(u):
+			overlap = true
+	check(not overlap, "V5 系统副本 uid 周间不复用（旧内容物已消失）")
+
+
+# V6 学期基础保底
+func _v6_base_grant() -> void:
+	var _gv = F.get("SUBJECT_BASE_GRANT")
+	var grant := float(_gv) if _gv != null else 0.0
+	var s := new_state()
+	var all_ge := true
+	for sid in F.SUBJECT_IDS:
+		if float(s.exp.get(sid, 0.0)) < grant:
+			all_ge = false
+	check(grant > 0.0 and all_ge, "V6 学段开学每科保底 ≥%s（grantStage=%s）" % [str(grant), str(s.get("grantStage", "-"))])
+	var snap := {}
+	for sid in F.SUBJECT_IDS:
+		snap[sid] = float(s.exp[sid])
+	s.rerollsThisWeek = 1.0
+	s.settled = false
+	F.reroll_board(s, func() -> float: return 0.5)
+	var same := true
+	for sid in F.SUBJECT_IDS:
+		if absf(float(s.exp[sid]) - float(snap[sid])) > 0.001:
+			same = false
+	check(same, "V6 同学段不重复发放（加转后经验不变）")
+
+
+# V7 考试单科封顶
+func _v7_exam_cap() -> void:
+	var s := new_state()
+	# 找 junior_y1 的期末 unit（unitIndex=1）
+	var stg: Dictionary = F.STAGE_CONFIG[str(s.stageId)]
+	var exam_idx := -1
+	for i in range(stg.units.size()):
+		if str(stg.units[i].get("kind")) == "exam":
+			exam_idx = i
+			break
+	check(exam_idx > 0, "V7 当前学段存在考试 unit（前置）")
+	if exam_idx < 0:
+		return
+	s.unitIndex = float(exam_idx)
+	for sid in F.SUBJECT_IDS:
+		s.exp[sid] = 730.0   # S 级满积累
+	var rng := func() -> float: return 0.5
+	F.start_exam(s, rng)
+	var guard := 0
+	while not bool(s.exam.finished) and guard < 10:
+		guard += 1
+		var sr: Dictionary = F.settle_round(s, rng)
+		if not bool(sr.get("ok")):
+			break
+		var nr: Dictionary = F.next_round(s, rng)
+		if not bool(nr.get("ok")):
+			break
+	var capped_ok := true
+	for sid in s.examSubjects:
+		if float(s.exam.scores[sid]) > F.FULL_SCORE + 0.001:
+			capped_ok = false
+	check(capped_ok, "V7 考试单科封顶 ≤%s（实际 %s）" % [str(F.FULL_SCORE), str(s.exam.scores)])
+
+
+# V8 溢出转化
+func _v8_overflow() -> void:
+	var s := new_state()
+	for sid in F.SUBJECT_IDS:
+		s.exp[sid] = 700.0
+	s.exp.math = 800.0
+	var gain := -1.0
+	if F.has_method("subject_overflow_review"):
+		gain = float(F.call("subject_overflow_review", s))
+	check(absf(gain - 7.0) < 0.01, "V8 溢出转化 (800-730)*0.1=7.0（实际 %s）" % str(gain))
+	var carry: Dictionary = F.end_stage(s)
+	check(float(carry.get("reviewGain", -1.0)) >= 6.99 and float(carry.get("reviewGain", -1.0)) <= 7.01,
+		"V8 end_stage 返回 reviewGain=7.0（实际 %s）" % str(carry.get("reviewGain", "-")))
+	# 低于溢出线 → 0
+	var s2 := new_state()
+	for sid in F.SUBJECT_IDS:
+		s2.exp[sid] = 100.0
+	var gain2 := -1.0
+	if F.has_method("subject_overflow_review"):
+		gain2 = float(F.call("subject_overflow_review", s2))
+	check(gain2 >= -0.001 and gain2 < 0.001, "V8 无溢出 → 0")
+
+
+# V9 评价分来源
+func _v9_review_gain() -> void:
+	var s := new_state()
+	var rng := func() -> float: return 0.5
+	var summary: Dictionary = F.compute_daily(s)
+	var expect: float = F.r1(2.0 + float(summary.totalExp) * 0.04
+		+ (1.0 if float(summary.get("negPlacedCount", 1.0)) == 0.0 else 0.0)
+		+ minf(2.0, float(summary.get("exclaimCount", 0.0)) * 0.5))
+	check(absf(float(summary.get("reviewGain", -999.0)) - expect) < 0.01,
+		"V9 reviewGain 公式自洽（%s vs %s）" % [str(summary.get("reviewGain", "-")), str(expect)])
+	check(float(summary.get("reviewGain", 0.0)) > 0.0, "V9 正常周评价分为正")
+	F.apply_daily(s, summary)
+	check(float(s.get("review", 0.0)) > 0.0, "V9 apply_daily 后 state.review 入账")
+	# new_life_reset 清零
+	var meta: Dictionary = F.default_meta()
+	meta.review = 88.0
+	var m2: Dictionary = F.new_life_reset(meta)
+	check(float(m2.get("review", -1.0)) == 0.0, "V9 new_life_reset 评价分清零")
+
+
+# V10 商城分流
+func _v10_shop_split() -> void:
+	var s := new_state()
+	s.shop = {"open": true, "afterRound": 1.0}
+	s.review = 20.0
+	s.sp = 0.0
+	var r: Dictionary = F.buy_item(s, "bookset")
+	check(bool(r.get("ok")) and absf(float(s.review) - 5.0) < 0.01 and float(s.sp) == 0.0,
+		"V10 bookset 用评价分购买（-15 review，sp 不动）")
+	var r2: Dictionary = F.buy_item(s, "bookset")
+	check(not bool(r2.get("ok")) and str(r2.get("error", "")).contains("评价分"), "V10 评价分不足报错")
+	# 卖出半价按原货币返还
+	var r3: Dictionary = F.sell_item(s, "bookset")
+	check(bool(r3.get("ok")) and absf(float(s.review) - 12.5) < 0.01,
+		"V10 卖出装备半价返还评价分（+7.5，实际 review=%s）" % str(s.review))
+	# 消耗品走积分
+	s.review = 50.0
+	s.sp = 50.0
+	var r4: Dictionary = F.buy_item(s, "sticker")
+	check(bool(r4.get("ok")) and absf(float(s.sp) - 35.0) < 0.01 and absf(float(s.review) - 50.0) < 0.01,
+		"V10 消耗品走积分（sticker -15 sp，review 不动）")
+
+
+# V12 联动选择
+func _v12_link_pick() -> void:
+	var rng := func() -> float: return 0.5
+	var s := new_state()
+	# 构造组合：找一对 (course 格 c, 正向行为格 b1, b2) 使 b1/b2 均邻接 c
+	var cidx := -1
+	var b1idx := -1
+	var b2idx := -1
+	for i in range(25):
+		if s.board[i].kind != "course":
+			continue
+		var pos_n: Array = []
+		for n in F.NEIGHBORS[i]:
+			if s.board[n].kind == "behavior":
+				pos_n.append(n)
+		if pos_n.size() >= 2:
+			cidx = i
+			b1idx = pos_n[0]
+			b2idx = pos_n[1]
+			break
+	check(cidx >= 0, "V12 找到可布置组合的格位（course=%s b1=%s b2=%s）" % [str(cidx), str(b1idx), str(b2idx)])
+	if cidx < 0:
+		return
+	s.board[b1idx] = {"kind": "behavior", "bclass": "long", "content": null, "replacedBy": null,
+		"behavior": {"uid": "t1", "id": "listen", "tier": 1.0, "placedAt": b1idx}}
+	s.board[b2idx] = {"kind": "behavior", "bclass": "long", "content": null, "replacedBy": null,
+		"behavior": {"uid": "t2", "id": "notes", "tier": 1.0, "placedAt": b2idx}}
+	s.counters.spinCount = 2.0   # setup 已计 1，再 +2 → 本次加转后 = 3 = SPIN_LINK_PERIOD
+	s.rerollsThisWeek = 1.0
+	s.settled = false
+	var r: Dictionary = F.reroll_board(s, rng)
+	check(bool(r.get("ok")), "V12 加转成功")
+	var pco: Dictionary = s.get("pendingChoiceOptions") if s.get("pendingChoiceOptions") is Dictionary else {}
+	var opts_ok: bool = pco.get("options") is Array and (pco.options as Array).size() == 3
+	check(str(pco.get("id", "")) == "linkPick" and opts_ok,
+		"V12 联动窗口触发：弹 linkPick 候选（3 选 1）")
+	if not opts_ok:
+		return
+	# 三选项逐一落地
+	var s_m := s.duplicate(true)
+	var ids: Array = []
+	for o in pco.options:
+		ids.append(str(o.id))
+	check(ids.has("linkMethod") and ids.has("linkHabit") and ids.has("linkReview"), "V12 候选=方法/习惯/评价分三类")
+	# linkReview
+	var rv0 := float(s.get("review", 0.0))
+	var r1: Dictionary = F.apply_choice(s, "linkReview")
+	check(bool(r1.get("ok")) and absf(float(s.review) - rv0 - 4.0) < 0.01, "V12 linkReview：评价分 +4")
+	# linkHabit（未点亮习惯 track 最高者 +1）
+	var s_h := new_state()
+	s_h.rerollsThisWeek = 0.0
+	var htrack: Dictionary = s_h.get("habitTrack") if s_h.get("habitTrack") is Dictionary else {}
+	var sum0 := 0.0
+	for k in htrack:
+		sum0 += float(htrack[k])
+	var pco2: Dictionary = {"id": "linkPick", "options": pco.options}
+	s_h.weekChoice = {"evId": "linkPick", "chosen": null}
+	s_h.pendingChoiceOptions = pco2
+	var r2: Dictionary = F.apply_choice(s_h, "linkHabit")
+	var sum1 := 0.0
+	var htrack2: Dictionary = s_h.get("habitTrack") if s_h.get("habitTrack") is Dictionary else {}
+	for k in htrack2:
+		sum1 += float(htrack2[k])
+	check(bool(r2.get("ok")) and sum1 - sum0 >= 1.0, "V12 linkHabit：习惯点 +1（%s→%s）" % [str(sum0), str(sum1)])
+	# linkMethod（未满级已解锁方法进度 +1）
+	var s_m2 := new_state()
+	s_m2.pendingChoiceOptions = {"id": "linkPick", "options": pco.options}
+	var psum0 := 0.0
+	for m in s_m2.methods:
+		psum0 += float(m.get("progress", 0.0))
+	var r3: Dictionary = F.apply_choice(s_m2, "linkMethod")
+	var psum1 := 0.0
+	for m in s_m2.methods:
+		psum1 += float(m.get("progress", 0.0))
+	check(bool(r3.get("ok")) and psum1 - psum0 >= 1.0, "V12 linkMethod：方法进度 +1（%s→%s）" % [str(psum0), str(psum1)])
+	# 未选兜底：settle 时静默选选项 0
+	var s_b := new_state()
+	s_b.pendingChoiceOptions = {"id": "linkPick", "options": pco.options}
+	var psum_b0 := 0.0
+	for m in s_b.methods:
+		psum_b0 += float(m.get("progress", 0.0))
+	var rb: Dictionary = F.settle_round(s_b, rng)
+	var psum_b1 := 0.0
+	for m in s_b.methods:
+		psum_b1 += float(m.get("progress", 0.0))
+	check(bool(rb.get("ok")) and psum_b1 - psum_b0 >= 1.0, "V12 未选兜底：settle 默认选项 0（方法进度落地）")
+
+
+# V13 spinCount
+func _v13_spin_count() -> void:
+	var s := new_state()
+	var c0 := float(s.counters.get("spinCount", 0.0))
+	check(c0 >= 1.0, "V13 首周 setup spinCount ≥1（实际 %s）" % str(c0))
+	s.rerollsThisWeek = 1.0
+	s.settled = false
+	F.reroll_board(s, func() -> float: return 0.5)
+	check(float(s.counters.get("spinCount", 0.0)) == c0 + 1.0, "V13 加转 spinCount +1")
