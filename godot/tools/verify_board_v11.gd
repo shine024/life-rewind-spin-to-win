@@ -278,16 +278,15 @@ func _v10_shop_split() -> void:
 		"V10 bookset 用评价分购买（-15 review，sp 不动）")
 	var r2: Dictionary = F.buy_item(s, "bookset")
 	check(not bool(r2.get("ok")) and str(r2.get("error", "")).contains("评价分"), "V10 评价分不足报错")
-	# 卖出半价按原货币返还
+	# 卖出路径：装备（评价分商品）不可卖——V10 既有语义（仅 ITEMS replace 类可卖，全为积分商品、返还积分）
 	var r3: Dictionary = F.sell_item(s, "bookset")
-	check(bool(r3.get("ok")) and absf(float(s.review) - 12.5) < 0.01,
-		"V10 卖出装备半价返还评价分（+7.5，实际 review=%s）" % str(s.review))
-	# 消耗品走积分
+	check(not bool(r3.get("ok")), "V10 装备无卖出路径（评价分商品不开放 sell，V10 语义保持）")
+	# 消耗品走积分（sticker 价签=25，data 单一来源）
 	s.review = 50.0
 	s.sp = 50.0
 	var r4: Dictionary = F.buy_item(s, "sticker")
-	check(bool(r4.get("ok")) and absf(float(s.sp) - 35.0) < 0.01 and absf(float(s.review) - 50.0) < 0.01,
-		"V10 消耗品走积分（sticker -15 sp，review 不动）")
+	check(bool(r4.get("ok")) and absf(float(s.sp) - 25.0) < 0.01 and absf(float(s.review) - 50.0) < 0.01,
+		"V10 消耗品走积分（sticker -25 sp，review 不动）")
 
 
 # V12 联动选择

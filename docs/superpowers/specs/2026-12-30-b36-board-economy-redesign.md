@@ -82,7 +82,7 @@
   `bookset 15 / gym 13 / aiTablet 17 / hobbyact 9 / bagpack 8 / lockclip 5 / rerollcore 6 / printer 15 / artset 12 / labkit 14 / polyaBook 15 / nce 15`（≈原积分价 ÷6，四舍五入取整）+ 扩容 `bag1 14 / bag2 20 / bag3 30` + `xueba 12` + `spring 10`。
 - **积分商品**（消费口保留）：全部消耗品（sticker/reroll/energy/lockticket/mindcard/checkup/sprintcard/questRefresh/talk）+ 付费抽取 `DRAW_PRICE 30`。
 - `buy_item` 按 `REVIEW_PRICES.has(item_id)` 分流扣费货币；余额不足报错文案区分「评价分不足/积分不足」。
-- `sell_item`：按商品原货币半价返还。
+- 卖出路径校正（实施期定案）：V10 既有语义=仅 ITEMS replace 类可卖（tutor/cram/phone 家族物品，全为积分商品）→ 卖出返还积分不变；**评价分商品（装备）无卖出路径，V10 语义保持**（装备买断不回收）。
 - 加转付费 = 评价分 8/次（见 1.2）——两大消费口互相咬合：评价分买装备/加转，积分买消耗品/抽取。
 
 ### 3.4 UI

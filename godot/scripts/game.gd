@@ -543,6 +543,7 @@ func finalize_stage() -> String:
 	meta.logics = carry.logics
 	meta.prep = carry.prep
 	meta.exp = carry.exp
+	meta.review = F.r1(float(meta.get("review", 0.0)) + float(carry.get("reviewGain", 0.0))) # B36/V11 M2：溢出转化入评价分
 	# V10.2 局内字段回写（end_stage 已写 state.lastTierRank；eraFlags 跨学段保留）
 	meta.lastTierRank = state.get("lastTierRank")
 	meta.eraFlags = (state.get("eraFlags") if state.get("eraFlags") is Array else []).duplicate()

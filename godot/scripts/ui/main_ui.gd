@@ -1832,6 +1832,7 @@ func _stage_head_refresh(s: Dictionary) -> void:
 	var plate: StyleBoxFlat = readout.get_parent().get_theme_stylebox("panel")
 	plate.border_color = UiKit.C_GOLD_HI if settled else Color("9b7848")
 	readout.text = head_left
+	readout.tooltip_text = head_left # B36/V11：V11 课表可达 7 格（加转改变 rng 流），超窗时省略号截断+悬停看全文
 	readout.tooltip_text = head_left
 
 

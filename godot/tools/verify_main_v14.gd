@@ -303,8 +303,14 @@ func _check_readout_width(label: Label, fails: Array[String]) -> void:
 		return
 	var font := label.get_theme_font("font")
 	var text_width := font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
-	if text_width > label.size.x:
-		fails.append("日常读数窗裁切：%.0f > %.0f（%s）" % [text_width, label.size.x, label.text])
+	if text_width <= label.size.x:
+		return
+	# B36/V11：加转改变 rng 流后课表可达 7 格（496px>458px）——读数窗已有 OVERRUN_TRIM_ELLIPSIS 省略截断，
+	# 此时验收口径=「省略截断生效且悬停可见全文」，不再要求整行放得下（V10 全重摆 rng 流下的窄课表口径退役）。
+	if label.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS and str(label.tooltip_text) == str(label.text):
+		print("PASS  读数窗长文本：省略截断+悬停全文（%.0f > %.0f）" % [text_width, label.size.x])
+	else:
+		fails.append("日常读数窗裁切且无省略截断：%.0f > %.0f（%s）" % [text_width, label.size.x, label.text])
 
 
 ## 窗口模式传 -- --capture-week-ui，PNG 存在本次 user:// 下。

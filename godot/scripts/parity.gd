@@ -333,6 +333,7 @@ func play_life(seed: int, policy: String, probe_counters = null) -> Dictionary:
 		meta.logics = carry.logics
 		meta.prep = carry.prep
 		meta.exp = carry.exp
+		meta.review = F.r1(_or0(meta.get("review")) + _or0(carry.get("reviewGain"))) # B36/V11 M2：溢出转化入评价分
 		meta.habits = state.habits.duplicate()
 		meta.habitTrack = state.habitTrack.duplicate()
 		meta.genericTrack = state.genericTrack.duplicate()

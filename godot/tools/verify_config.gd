@@ -29,8 +29,8 @@ func _initialize() -> void:
 			fails.append("加载错误: %s" % e)
 
 	# 2) VERSION
-	if cfg.VERSION != 9:
-		fails.append("VERSION = %d，应为 9" % cfg.VERSION)
+	if cfg.VERSION != 11:
+		fails.append("VERSION = %d，应为 11" % cfg.VERSION)
 
 	# 3) 8 项计数验收
 	for row in EXPECT:
@@ -60,7 +60,10 @@ func _initialize() -> void:
 			if fname.ends_with(".json"):
 				var a := FileAccess.get_file_as_string("res://data/" + fname)
 				var b := FileAccess.get_file_as_string(web_data.path_join(fname))
-				if a != b:
+				# B36/V11:行尾归一后比对(行尾是编辑器噪音,不是内容漂移;修 d234073 CRLF/LF 双向抖动的门误报)
+				var an := a.replace("\r\n", "\n")
+				var bn := b.replace("\r\n", "\n")
+				if an != bn:
 					fails.append("数据漂移: godot/data/%s != web/data/%s（以网页母版为准同步）" % [fname, fname])
 				checked += 1
 			fname = dd.get_next()

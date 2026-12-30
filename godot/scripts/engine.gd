@@ -5,7 +5,7 @@ extends RefCounted
 ## 注意：Godot JSON 解析数字一律为 float；本引擎全程按 f64 运算，与 JS Number 一致。
 
 # ============ 可调参数（冻结数值） ============
-const VERSION := 10   # V14 v2 全随机盘面：盘结构/方法/习惯/装备语义变更，旧档不兼容（boot 侧按版本拒载开新世）
+const VERSION := 11   # B36 盘面经济重设计：幸运房东式盘面（课表驻留+加转）/分科积累封顶/日常评价分/联动选择，旧档不兼容（boot 侧按版本拒载开新世）
 const FULL_SCORE := 300.0 # B27 口径换算：单科基准 300（总分 900 = 海南 900 分制同构；出分同步 ×EXAM_SCORE_SCALE，比率/分档逐位不变）
 const EXAM_SCORE_SCALE := 0.3 # B27 口径换算：与 FULL_SCORE 1000→300 等比配对（300/1000），档线比率不受影响
 const SP_PER_EXP := 1.4 # B27 平衡批：2.0→1.4——SP 产出乘区收紧（晚期通胀主阀；报告 P2-11 建议口径）
@@ -28,6 +28,20 @@ const HABIT_NEED := 4
 const HABIT_ROUND_CAP := 3
 const HABIT_MAX_OFFER := 3
 const EPIPHANY_RATE := 0.05
+# ============ B36/V11 盘面经济 ============
+const SUBJECT_BASE_GRANT := 10.0 # M2：每学段开学每科基础保底经验（「每学期固定可得一个基础分」）
+const OVERFLOW_REVIEW_RATE := 0.1 # M2：单科积累超 S 线(730)溢出部分→评价分转化率（转化不扣经验）
+const EXTRA_SPIN_REVIEW_COST := 8.0 # M1/M3：付费加转评价分单价（免费 1 次→重摇券→评价分）
+const EXTRA_SPIN_PAID_CAP := 2 # M1：每周付费加转上限
+const SPIN_LINK_PERIOD := 3 # M1/M4：转盘联动窗口周期（每 3 次转盘检查一次组合）
+const LINK_REVIEW_REWARD := 4.0 # M4：联动候选「表现加分」额度
+const REVIEW_PRICES := { # M3：评价分商品价签（装备/扩容/学霸笔记/春游；≈原积分价 ÷6；data 字节门不动，价签在引擎侧）
+	"bookset": 15.0, "gym": 13.0, "aiTablet": 17.0, "hobbyact": 9.0, "bagpack": 8.0,
+	"lockclip": 5.0, "rerollcore": 6.0, "printer": 15.0, "artset": 12.0, "labkit": 14.0,
+	"polyaBook": 15.0, "nce": 15.0,
+	"bag1": 14.0, "bag2": 20.0, "bag3": 30.0,
+	"xueba": 12.0, "spring": 10.0,
+}
 
 const HABIT_START_POOL := ["listen", "listen", "homework", "roughhouse", "daydream"]
 const EXAM_START_POOL := ["review", "review", "check", "focus", "guess", "nervous", "skip"]
@@ -789,6 +803,7 @@ func default_meta() -> Dictionary:
 		"schoolHistory": [], "currentSchool": null,
 		"bestTierRank": 0.0, "bestTierName": "", "endings": [],
 		"pastLife": {"grade": "D-", "examGrade": "D", "habits": 0.0, "mindset": "心态崩了", "ending": "加班猝死"},
+		"review": 0.0, # B36/V11：日常评价分（M3；跨学段保留，new_life_reset 清零）
 		"knowledgeNorm": false, "knowledgeKeep": null, "expPending": false, "cineFast": false, "uiPro": false,
 		"storySeen": false,
 	}
@@ -833,7 +848,7 @@ func apply_meta_to_state(state: Dictionary, meta) -> void:
 			eq_out.append(id)
 	state.equippedMethods = eq_out
 	state.counters = {
-		"clears": 0.0, "readingHits": 0.0, "mathThink": 0.0, "calmStreak": 0.0, "contestEvents": 0.0, "morningPlaced": 0.0, "playHeavyStreak": 0.0, "weekClears": 0.0, "genericTimemanage": 0.0, "genericReview": 0.0, "genericExercise": 0.0, "listenHomework": 0.0, "handupPlaced": 0.0, "notesPlaced": 0.0,
+		"clears": 0.0, "readingHits": 0.0, "mathThink": 0.0, "calmStreak": 0.0, "contestEvents": 0.0, "morningPlaced": 0.0, "playHeavyStreak": 0.0, "weekClears": 0.0, "genericTimemanage": 0.0, "genericReview": 0.0, "genericExercise": 0.0, "listenHomework": 0.0, "handupPlaced": 0.0, "notesPlaced": 0.0, "spinCount": 0.0,
 	}
 	var mc: Dictionary = m.get("counters") if m.get("counters") is Dictionary else {}
 	for k in mc:
@@ -870,6 +885,9 @@ func apply_meta_to_state(state: Dictionary, meta) -> void:
 			fam_out.append(fid)
 	state.familyItems = fam_out
 	state.houseOwned = true if m.get("houseOwned") else false
+	state.review = _num(m.get("review")) # B36/V11：评价分跨学段带入
+	state.grantStage = null # B36/V11：学期保底发放标记（每学段首周 setup 注入）
+	state.paidSpinsThisWeek = 0.0 # B36/V11：本周付费加转计数
 	state.prep = clamp(_num(m.get("prep")), 0.0, PREP_MAX)
 	var bag: Dictionary = m.get("bag") if m.get("bag") is Dictionary else {}
 	var placed_in: Array = bag.get("placed") if bag.get("placed") is Array else []
@@ -893,6 +911,8 @@ func normalize_bag(bag) -> void:
 
 ## 学段结束：自然恢复 + 继承（app 层写回 meta）
 func end_stage(state: Dictionary) -> Dictionary:
+	# B36/V11 M2：单科积累超 S 线(730)溢出 → 评价分转化（纯算不改 state；调用方写 meta.review）
+	var review_gain := subject_overflow_review(state)
 	var st: Dictionary = state.stats
 	# V10.2：成绩单签字依据（reportGood/reportBad 门）——tier rank 回写
 	var res: Dictionary = state.get("result") if state.get("result") is Dictionary else {}
@@ -928,7 +948,20 @@ func end_stage(state: Dictionary) -> Dictionary:
 		"logics": (state.get("logics") if state.get("logics") is Array else []).duplicate(),
 		"prep": clamp(_or0(state.get("prep")), 0.0, PREP_MAX),
 		"exp": exp,
+		"reviewGain": r1(review_gain), # B36/V11 M2：溢出转化额（调用方累加进 meta.review）
 	}
+
+
+# ============ B36/V11 M2：分科积累溢出 ============
+## 「积累可以超（180/150）」：单科经验超 S 级线(LEVEL_EXP 顶格 730)的部分按 OVERFLOW_REVIEW_RATE
+## 转化为评价分（转化不扣经验——经验 100% 继承语义零改动，评价分是溢出的「利息」）。
+## 考试单科封顶由 compute_exam_round 的 min(FULL_SCORE) 承担（既有语义，本批补断言）。
+func subject_overflow_review(state: Dictionary) -> float:
+	var top_exp: float = float(LEVEL_EXP[LEVEL_EXP.size() - 1]) if not LEVEL_EXP.is_empty() else 730.0
+	var total := 0.0
+	for sid in SUBJECT_IDS:
+		total += max(0.0, float(state.exp.get(sid, 0.0)) - top_exp)
+	return r1(total * OVERFLOW_REVIEW_RATE)
 
 
 # ============ 背包工具 ============
@@ -2078,13 +2111,55 @@ func setup_daily_round(state: Dictionary, rng: Callable) -> Array:
 	var fx := bag_effects(state)
 	state.weeklyDraws = DRAW_FREE_PER_WEEK
 	state.rerollsThisWeek = 1.0 + _or0(fx.get("rerollBonus")) # V11 R11-2：免费重摇 1 次/周（两键共享），重摇核心 +1
+	state.paidSpinsThisWeek = 0.0 # B36/V11：付费加转计数周重置
 	state.weekLockUsed = false # V11 R11-1 章节周标志
 	state.weekSwapUsed = false
+	# B36/V11 M2 学期基础保底：「每学期固定可得一个基础分」——每学段首周注入一次（grantStage 幂等门，
+	# 重摇/续档不重复发；9 科全发，含未开考科目）。roundNotes 播报一次。
+	if str(state.get("grantStage", "")) != str(state.stageId):
+		state.grantStage = str(state.stageId)
+		for sid in SUBJECT_IDS:
+			state.exp[sid] = r1(float(state.exp.get(sid, 0.0)) + SUBJECT_BASE_GRANT)
+		state.roundNotes.append({"type": "event", "text": "📖 学期开学：每科基础保底 +%s 经验（积累可超考试封顶，溢出学期末转评价分）" % to_fixed(SUBJECT_BASE_GRANT, 0), "tone": "gain"})
 	state.quest = state.get("quest")
 	for e in draw_quest_offer(state, rng):
 		events.append(e)
 	state.spin = _or0(state.get("spin")) + 1.0
+	state.counters.spinCount = float(_or0(state.counters.get("spinCount"))) + 1.0 # B36/V11：转盘计数（M4 联动窗口）
 	return events
+
+
+# ============ B36/V11 M1 加转核：课节保位 + 玩家行为驻留，play/gen/long 重摇 ============
+## 「摇不是重摆」：课表一周一定（course 格保位）；玩家池行为（uid 非 "s" 前缀）布局成果驻留；
+## 玩耍格与系统行为副本（gen/long，uid "s" 前缀）按同一盘外驱动权重重摇。周事件/任务/课表全部不重抽。
+## 与 P1-2 seat 块同形态（seat=课节保位全摇，本函数=课节+玩家行为保位）。
+func spin_extra_board(state: Dictionary, rng: Callable) -> void:
+	var order: Array = shuffle(range(25), rng)
+	var course_n: float = 0.0
+	for i in range(25):
+		if state.board[i].kind == "course":
+			course_n += 1.0
+	var k2 := 0
+	for k in range(25):
+		var idx: int = order[k]
+		var cell: Dictionary = state.board[idx]
+		if cell.kind == "course":
+			continue # 一周定的课，驻留
+		if cell.kind == "behavior" and cell.get("behavior") != null and not str(cell.behavior.uid).begins_with("s"):
+			continue # 玩家池行为驻留（布局成果）
+		var kind := v2_pick_behavior_class(state, rng)
+		if kind == "play":
+			cell.kind = "play"
+			cell.bclass = "rand"
+			cell.content = play_weight_pick(rng)
+			cell.behavior = null
+		else:
+			cell.kind = "behavior"
+			cell.bclass = kind
+			var bid := v2_pick_behavior_id(state, kind, rng)
+			cell.behavior = {"uid": "s%d" % int(state.nextUid), "id": bid, "tier": 1.0}
+			state.nextUid = float(state.nextUid) + 1.0
+		cell.replacedBy = null
 
 
 # ============ 日常结算描述 ============
@@ -2899,6 +2974,10 @@ func compute_daily(state: Dictionary) -> Dictionary:
 	for s in SUBJECT_IDS:
 		total_exp += float(gains[s])
 	total_exp = r1(total_exp)
+	# B36/V11 M3 日常评价分：周表现折算（公式全用既有 summary 字段；纯函数，apply_daily 入账）
+	var review_gain := r1(2.0 + total_exp * 0.04
+		+ (1.0 if neg_placed_count == 0 else 0.0)
+		+ minf(2.0, float(exclaim_count) * 0.5))
 	var neg_sp_mult := 0.95 if state.negativeHabits.has("chatter") else 1.0
 	var sp_gain: float = r1(total_exp * SP_PER_EXP * float(habit_fx.spMult) * neg_sp_mult * sp_event_mod * ebing_sp_base * _or(sch_bonus.get("spMult"), 1.0) * (1.05 if fam_items.has("phone") else 1.0) + sp_bonus)
 	var stat_delta := {"stamina": r1(d_stat.stamina), "brain": r1(d_stat.brain), "mood": r1(d_stat.mood), "stress": r1(d_stat.stress), "efficiency": r1(d_stat.efficiency)}
@@ -2909,10 +2988,13 @@ func compute_daily(state: Dictionary) -> Dictionary:
 		var we: Dictionary = state.weekEvent
 		week_event_out = {"id": we.id, "name": we.name, "icon": we.icon, "desc": we.desc, "neg": (true if we.get("neg") else false)}
 
+	lines.append({"type": "event", "text": "🎓 日常评价分 +%s（表现折算：基础 2 + 经验产出 + 零负向 +1 + 感叹号加成）" % to_fixed(review_gain, 1), "tone": "gain"})
+
 	return {
 		"round": state.round, "weekEvent": week_event_out,
 		"weekCourses": (state.get("weekCourses", []) if state.get("weekCourses") is Array else []).duplicate(),
 		"gains": gains, "totalExp": total_exp, "spGain": sp_gain, "spBonus": r1(sp_bonus), "statDelta": stat_delta, "thinkingGain": thinking_gain, "logicGain": r1(d_logic),
+		"reviewGain": review_gain,
 		"lines": lines, "expMod": r2(exp_mod), "effEff": eff_eff, "spring": spring,
 		"habits": habits_on.map(func(h): return h.id), "personalities": pers_ids.duplicate(),
 		"playCounts": play_counts, "cellInfo": cell_info, "placedCount": placed.size(),
@@ -2954,6 +3036,7 @@ func apply_daily(state: Dictionary, summary: Dictionary) -> void:
 	for s in SUBJECT_IDS:
 		state.exp[s] = r1(float(state.exp[s]) + float(summary.gains[s]))
 	state.sp = r1((float(state.sp) + float(summary.spGain)) * float(_or(summary.get("spMultEvent"), 1.0)))
+	state.review = r1(float(state.get("review", 0.0)) + float(summary.get("reviewGain", 0.0))) # B36/V11 M3：评价分入账
 	state.thinking = clamp(r1(float(state.thinking) + float(summary.thinkingGain)), 0.0, 100.0)
 	state.logic = clamp(r1(_or0(state.get("logic")) + _or0(summary.get("logicGain"))), 0.0, 100.0)
 	for k in STAT_KEYS:
@@ -3633,6 +3716,10 @@ func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 		return {"ok": false, "error": "负向手牌必须放置后才能结算（正向可弃）"}
 	if state.phase == "daily":
 		var events: Array = []
+		# B36/V11 M4：linkPick 联动候选未选 → 静默选选项 0（「未选默认第一项」既有语义；sim/parity 零改动）
+		var lco: Dictionary = state.get("pendingChoiceOptions") if state.get("pendingChoiceOptions") is Dictionary else {}
+		if str(lco.get("id", "")) == "linkPick" and (lco.get("options") is Array) and not (lco.options as Array).is_empty():
+			apply_choice(state, str((lco.options as Array)[0].id))
 		accumulate_habits(state, events)
 		accumulate_negative_habits(state, events)
 		var summary := compute_daily(state)
@@ -4095,22 +4182,87 @@ func reroll_board(state: Dictionary, rng: Callable) -> Dictionary:
 		return {"ok": false, "error": "本周已经结算"}
 	if state.phase != "daily" and state.phase != "exam":
 		return {"ok": false, "error": "当前阶段不能重摇"}
-	if _or0(state.get("rerollsThisWeek")) > 0.0:
-		state.rerollsThisWeek = float(state.rerollsThisWeek) - 1.0
-	elif float(state.consumables.reroll) > 0.0:
-		state.consumables.reroll = float(state.consumables.reroll) - 1.0
+	# B36/V11 M1 加转扣费链：免费 1 次/周 → 重摇券（积分消费口）→ 评价分付费（每周上限 EXTRA_SPIN_PAID_CAP）
+	var paid := false
+	if state.phase == "daily":
+		if _or0(state.get("rerollsThisWeek")) > 0.0:
+			state.rerollsThisWeek = float(state.rerollsThisWeek) - 1.0
+		elif float(state.consumables.reroll) > 0.0:
+			state.consumables.reroll = float(state.consumables.reroll) - 1.0
+		elif float(state.get("paidSpinsThisWeek", 0.0)) < float(EXTRA_SPIN_PAID_CAP) and float(state.get("review", 0.0)) >= EXTRA_SPIN_REVIEW_COST:
+			state.paidSpinsThisWeek = float(state.get("paidSpinsThisWeek", 0.0)) + 1.0
+			state.review = r1(float(state.review) - EXTRA_SPIN_REVIEW_COST)
+			paid = true
+		else:
+			var cap_txt := "" if float(state.get("paidSpinsThisWeek", 0.0)) < float(EXTRA_SPIN_PAID_CAP) else "（本周付费加转已到上限 %d 次）" % int(EXTRA_SPIN_PAID_CAP)
+			return {"ok": false, "error": "没有加转次数了：本周免费 1 次 → 重摇券 → 评价分 %s/次%s" % [to_fixed(EXTRA_SPIN_REVIEW_COST, 0), cap_txt]}
 	else:
-		return {"ok": false, "error": "没有重摇次数了（商城 15 积分/张，重摇核心每周 +1）"}
+		if _or0(state.get("rerollsThisWeek")) > 0.0:
+			state.rerollsThisWeek = float(state.rerollsThisWeek) - 1.0
+		elif float(state.consumables.reroll) > 0.0:
+			state.consumables.reroll = float(state.consumables.reroll) - 1.0
+		else:
+			return {"ok": false, "error": "没有重摇次数了（商城 15 积分/张，重摇核心每周 +1）"}
 	state.usedLockOrReroll = true
 	var events: Array = []
-	reclaim_hand(state) # V11 R11-2：重摇课表 = 整手重来——当前手牌/盘上行为先回池，spin 内自然重抽
 	if state.phase == "daily":
-		spin_daily_board(state, rng, events)
+		# B36/V11 M1：加转=内容物重摇（课表+玩家行为驻留），不再全盘重摆/重抽课表；
+		# 手牌无涉（B27 随机落位制无手牌），不调 reclaim_hand。
+		spin_extra_board(state, rng)
+		state.spin = _or0(state.get("spin")) + 1.0
+		state.counters.spinCount = float(_or0(state.counters.get("spinCount"))) + 1.0
+		events.append({"type": "reroll"})
+		if paid:
+			state.roundNotes.append({"type": "event", "text": "🎲 付费加转：评价分 -%s（本周第 %s 次）" % [to_fixed(EXTRA_SPIN_REVIEW_COST, 0), str(int(state.paidSpinsThisWeek))], "tone": "info"})
+		# B36/V11 M1+M4：转一定次数后，盘上组合联动产生持久物候选（方法/习惯/评价分 3 选 1）
+		_check_link_pick(state, events)
 	else:
+		reclaim_hand(state) # 考试局重摇 = 整手重来（既有语义不变）
 		spin_exam_board(state, rng, events)
-	state.spin = _or0(state.get("spin")) + 1.0
-	events.append({"type": "reroll"})
+		state.spin = _or0(state.get("spin")) + 1.0
+		events.append({"type": "reroll"})
 	return {"ok": true, "events": events}
+
+
+# ============ B36/V11 M4 联动选择 ============
+## 组合条件（「相邻/组合可相互产生」最小可解释形态）：本周盘面存在某科目课时格，
+## 其邻接的正向行为格 ≥2 → 该科已形成联动组合。
+func _link_combo_ready(state: Dictionary) -> bool:
+	for i in range(25):
+		var c: Dictionary = state.board[i]
+		if c.kind != "course":
+			continue
+		var pos_n := 0
+		for n in NEIGHBORS[i]:
+			var cn: Dictionary = state.board[n]
+			if cn.kind == "behavior" and cn.get("behavior") != null:
+				var def: Dictionary = BEHAVIORS.get(str(cn.behavior.id), {})
+				if def.get("positive", false):
+					pos_n += 1
+		if pos_n >= 2:
+			return true
+	return false
+
+
+## 联动窗口：spinCount % SPIN_LINK_PERIOD == 0 且组合满足 → 弹候选 3 选 1（复用 choice 弹层机制）。
+## 未选兜底：settle_round 静默选选项 0（对齐「未选默认第一项」既有语义）。
+func _check_link_pick(state: Dictionary, events: Array) -> void:
+	if state.get("pendingChoiceOptions") is Dictionary and not (state.pendingChoiceOptions as Dictionary).is_empty():
+		return # 已有待选弹卡（周事件/闪回等），不叠加
+	var sc := float(_or0(state.counters.get("spinCount")))
+	if sc <= 0.0 or int(sc) % SPIN_LINK_PERIOD != 0:
+		return
+	if not _link_combo_ready(state):
+		return
+	var options: Array = [
+		{"id": "linkMethod", "label": "研读方法", "desc": "联动领悟：最低级未满级已解锁方法进度 +1"},
+		{"id": "linkHabit", "label": "巩固习惯", "desc": "联动养成：未点亮习惯中累计最高者点数 +1"},
+		{"id": "linkReview", "label": "表现加分", "desc": "联动奖励：评价分 +%s" % to_fixed(LINK_REVIEW_REWARD, 0)},
+	]
+	state.weekChoice = {"evId": "linkPick", "chosen": null}
+	state.pendingChoiceOptions = {"id": "linkPick", "options": options}
+	state.roundNotes.append({"type": "event", "text": "🔗 盘面联动：内容物组合产生了新机会，选择一项收获", "tone": "hobby"})
+	events.append({"type": "choice", "id": "linkPick", "title": "盘面联动", "text": "转盘内容物相互作用产生了持久物候选——选择一项（本周内选择；未选默认第一项）", "options": options})
 
 
 func close_shop(state: Dictionary) -> Dictionary:
@@ -4121,15 +4273,30 @@ func close_shop(state: Dictionary) -> Dictionary:
 	return {"ok": true, "events": []}
 
 # ============ 商城 ============
+## B36/V11 M3 双币支付：REVIEW_PRICES 商品（装备/扩容/学霸笔记/春游）扣评价分，其余扣积分（消耗品+付费抽取=积分消费口保留）。
+## 价签单一来源=REVIEW_PRICES（评价分商品）；积分商品价签仍走 data（items.json 字节门不动）。
+func _pay_shop(state: Dictionary, item_id: String, price: float) -> Dictionary:
+	var use_review: bool = REVIEW_PRICES.has(item_id)
+	var have: float = float(state.get("review", 0.0)) if use_review else float(state.sp)
+	var cur: String = "评价分" if use_review else "积分"
+	if have < price:
+		return {"ok": false, "error": "%s不足（需要 %s，当前 %s）" % [cur, to_fixed(price, 0), to_fixed(have, 0)]}
+	if use_review:
+		state.review = r1(float(state.get("review", 0.0)) - price)
+	else:
+		state.sp = r1(float(state.sp) - price)
+	return {"ok": true}
+
+
 func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 	# 背包装备
 	if BAG_EQUIPS.has(item_id):
 		var d: Dictionary = BAG_EQUIPS[item_id]
+		var price_e: float = float(REVIEW_PRICES.get(item_id, d.price)) # B36/V11：评价分价签
 		var shop: Dictionary = state.get("shop") if state.get("shop") is Dictionary else {}
 		if shop.is_empty() or not shop.get("open"):
 			return {"ok": false, "error": "只能在商城营业时购买"}
-		if float(state.sp) < float(d.price):
-			return {"ok": false, "error": "积分不足（需要 %s，当前 %s）" % [str(d.price), str(state.sp)]}
+		# 先验规则后扣费（B36/V11 修：扣费必须在全部规则门之后，拒绝不得白扣）
 		var stash: Array = state.get("bagStash", [])
 		var count := 0
 		for p in state.bag.placed:
@@ -4145,10 +4312,12 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 			var w: float = bag_size(state).w
 			if w >= 6.0:
 				return {"ok": false, "error": "背包列数已达上限 6"}
-			state.sp = r1(float(state.sp) - float(d.price))
-			state.bag.placed.append({"id": item_id, "x": w, "y": 0.0, "rot": 0.0, "prof": 0.0})
+		var pay1: Dictionary = _pay_shop(state, item_id, price_e)
+		if not bool(pay1.get("ok")):
+			return pay1
+		if fx.get("expand"):
+			state.bag.placed.append({"id": item_id, "x": bag_size(state).w, "y": 0.0, "rot": 0.0, "prof": 0.0})
 			return {"ok": true, "events": [{"type": "buyEquip", "item": item_id, "autoPlaced": true}]}
-		state.sp = r1(float(state.sp) - float(d.price))
 		if not state.get("bagStash") is Array:
 			state.bagStash = []
 		state.bagStash.append(item_id)
@@ -4159,55 +4328,58 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 	var shop: Dictionary = state.get("shop") if state.get("shop") is Dictionary else {}
 	if shop.is_empty() or not shop.get("open"):
 		return {"ok": false, "error": "只能在商城营业时购买"}
-	if float(state.sp) < float(def.price):
-		return {"ok": false, "error": "积分不足（需要 %s，当前 %s）" % [str(def.price), str(state.sp)]}
+	# B36/V11：价签按货币取（REVIEW_PRICES 评价分 / data 积分）；先验规则后扣费（防规则分支拒绝时白扣）
+	var price_i: float = float(REVIEW_PRICES.get(item_id, def.price))
 	if def.get("kind") == "bagup":
 		var target := float(item_id.substr(3))
 		if float(state.bag.level) >= target:
 			return {"ok": false, "error": "背包已经是更高级了"}
 		if float(state.bag.level) != target - 1.0:
 			return {"ok": false, "error": "请先购买更低级的扩容"}
-		state.sp = r1(float(state.sp) - float(def.price))
+		var pay2: Dictionary = _pay_shop(state, item_id, price_i)
+		if not bool(pay2.get("ok")):
+			return pay2
 		state.bag.level = target
 		return {"ok": true, "events": [{"type": "bagUp", "lv": target}]}
 	if def.get("kind") == "replace":
 		for i in state.items:
 			if i.id == item_id:
 				return {"ok": false, "error": "已经拥有这件物品了"}
-		state.sp = r1(float(state.sp) - float(def.price))
+		var pay3: Dictionary = _pay_shop(state, item_id, price_i)
+		if not bool(pay3.get("ok")):
+			return pay3
 		state.items.append({"id": item_id, "prof": 0.0})
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
 	if item_id == "spring":
 		if state.get("springTripUsed"):
 			return {"ok": false, "error": "春游每局只能去一次"}
-		state.sp = r1(float(state.sp) - float(def.price))
+		var pay4: Dictionary = _pay_shop(state, item_id, price_i)
+		if not bool(pay4.get("ok")):
+			return pay4
 		state.springTripUsed = true
 		state.springTripActive = true
 		state.stats.mood = clamp(r1(float(state.stats.mood) + 20.0), 0.0, 100.0)
 		state.stats.stress = clamp(r1(float(state.stats.stress) - 10.0), 0.0, 100.0)
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}, {"type": "spring"}]}
+	var pay5: Dictionary = _pay_shop(state, item_id, price_i)
+	if not bool(pay5.get("ok")):
+		return pay5
 	if item_id == "sticker":
-		state.sp = r1(float(state.sp) - float(def.price))
 		state.consumables.sticker = float(state.consumables.sticker) + 1.0
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
 	if item_id == "reroll":
-		state.sp = r1(float(state.sp) - float(def.price))
 		state.consumables.reroll = float(state.consumables.reroll) + 1.0
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
 	if item_id == "energy":
-		state.sp = r1(float(state.sp) - float(def.price))
 		state.energyRounds = float(state.energyRounds) + 2.0
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
 	if item_id == "lockticket":
-		state.sp = r1(float(state.sp) - float(def.price))
 		state.consumables.lockticket = float(state.consumables.lockticket) + 1.0
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
 	if item_id == "mindcard":
-		state.sp = r1(float(state.sp) - float(def.price))
 		state.consumables.mindcard = float(state.consumables.mindcard) + 1.0
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
 	if item_id == "checkup":
-		state.sp = r1(float(state.sp) - float(def.price))
 		var r := use_checkup(state)
 		if not r.ok:
 			state.sp = r1(float(state.sp) + float(def.price))
@@ -4215,11 +4387,9 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 		r.events.push_front({"type": "buy", "item": item_id})
 		return {"ok": true, "events": r.events}
 	if item_id == "sprint":
-		state.sp = r1(float(state.sp) - float(def.price))
 		state.consumables.sprint = float(state.consumables.sprint) + 1.0
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
 	if item_id == "questRefresh":
-		state.sp = r1(float(state.sp) - float(def.price))
 		var r := use_quest_refresh(state, Callable())
 		if not r.ok:
 			state.sp = r1(float(state.sp) + float(def.price))
@@ -4227,7 +4397,6 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 		r.events.push_front({"type": "buy", "item": item_id})
 		return {"ok": true, "events": r.events}
 	if item_id == "talk":
-		state.sp = r1(float(state.sp) - float(def.price))
 		var r := use_talk(state)
 		if not r.ok:
 			state.sp = r1(float(state.sp) + float(def.price))
@@ -4235,7 +4404,6 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 		r.events.push_front({"type": "buy", "item": item_id})
 		return {"ok": true, "events": r.events}
 	if item_id == "intel":
-		state.sp = r1(float(state.sp) - float(def.price))
 		state.consumables.intel = float(state.consumables.intel) + 1.0
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
 	if item_id == "xueba":
@@ -4247,8 +4415,8 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 			if best == null or float(m.lv) < float(best.lv) or (float(m.lv) == float(best.lv) and _or0(m.get("progress")) < _or0(best.get("progress"))):
 				best = m
 		if best == null:
+			state.review = r1(float(state.get("review", 0.0)) + price_i) # B36/V11：pay5 已扣,拒绝退款(评价分)
 			return {"ok": false, "error": "所有已解锁方法都已满级，不需要再买了"}
-		state.sp = r1(float(state.sp) - float(def.price))
 		best.progress = _or0(best.get("progress")) + 1.0
 		if float(best.progress) >= method_up_need(float(best.lv)):
 			best.lv = float(best.lv) + 1.0
@@ -4258,11 +4426,11 @@ func buy_item(state: Dictionary, item_id: String) -> Dictionary:
 	if item_id == "tutor" or item_id == "cram" or item_id == "phone":
 		var fam_owned = state.get("familyItems") if state.get("familyItems") is Array else []
 		if fam_owned.has(item_id):
+			state.sp = r1(float(state.sp) + price_i) # B36/V11:pay5 已扣,拒绝退款
 			return {"ok": false, "error": "本世已经拥有这件家庭物品了"}
-		state.sp = r1(float(state.sp) - float(def.price))
 		var granted := grant_family_item(state, item_id, null)
 		if not granted:
-			state.sp = r1(float(state.sp) + float(def.price))
+			state.sp = r1(float(state.sp) + price_i)
 			return {"ok": false, "error": "获得失败"}
 		return {"ok": true, "events": [{"type": "buy", "item": item_id}]}
 	return {"ok": false, "error": "该物品尚未实装"}
@@ -4783,6 +4951,59 @@ func yimo_card_event() -> Dictionary:
 
 ## V11 R11-3：选择事件 fx 应用（与 web engine.applyChoice 同构）
 func apply_choice(state: Dictionary, choice_id: String) -> Dictionary:
+	# B36/V11 M4：linkPick 联动候选（fx 非直改字典，专门分支落地；落 weekChoice 与 pendingChoiceOptions 清理）
+	var lco: Dictionary = state.get("pendingChoiceOptions") if state.get("pendingChoiceOptions") is Dictionary else {}
+	if str(lco.get("id", "")) == "linkPick" and (lco.get("options") is Array):
+		var found := false
+		for o in lco.options:
+			if str(o.get("id")) == choice_id:
+				found = true
+				break
+		if found:
+			if state.get("weekChoice") is Dictionary and str(state.weekChoice.get("evId")) == "linkPick":
+				state.weekChoice.chosen = choice_id
+			state.pendingChoiceOptions = null
+			if choice_id == "linkMethod":
+				var best_m = null
+				for m in state.methods:
+					if float(m.lv) >= float(METHODS[m.id].maxLv):
+						continue
+					if best_m == null or float(m.lv) < float(best_m.lv) or (float(m.lv) == float(best_m.lv) and _or0(m.get("progress")) < _or0(best_m.get("progress"))):
+						best_m = m
+				if best_m != null:
+					best_m.progress = _or0(best_m.get("progress")) + 1.0
+					if float(best_m.progress) >= method_up_need(float(best_m.lv)):
+						best_m.lv = float(best_m.lv) + 1.0
+						best_m.progress = 0.0
+					return {"ok": true, "applied": "方法进度 +1"}
+				return {"ok": true, "applied": "方法都已满级（联动空转）"}
+			if choice_id == "linkHabit":
+				var best_b := ""
+				var best_v := -1.0
+				var htrk: Dictionary = state.get("habitTrack") if state.get("habitTrack") is Dictionary else {}
+				var lit: Array = state.get("habits") if state.get("habits") is Array else []
+				for bid in HABIT_SOURCE_ORDER:
+					if lit.has(bid):
+						continue
+					var v := float(_or0(htrk.get(bid)))
+					if v > best_v:
+						best_v = v
+						best_b = bid
+				if best_b == "":
+					for bid in GENERIC_HABIT_ORDER:
+						if lit.has(bid):
+							continue
+						var v2 := float(_or0(htrk.get(bid)))
+						if v2 > best_v:
+							best_v = v2
+							best_b = bid
+				if best_b != "":
+					state.habitTrack[best_b] = float(_or0(htrk.get(best_b))) + 1.0
+					return {"ok": true, "applied": "习惯点 +1"}
+				return {"ok": true, "applied": "习惯已全部点亮（联动空转）"}
+			if choice_id == "linkReview":
+				state.review = r1(float(state.get("review", 0.0)) + LINK_REVIEW_REWARD)
+				return {"ok": true, "applied": "评价分 +%s" % to_fixed(LINK_REVIEW_REWARD, 0)}
 	# V12 R12-1：选项化周事件（pending_choice_options 由 spin 落定处写入）
 	var wco: Dictionary = state.get("pendingChoiceOptions") if state.get("pendingChoiceOptions") is Dictionary else {}
 	if not wco.is_empty() and wco.get("options") is Array:
@@ -4825,6 +5046,7 @@ func new_life_reset(meta: Dictionary) -> Dictionary:
 	# R1 本世家庭物品清零（一世语义）；学区房一并清
 	m.familyItems = []
 	m.houseOwned = false
+	m.review = 0.0 # B36/V11 M3：评价分一世语义清零（新的人生=新的日常表现）
 	# V11 R10-2 知识跨世（C 方案）：折扣在结局页选择后 apply_knowledge_carry 执行；
 	# expPending=true = 当前 exp 为未打折世末原值（未选科退出 → 加载时 knowledge_normalize 兜底 3 折）
 	m.knowledgeKeep = null
@@ -4933,6 +5155,8 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"logic": clamp(r1(_num(m.get("logic"))), 0.0, 100.0),
 		"logics": logics_out,
 		"sp": 0.0,
+		"review": 0.0, # B36/V11：日常评价分（apply_meta_to_state 从 meta 带入）
+		"grantStage": null, "paidSpinsThisWeek": 0.0, # B36/V11：学期保底标记 / 本周付费加转计数
 		"exp": exp,
 		"items": [],
 		"hobbies": hobbies_out,
