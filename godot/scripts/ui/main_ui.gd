@@ -8,6 +8,7 @@ extends Control
 
 const BoardCellScript := preload("res://scripts/ui/board_cell.gd")
 const SettlePlaybackScript := preload("res://scripts/ui/settle_playback.gd")
+const TheaterStageScript := preload("res://scripts/ui/theater_stage.gd") # --script 模式 class_name 不入全局缓存（B28 注记同款纪律）：类名引用改 preload
 const UiKit := preload("res://scripts/ui/ui_kit.gd")
 const RulesBuilder := preload("res://scripts/ui/rules_builder.gd")
 
@@ -553,7 +554,7 @@ func _build_lever(wrap: Control) -> void:
 func _reroll_left() -> int:
 	var s: Dictionary = Game.state
 	var cons: Dictionary = s.get("consumables") if s.get("consumables") is Dictionary else {}
-	return int(float(s.get("rerollsThisWeek", 0.0))) + int(float(cons.get("reroll", 0.0)))
+	return int(float(s.get("rerollsThisDay", 0.0))) + int(float(cons.get("reroll", 0.0))) # V12 §7.4：免费加转 1 次/天
 
 
 ## 拉杆像素件绘制（draw_rect 块面叠：槽道/杆身/六段红球/重摇墨牌；墨牌带剩余次数）
@@ -1028,7 +1029,7 @@ func _itemrow_refresh(right: Control) -> void:
 	# V11 R11-5 渐进解锁：抽取卡按学段显隐（老玩家 runs>=1 || uiPro 全量）
 	var unlocked_all: bool = float(Game.meta.get("runs", 0.0)) >= 1.0 or (Game.meta.get("uiPro") == true)
 	var sid_now: String = str(s.get("stageId", "junior_y1"))
-	draw_card.visible = unlocked_all or sid_now in ["junior_y23", "senior_y1", "senior_y2", "senior_y3"]
+	draw_card.visible = unlocked_all or sid_now in ["junior_y2", "junior_y3", "senior_y1", "senior_y2", "senior_y3"] # V12：初二物理入场起（junior_y23 拆章）
 	# 常驻装备卡（placed + stash，最多 6 张 + 「+N」；点击开背包）
 	var F = Game.F
 	var shown: Array = []
@@ -1516,7 +1517,7 @@ func _build_theater(box: Control) -> void:
 	# 宽幅舞台：AI 生图场景组件接线（20261230 批）——场景层（AI 生图静态/sprite sheet
 	# 帧动画）+ 轻压暗 + 上下渐变 + 演出叠层由 TheaterStage 复刻原四段手搭；
 	# 每场演出经 set_scene_for_event 按类型/科目/语气/学段切 10 个生图场景（_play_stage）
-	var stage_comp := TheaterStage.new()
+	var stage_comp: Control = TheaterStageScript.new()
 	var body: Control = stage_comp.build_into(box)   # 演出叠层（小人/飘字/感叹号/横幅挂这）——verify 依赖此 meta
 	box.set_meta("body", body)
 	box.set_meta("stage_comp", stage_comp)
@@ -1634,7 +1635,7 @@ func _play_stage(lines: Array) -> void:
 	# 按演出线切 AI 生图场景（20261230 批）：首条有效线兜底，event 线覆盖优先；
 	# 类型/科目/语气 + 当前学段 + 考试周 → 10 场景映射（组件 pick_scene_id）
 	if band.has_meta("stage_comp"):
-		var sc: TheaterStage = band.get_meta("stage_comp")
+		var sc: Control = band.get_meta("stage_comp")
 		var lt := ""
 		var lsub := ""
 		var ltone := ""
@@ -3219,7 +3220,7 @@ func _open_return_title_confirm() -> void:
 			text = "再次继续时，将回到已保存的序章进度。"
 		else:
 			var stage: Dictionary = Game.F.stage_of(saved)
-			var checkpoint := "考试" if saved.get("phase") == "exam" else "第 %d 周" % int(saved.get("round", 0))
+			var checkpoint := "考试" if saved.get("phase") == "exam" else "第 %d 天" % int(Game.F.era_unit_day_of(saved)) # V12 日循环：checkpoint 日粒度
 			text = "再次继续时，将回到已保存的「%s · %s」。" % [str(stage.get("name", "")), checkpoint]
 	(layer.get_meta("info") as Label).text = text
 	layer.show()
@@ -3867,8 +3868,8 @@ func _refresh() -> void:
 	if s.is_empty() or s.get("stats") == null or not s.get("board") is Array:
 		return  # 空态（未开局）不刷新
 	var top := $TopBar
-	(top.get_meta("stage_lbl") as Label).text = "序章\n· 第%s轮" % str(int(Game.meta.get("life", 1))) if str(s.get("phase")) == "story" else "%s\n第%s周/共%s · 第%s轮" % [
-		Game.F.stage_of(s).get("name", ""), str(int(s.get("round", 0))), str(int(s.get("maxRound", 0))), str(int(Game.meta.get("life", 1)))]
+	(top.get_meta("stage_lbl") as Label).text = "序章\n· 第%s轮" % str(int(Game.meta.get("life", 1))) if str(s.get("phase")) == "story" else "%s\n第%s天/共%s · 第%s轮" % [
+		Game.F.stage_of(s).get("name", ""), str(int(Game.F.era_unit_day_of(s))), str(int(Game.F._unit_days(Game.F.unit_of(s), str(s.get("stageId", ""))))), str(int(Game.meta.get("life", 1)))] # V12 日循环：顶栏日粒度（一转=一天）
 	var st: Dictionary = s.get("stats", {})
 	# v4 纸面胶囊顶栏——墨字（越阈深红 b83730：体≤35/脑<30/情<30/压≥65，burnout 同源阈值）
 	var stat_lbls: Array = top.get_meta("stat_lbls")

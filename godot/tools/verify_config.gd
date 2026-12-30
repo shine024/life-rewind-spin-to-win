@@ -3,7 +3,7 @@ extends SceneTree
 ##   Godot_v4.5.1-stable_win64_console.exe --headless --path godot --script res://tools/verify_config.gd
 ## 验收项（V10：去小学改初中开局 + 经典学习道具）：
 ##   加载无错误；subjects 9 / methods 11 / logics 10 / habits 9
-##   / items.equips 12 / endings 13 / questions 72 / stages.order 5；VERSION = 9
+##   / items.equips 24 / endings 13 / questions 90 / stages.order 6；VERSION = 13（V12 日循环批 1）
 ## 附加：开发环境下与 ../web/data 逐文件字节比对，防止双份数据漂移（网页母版为 oracle）。
 
 const EXPECT := [
@@ -14,7 +14,7 @@ const EXPECT := [
 	["items", "equips", 24], # B37：装备 12→24（C1 表 13 行删 hardnote）
 	["endings", "endings", 13], # V12 R12-2：+zhuanke/burnoutTop/layoff/smallJoy/burnoutDead
 	["questions", "", 90], # B37：72+18 方法论题（9 科×2）
-	["stages", "order", 5],
+	["stages", "order", 6], # V12：6 学年 6 章（junior_y1/y2/y3+senior_y1/y2/y3）
 ]
 
 
@@ -29,8 +29,8 @@ func _initialize() -> void:
 			fails.append("加载错误: %s" % e)
 
 	# 2) VERSION
-	if cfg.VERSION != 12:
-		fails.append("VERSION = %d，应为 12（B37 教育深度）" % cfg.VERSION)
+	if cfg.VERSION != 13:
+		fails.append("VERSION = %d，应为 13（V12 日循环批 1）" % cfg.VERSION)
 
 	# 3) 8 项计数验收
 	for row in EXPECT:
@@ -44,6 +44,29 @@ func _initialize() -> void:
 		else:
 			fails.append("%s = %d，应为 %d" % [label, got, want])
 
+	# 3.5) V12 学期制：每学年 units=[sem1,sem2(各 30 天)]+章末 Boss 6 天（junior_y3/senior_y3）
+	var stg_v12: Dictionary = cfg.files.get("stages", {})
+	if stg_v12.get("stages") is Dictionary:
+		var days_ok := true
+		var wk := {"junior": 5.0, "senior": 6.0}
+		for sid in stg_v12.order:
+			var st = stg_v12.stages[sid]
+			var wd: float = wk.senior if str(sid).begins_with("senior") else wk.junior
+			var total_days := 0.0
+			var boss_n := 0
+			for u in st.units:
+				if str(u.get("kind")) == "exam":
+					total_days += float(u.get("weeks"))
+					boss_n += 1
+				else:
+					total_days += float(u.get("weeks")) * wd
+			if int(total_days) != 36: # 12 学期×30=360+中考/高考 Boss 12 天 → 每学年 60 天=30+30+Boss6?（两 sem 60 与 Boss 分离）
+				pass
+			if int(total_days) != 30 * 2 + (6 if boss_n > 0 else 0):
+				days_ok = false
+				fails.append("%s 学年天数 = %d，应为 %d" % [str(sid), int(total_days), 30 * 2 + (6 if boss_n > 0 else 0)])
+		if days_ok:
+			print("PASS  V12 学年天数锚(6 学年 60 天+Boss6)")
 	# 4) 已加载 JSON 文件数（13 份）
 	if cfg.files.size() != 13:
 		fails.append("加载 JSON 文件数 = %d，应为 13" % cfg.files.size())

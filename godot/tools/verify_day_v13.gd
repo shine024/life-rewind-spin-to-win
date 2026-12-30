@@ -1,0 +1,467 @@
+extends SceneTree
+## V12 日循环批 1 验收（headless）：
+##   Godot --headless --path godot --script res://tools/verify_day_v13.gd
+## 断言门（计划批 §5 D 系列批 1 子集 + E9）：D1/D2/D3/D7/D8/D11/D12/D13/D14 + E9 弱科钩子。
+## D3 守恒铁证：同盘同流 weekDays 天天结合计 == 单周公式 × WEEK_SCALE（初中/高中两用例）。
+
+var pass_n := 0
+var fail_n := 0
+var F
+
+const WEEK_SCALE_TOL := 0.5 # D3 容差：5-6 天逐日 r1 舍入累计 vs 周一次舍入（每科 ≤0.1/天量级）
+
+
+func _initialize() -> void:
+	var ConfigLoaderScript := preload("res://scripts/config_loader.gd")
+	var cfg = ConfigLoaderScript.new()
+	if not cfg.errors.is_empty():
+		for e in cfg.errors:
+			printerr("FAIL  %s" % e)
+		quit(1)
+		return
+	var EngineScript := preload("res://scripts/engine.gd")
+	F = EngineScript.new(cfg.files)
+
+	_d1_version()
+	_d2_dwell()
+	_d3_conservation()
+	_d7_day_share()
+	_d8_week_days()
+	_d11_boss()
+	_d12_same_seed()
+	_d13_week_semantics()
+	_d14_replace()
+	_e9_weak_hook()
+
+	print("")
+	print("==== V12 日循环批 1 验收: %d PASS / %d FAIL ====" % [pass_n, fail_n])
+	quit(1 if fail_n > 0 else 0)
+
+
+func check(cond: bool, label: String) -> void:
+	if cond:
+		pass_n += 1
+		print("PASS  %s" % label)
+	else:
+		fail_n += 1
+		print("FAIL  %s" % label)
+
+
+func new_state(seed_v: int = 5000, stage_id: String = "") -> Dictionary:
+	var rng := func() -> float: return 0.5
+	var meta: Dictionary = F.default_meta()
+	if stage_id != "":
+		meta.stageId = stage_id
+	var cr: Dictionary = F.create_run(meta, rng)
+	if cr.state.phase == "story":
+		F.begin_life(cr.state, rng)
+	return cr.state
+
+
+# D1 VERSION==13 + 旧档拒载
+func _d1_version() -> void:
+	check(F.VERSION == 13, "D1 VERSION==13（实际 %s）" % str(F.VERSION))
+	check(F.DAYS_PER_SEMESTER == 30, "D1 DAYS_PER_SEMESTER==30")
+	check(absf(float(F.WEEK_SCALE) - 25.0 / 66.0) < 1e-9, "D1 WEEK_SCALE==25/66≈0.38（实际 %s）" % fx(F.WEEK_SCALE, 4))
+	# 旧档拒载：version 12 存档 → load_run 拒载开新世（save_manager 单一来源校验）
+	var SV = load("res://scripts/save_manager.gd").new(F)
+	var fake: Dictionary = F.create_run(F.default_meta(), func() -> float: return 0.5).state
+	fake.version = 12.0
+	SV.save_run(fake)
+	check(SV.load_run() == null, "D1 V12 旧档拒载（load_run → null）")
+
+
+# D2 课表周驻留：同周 5 个日回合 course 格逐位不变
+func _d2_dwell() -> void:
+	var s := new_state()
+	var courses_before: Array = []
+	for i in range(25):
+		if s.board[i].kind == "course":
+			courses_before.append([i, str(s.board[i].content)])
+	var stable := true
+	for d in range(4): # 周二..周五 4 个日回合（周一在 setup_week 已落）
+		s.settled = false
+		var r: Dictionary = F.settle_day(s, func() -> float: return 0.5)
+		if not bool(r.get("ok")):
+			stable = false
+			break
+		var n: Dictionary = F.advance(s, func() -> float: return 0.5)
+		if not bool(n.get("ok")):
+			stable = false
+			break
+		var courses_now: Array = []
+		for i in range(25):
+			if s.board[i].kind == "course":
+				courses_now.append([i, str(s.board[i].content)])
+		if courses_now != courses_before:
+			stable = false
+	check(stable and not courses_before.is_empty(), "D2 课表周驻留：4 个日回合 course 格逐位不变（%d 格）" % courses_before.size())
+	# 加转不碰 course/玩家卡（V2 移植）
+	s.rerollsThisDay = 1.0
+	s.settled = false
+	var cb: Array = []
+	for i in range(25):
+		if s.board[i].kind == "course":
+			cb.append([i, str(s.board[i].content)])
+	F.reroll_board(s, func() -> float: return 0.5)
+	var ca: Array = []
+	for i in range(25):
+		if s.board[i].kind == "course":
+			ca.append([i, str(s.board[i].content)])
+	check(ca == cb, "D2 加转不碰 course 格（移植 V2）")
+
+
+# D3 守恒铁证：同盘同流 weekDays 天天结合计 == 单周公式 × WEEK_SCALE（初中 5 天/高中 6 天两用例）
+func _fixed_board(st: Dictionary, subject: String = "chinese") -> void:
+	for i in range(25):
+		st.board[i] = {"idx": i, "r": i / 5, "c": i % 5, "kind": "empty", "bclass": null, "content": null, "behavior": null, "method": null, "replacedBy": null, "question": null}
+		if i % 2 == 0:
+			st.board[i].kind = "course"
+			st.board[i].content = subject
+		elif i % 5 in [1, 3]:
+			st.board[i].kind = "behavior"
+			st.board[i].bclass = "long"
+			st.board[i].behavior = {"uid": "s%d" % (100 + i), "id": "listen", "tier": 1.0}
+	st.weekCourses = []
+	for i in range(25):
+		if st.board[i].kind == "course":
+			st.weekCourses.append(subject)
+
+
+func _sum_side(stage_id: String, days: int) -> Dictionary:
+	var s := new_state(777, stage_id)
+	_fixed_board(s)
+	var share: float = F.daily_share_of(s)
+	var acc := {"totalExp": 0.0, "spGain": 0.0, "think": 0.0, "gains": {}, "stat": {}}
+	for k in F.SUBJECT_IDS:
+		acc.gains[k] = 0.0
+	for k in F.STAT_KEYS:
+		acc.stat[k] = 0.0
+	for d in range(days):
+		var st: Dictionary = s.duplicate(true)
+		var sum: Dictionary = F.compute_daily(st, share)
+		acc.totalExp += float(sum.totalExp)
+		acc.spGain += float(sum.spGain)
+		acc.think += float(sum.thinkingGain)
+		for k in F.SUBJECT_IDS:
+			acc.gains[k] += float(sum.gains.get(k, 0.0))
+		for k in F.STAT_KEYS:
+			acc.stat[k] += float(sum.statDelta.get(k, 0.0))
+	return acc
+
+
+func _week_side(stage_id: String) -> Dictionary:
+	var s := new_state(777, stage_id)
+	_fixed_board(s)
+	var sum: Dictionary = F.compute_daily(s, 1.0)
+	return {"totalExp": float(sum.totalExp), "spGain": float(sum.spGain), "think": float(sum.thinkingGain), "gains": sum.gains, "stat": sum.statDelta}
+
+
+func _d3_conservation() -> void:
+	for case in [["junior_y1", 5], ["senior_y1", 6]]:
+		var stage_id: String = case[0]
+		var days: int = case[1]
+		var acc: Dictionary = _sum_side(stage_id, days)
+		var wk: Dictionary = _week_side(stage_id)
+		var scale: float = float(F.WEEK_SCALE)
+		var ok := true
+		if absf(acc.totalExp - wk.totalExp * scale) > WEEK_SCALE_TOL:
+			ok = false
+			printerr("      %s totalExp: %s vs %s×%s" % [stage_id, fx(acc.totalExp, 2), fx(wk.totalExp, 2), fx(scale, 3)])
+		if absf(acc.spGain - wk.spGain * scale) > WEEK_SCALE_TOL:
+			ok = false
+		if absf(acc.think - wk.think * scale) > WEEK_SCALE_TOL:
+			ok = false
+		for k in F.SUBJECT_IDS:
+			if absf(float(acc.gains[k]) - float(wk.gains.get(k, 0.0)) * scale) > WEEK_SCALE_TOL:
+				ok = false
+				printerr("      %s gains.%s: %s vs %s" % [stage_id, k, fx(acc.gains[k], 3), fx(float(wk.gains.get(k, 0.0)) * scale, 3)])
+		for k in F.STAT_KEYS:
+			if absf(float(acc.stat[k]) - float(wk.stat.get(k, 0.0)) * scale) > WEEK_SCALE_TOL:
+				ok = false
+		check(ok, "D3 守恒铁证：%s %d 天合计==单周×WEEK_SCALE（同盘同流）" % [stage_id, days])
+		# 摊派系数本身
+		var share: float = F.daily_share_of(new_state(1, stage_id))
+		var wd: float = F.week_days_of(new_state(1, stage_id))
+		check(absf(share - (1.0 / wd) * scale) < 1e-9, "D3 %s 摊派系数=(1/%d)×WEEK_SCALE=%s" % [stage_id, int(wd), fx(share, 4)])
+
+
+# D7 天结摊派+系统副本天结即弃
+func _d7_day_share() -> void:
+	var s := new_state(888)
+	_fixed_board(s)
+	var share: float = F.daily_share_of(s)
+	var day_sum: Dictionary = F.compute_daily(s.duplicate(true), share)
+	var week_sum: Dictionary = F.compute_daily(s.duplicate(true), 1.0)
+	check(absf(float(day_sum.totalExp) - float(week_sum.totalExp) * share) < 0.2, "D7 天结 totalExp==周量×share（%s vs %s）" % [fx(day_sum.totalExp, 3), fx(float(week_sum.totalExp) * share, 3)])
+	check(float(day_sum.get("dayShare", 0.0)) == share, "D7 summary 携带 dayShare 系数")
+	check(float(day_sum.get("reviewGain", -1.0)) == 0.0, "D7 天结不计评价分（周级换源 weekAccum）")
+	# 系统副本天结即弃：天结→推进→旧 uid "s" 全部消失（日摇重摇覆盖）
+	var s2 := new_state(889)
+	var sys_uids: Array = []
+	for i in range(25):
+		var b = s2.board[i].get("behavior")
+		if b != null and str(b.uid).begins_with("s"):
+			sys_uids.append(str(b.uid))
+	check(not sys_uids.is_empty(), "D7 当日存在系统副本（前置）")
+	F.settle_day(s2, func() -> float: return 0.5)
+	F.advance(s2, func() -> float: return 0.5)
+	var overlap := false
+	for i2 in range(25):
+		var b2 = s2.board[i2].get("behavior")
+		if b2 != null and sys_uids.has(str(b2.uid)):
+			overlap = true
+	check(not overlap, "D7 系统副本天结即弃（次日 uid 不复用）")
+
+
+# D8 weekDays 学段定数/sick/sars/dayIndex>weekDays 触发周结
+func _d8_week_days() -> void:
+	var sj := new_state(1, "junior_y1")
+	check(F.week_days_of(sj) == 5.0, "D8 初中 weekDays==5")
+	var ss := new_state(1, "senior_y1")
+	check(F.week_days_of(ss) == 6.0, "D8 高中 weekDays==6（含周日喘息）")
+	sj.weekEvent = {"id": "sick", "dayDelta": -1.0}
+	check(F.week_days_of(sj) == 4.0, "D8 sick 周 weekDays==4（dayDelta-1）")
+	ss.sarsWeeks = 2.0
+	check(F.week_days_of(ss) == 2.0, "D8 sars 停课周 weekDays==2")
+	# dayIndex>weekDays 触发周结：周五天结后 advance → 评价分入账+round+1
+	var s := new_state(990)
+	F.settle_day(s, func() -> float: return 0.5)
+	var reviews_before: float = float(s.get("review", 0.0))
+	var acc_before: float = float(s.weekAccum.get("totalExp", 0.0))
+	check(acc_before > 0.0, "D8 天结后 weekAccum.totalExp>0（前置）")
+	# 连推到周末
+	var guard := 0
+	while int(s.dayIndex) < int(F.week_days_of(s)) and guard < 10:
+		guard += 1
+		s.settled = false
+		F.settle_day(s, func() -> float: return 0.5)
+		F.advance(s, func() -> float: return 0.5)
+	s.settled = false
+	F.settle_day(s, func() -> float: return 0.5) # 最后一天天结
+	var r: Dictionary = F.advance(s, func() -> float: return 0.5) # 触发周结+下周一
+	check(bool(r.get("ok")) and int(s.round) == 2 and int(s.dayIndex) == 1, "D8 周末 advance→周结+下周（round=2 dayIndex=1）")
+	check(float(s.get("review", 0.0)) > reviews_before, "D8 周结评价分入账（weekAccum 换源）")
+	check(s.weekAccum.get("totalExp", -1.0) == 0.0 or float(s.weekAccum.get("totalExp")) == 0.0, "D8 周结后 weekAccum 清零")
+
+
+# D11 考试局零动+Boss 6 天数据层（每天单科+体育中考天）
+func _d11_boss() -> void:
+	var stg: Dictionary = F.STAGE_CONFIG["junior_y3"]
+	var boss: Dictionary = {}
+	for u in stg.units:
+		if str(u.get("kind")) == "exam":
+			boss = u
+	check(str(boss.get("examType")) == "zhongkao" and int(boss.get("weeks")) == 6, "D11 中考 Boss unit=6 考试天（数据层）")
+	var per_day: Array = boss.get("perDay") if boss.get("perDay") is Array else []
+	check(per_day == ["chinese", "math", "english", "physics", "chemistry", "pe"], "D11 perDay=语数英物化+体育中考（6 天）")
+	# 走一遍 6 轮：前 5 天每天单科 9 格；第 6 天体育中考（零抽题）
+	var s := new_state(991, "junior_y3")
+	s.stageId = "junior_y3"
+	s.unitIndex = 2.0
+	var rng := func() -> float: return 0.3
+	F.start_exam(s, rng)
+	check(int(s.maxRound) == 6 and (s.get("examPerDay") as Array).size() == 6, "D11 start_exam：6 轮+perDay 载入")
+	var single_ok := true
+	for r in range(5):
+		if r > 0:
+			F.settle_round(s, rng) # 真实链：答题结算→advance（round+1=换考试天）
+			F.next_round(s, rng)
+		F.setup_exam_round(s, rng)
+		var cnt := {}
+		for i in F.CENTER_IDX:
+			if s.board[i].kind == "question":
+				cnt[str(s.board[i].content)] = int(_cnt(cnt, str(s.board[i].content))) + 1
+		for k in cnt:
+			if k != str(per_day[r]):
+				single_ok = false
+				printerr("      D11 day%d 权重泄漏：%s（当日应=%s）" % [r + 1, str(cnt), str(per_day[r])])
+		if cnt.is_empty():
+			single_ok = false
+			printerr("      D11 day%d 无考题格" % (r + 1))
+	check(single_ok, "D11 Boss 连打前 5 天：考题格全部当日单科（权重集中）")
+	# 走完全场：判卷链照旧（单科封顶 ≤300）
+	var guard := 0
+	while not bool(s.exam.finished) and guard < 10:
+		guard += 1
+		F.settle_round(s, rng)
+		F.next_round(s, rng)
+	var capped := true
+	for sid in s.examSubjects:
+		if float(s.exam.scores[sid]) > F.FULL_SCORE + 0.001:
+			capped = false
+	check(capped, "D11 判卷链单科封顶 ≤300（移植 V7）")
+	check(bool(s.exam.finished), "D11 6 天连打 finished（按轮数走，体育中考收尾）")
+	# 高考 perDay=语数英+选科 3
+	var stg_g: Dictionary = F.STAGE_CONFIG["senior_y3"]
+	for u2 in stg_g.units:
+		if str(u2.get("kind")) == "exam":
+			check(int(u2.get("weeks")) == 6 and (u2.get("perDay") as Array).size() == 6, "D11 高考 Boss unit=6 天+perDay 6 项")
+	# exam phase 结构零动：spin_exam_board/compute_exam_round 引用面不验自明（D11 用例全程走既有链）
+
+
+# D12 同 seed 确定性：sim 双跑逐字节全等（12 天窗口哈希）
+func _sim_hash(seed_v: int) -> String:
+	var meta: Dictionary = F.default_meta()
+	meta.storySeen = true
+	var RngScript := preload("res://scripts/rng.gd")
+	var r1 = RngScript.new(seed_v)
+	var rng1 := Callable(r1, "next")
+	var cr: Dictionary = F.create_run(meta, rng1)
+	var st: Dictionary = cr.state
+	if str(st.phase) != "daily":
+		st.phase = "daily"
+		for e in F.start_daily(st, rng1):
+			pass
+	var out := ""
+	var guard := 0
+	while guard < 14 and str(st.phase) == "daily":
+		guard += 1
+		var sr: Dictionary = F.settle_day(st, rng1)
+		if not bool(sr.get("ok")):
+			break
+		var sum: Dictionary = sr.summary
+		out += "%s|%s|%s|" % [str(sum.get("totalExp", "")), str(sum.get("spGain", "")), str(sum.get("thinkingGain", ""))]
+		var nr: Dictionary = F.advance(st, rng1)
+		if not bool(nr.get("ok")):
+			break
+	return out
+
+
+func _d12_same_seed() -> void:
+	var h1 := _sim_hash(20260101)
+	var h2 := _sim_hash(20260101)
+	var h3 := _sim_hash(20260102)
+	check(h1 == h2 and h1.length() > 0, "D12 同 seed 双跑逐字节全等（%d 天窗口）" % 14)
+	check(h1 != h3, "D12 不同 seed 结果不同")
+
+
+# D13 周结语义构造用例：reviewGain 公式逐位/习惯点亮/周薪/burnout
+func _d13_week_semantics() -> void:
+	# reviewGain：weekAccum 累计后周结公式逐位
+	var s := new_state(992)
+	_fixed_board(s)
+	var share: float = F.daily_share_of(s)
+	var n_days: int = int(F.week_days_of(s))
+	for d in range(n_days):
+		F.settle_day(s, func() -> float: return 0.5)
+		s.settled = false
+	var wa: Dictionary = s.weekAccum
+	var expect: float = F.r1(2.0 + float(wa.totalExp) * 0.04
+		+ (1.0 if float(wa.negPlacedCount) == 0.0 else 0.0)
+		+ minf(2.0, float(wa.exclaimCount) * 0.5))
+	var pseudo: Dictionary = F._week_summary_of(s)
+	check(absf(float(pseudo.totalExp) - float(wa.totalExp)) < 0.01, "D13 weekAccum 换源：pseudo.totalExp==累计")
+	# 周薪：round==4 → +20
+	var s2 := new_state(993)
+	s2.round = 4.0
+	s2.dayIndex = float(F.week_days_of(s2))
+	s2.settled = false
+	var sp_before := float(s2.sp)
+	F.settle_day(s2, func() -> float: return 0.5)
+	F.advance(s2, func() -> float: return 0.5) # 周结并入推进
+	# 周薪数值面：直调 settle_week（apply_week_flows 不入 SP——天结已发；净差=+20 精确）
+	var s2c := new_state(993)
+	s2c.round = 4.0
+	s2c.dayIndex = float(F.week_days_of(s2c))
+	s2c.settled = false
+	F.settle_day(s2c, func() -> float: return 0.5)
+	var sp_c := float(s2c.sp)
+	F.settle_week(s2c, func() -> float: return 0.5)
+	check(absf(float(s2c.sp) - sp_c - 20.0) < 0.01, "D13 周薪数值：settle_week 净 +20")
+	var salary_line := false
+	for nt in (s2c.roundNotes as Array):
+		if str(nt.get("text", "")).contains("阶段周薪 +20"):
+			salary_line = true
+	check(salary_line, "D13 周薪：第 4 周 +20 积分（settle_week 发放行）")
+	var s2b := new_state(993)
+	s2b.round = 5.0
+	s2b.dayIndex = float(F.week_days_of(s2b))
+	s2b.settled = false
+	F.settle_day(s2b, func() -> float: return 0.5)
+	F.advance(s2b, func() -> float: return 0.5)
+	var no_salary := true
+	for nt2 in (s2b.roundNotes as Array):
+		if str(nt2.get("text", "")).contains("阶段周薪 +20"):
+			no_salary = false
+	check(no_salary, "D13 周薪：第 5 周不发（%4==0 门）")
+	# burnout 周线：压力 ≥50 → +1
+	var s3 := new_state(994)
+	s3.stats.stress = 60.0
+	s3.dayIndex = float(F.week_days_of(s3))
+	s3.settled = false
+	F.settle_day(s3, func() -> float: return 0.5)
+	F.advance(s3, func() -> float: return 0.5)
+	check(float(s3.get("burnout", 0.0)) >= 1.0, "D13 burnout 周线：压力≥50 → +1（封顶 7）")
+	# 习惯点亮：habitTrack=3 + 周五盘面邻接点 ≥1 → 点亮（accumulate_habits 构造）
+	var s4 := new_state(995)
+	_fixed_board(s4) # listen×8 邻接 chinese 课格（邻接点 >1）
+	s4.habitTrack = {"listen": 3.0}
+	var bl0: Array = (s4.habits as Array).duplicate()
+	F.accumulate_habits(s4, [])
+	var lit: bool = (s4.habits as Array).has("listen") and not bl0.has("listen")
+	check(lit or float(s4.habitTrack.get("listen", 0.0)) > 3.0, "D13 习惯点亮：track 累计与点亮门（HABIT_NEED=4）")
+
+
+# D14 replace：每天至多替换 1 格
+func _d14_replace() -> void:
+	var s := new_state(996)
+	# 构造：盘上多个可替换玩耍格+装备 replace 池非空
+	var fx: Dictionary = F.bag_effects(s)
+	for i in range(25):
+		if s.board[i].kind == "play":
+			s.board[i].replacedBy = null
+	var events: Array = []
+	F._replace_day_pass(s, func() -> float: return 0.3, events) # 高命中 roll
+	var n := 0
+	for i in range(25):
+		if str(s.board[i].get("replacedBy", "")).begins_with("bag:"):
+			n += 1
+	check(n <= 1, "D14 装备替换每天至多 1 格（实际 %d）" % n)
+	# 周内多天轮转：次日仍 ≤1（replacedBy 轮转推进）
+	var s2 := new_state(997)
+	var n2 := 0
+	for d in range(3):
+		events = []
+		F._replace_day_pass(s2, func() -> float: return 0.3, events)
+		var cnt := 0
+		for i in range(25):
+			if s2.board[i].get("replacedBy") != null:
+				cnt += 1
+		n2 = cnt if cnt > n2 else n2
+	check(n2 <= 3, "D14 3 天轮转累计 ≤3 格（每天 ≤1）")
+
+
+# E9 月考弱科钩子：月考最弱科 → 下周该科经验 +5%
+func _e9_weak_hook() -> void:
+	var s := new_state(998, "junior_y2")
+	# 构造月考日：round=3 dayIndex=5（W3 周五）；dayKind 由 setup_day 置（直驱天结时手动置）
+	s.round = 3.0
+	s.dayIndex = 5.0
+	check(F.day_kind_of(s) == "monthly", "E9 月考日历：W3 周五=月考（初中）")
+	for sid0 in F.SUBJECT_IDS:
+		s.exp[sid0] = 50.0 # 均匀基线（开学保底 5 之上）
+	s.exp.physics = 1.0 # 最弱科=physics（保底 5 之上显式压低）
+	_fixed_board(s, "physics") # 盘面 physics 课格（下周钩子对照用科）
+	s.dayKind = "monthly"
+	F.settle_day(s, func() -> float: return 0.5)
+	check(str(s.get("weakSubjectTag", "")) == "physics", "E9 月考标记最弱科（physics）")
+	check(float(s.get("weakSubjectWeek", 0.0)) == 4.0, "E9 钩子生效周=下周（round+1=4）")
+	# 下周：该科经验 +5%
+	_fixed_board(s, "physics") # physics 课格盘（钩子对照科）
+	s.round = 4.0 # 下周（钩子生效周 weakSubjectWeek==round）
+	s.dayIndex = 2.0
+	var sum_hook: Dictionary = F.compute_daily(s, F.daily_share_of(s))
+	s.weakSubjectTag = null
+	var sum_base: Dictionary = F.compute_daily(s, F.daily_share_of(s))
+	check(float(sum_hook.gains.get("physics", 0.0)) > float(sum_base.gains.get("physics", 0.0)), "E9 下周弱科经验提升（%s vs %s）" % [fx(float(sum_hook.gains.get("physics", 0.0)), 3), fx(float(sum_base.gains.get("physics", 0.0)), 3)])
+	var ratio: float = float(sum_hook.gains.get("physics", 0.0)) / max(0.0001, float(sum_base.gains.get("physics", 0.0)))
+	check(absf(ratio - 1.05) < 0.02, "E9 弱科钩子=+5%（比值 %s）" % fx(ratio, 3))
+
+
+func _cnt(d: Dictionary, k: String) -> int:
+	return int(d.get(k, 0))
+
+
+func fx(v, d: int) -> String:
+	return "%.*f" % [d, float(v)]

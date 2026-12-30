@@ -63,13 +63,15 @@ func refresh_all() -> void:
 
 
 func _stage_line() -> String:
-	## 档案进度行：phase==story 显「序章」，否则「学段 · 第 R 周 / max」
+	## 档案进度行：phase==story 显「序章」，否则「学段 · 第 D 天 / 30」（V12 日循环：一转=一天，学期 30 天）
 	if run_data.is_empty():
 		return ""
 	if str(run_data.get("phase")) == "story":
 		return "序章"
 	var stg: Dictionary = Game.F.stage_of(run_data)
-	return "%s · 第 %d 周 / %d" % [str(stg.get("name", "")), int(float(run_data.get("round", 0))), int(float(run_data.get("maxRound", 6)))]
+	var unit_days := int(Game.F._unit_days(Game.F.unit_of(run_data), str(run_data.get("stageId", ""))))
+	var day := int(Game.F.era_unit_day_of(run_data))
+	return "%s · 第 %d 天 / %d" % [str(stg.get("name", "")), day, unit_days]
 
 
 func _save_time_line() -> String:

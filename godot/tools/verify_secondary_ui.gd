@@ -65,7 +65,7 @@ func _initialize() -> void:
 	if DisplayServer.get_name() != "headless":
 		root.size = Vector2i(1028, 578) if small else Vector2i(960, 540)
 	await _rules_and_continue()
-	await _exam_first_offer("junior_y23", "school", "zhongkao")
+	await _exam_first_offer("junior_y3", "school", "zhongkao")
 	await _school_bail()
 	await _track_and_choice()
 	await _exam_first_offer("senior_y3", "ending", "gaokao")
@@ -193,7 +193,7 @@ func _exam_first_offer(stage: String, after: String, exam: String) -> void:
 
 
 func _school_bail() -> void:
-	if not await _fresh_main("junior_y23", func(): _report("school", "makeup", 0, "zhongkao")):
+	if not await _fresh_main("junior_y3", func(): _report("school", "makeup", 0, "zhongkao")):
 		return
 	var result := _layer("ResultLayer")
 	_expect(str(result.get_meta("after_kind", "")) == "normal", "failed Zhongkao makeup does not offer a second makeup")

@@ -3,7 +3,7 @@ extends RefCounted
 ## 网页母版 V9 冻结数据，加载后供规则引擎/界面直接读取。
 ## 注意：Godot JSON 解析数字一律为 float，引擎侧取用时按需 int()。
 
-const VERSION := 12 # B37/V12:随引擎版本(verify_config VERSION 期望单一来源对齐)
+const VERSION := 13 # V12 日循环批 1:随引擎版本(verify_config VERSION 期望单一来源对齐)
 const DATA_DIR := "res://data"
 
 ## 文件名（不含 .json）-> 解析结果（Dictionary 或 Array）

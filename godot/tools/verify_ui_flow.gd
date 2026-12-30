@@ -118,11 +118,11 @@ func _initialize() -> void:
 	else:
 		print("PASS  毒舌台词气泡已触发")
 	if not G.next_round():
-		fails.append("下一周失败")
-	elif int(G.state.round) != 2:
-		fails.append("应为第 2 周，实际 %s" % str(G.state.round))
+		fails.append("下一天失败")
+	elif int(G.state.dayIndex) != 2: # V12 日循环：next_round=天推进（round=周号驻留）
+		fails.append("应为第 2 天，实际 %s（round=%s）" % [str(G.state.dayIndex), str(G.state.round)])
 	else:
-		print("PASS  周流转：第 1 周 → 第 %s 周" % str(int(G.state.round)))
+		print("PASS  天流转：第 1 天 → 第 %s 天（周 %s）" % [str(int(G.state.dayIndex)), str(int(G.state.round))])
 	await process_frame
 
 	# ---- 4) 存档往返 ----
@@ -415,7 +415,7 @@ func _verify_bag_stock(fails: Array[String]) -> void:
 
 func _verify_stage_carry(fails: Array[String]) -> void:
 	G.meta = G.F.default_meta()
-	G.meta.stageId = "junior_y23"
+	G.meta.stageId = "junior_y3" # V12：中考链路在 junior_y3（junior_y23 拆章）
 	G.meta.storySeen = true
 	G.start_next_run(1234)
 	G.state.exp.math = G.F.LEVEL_EXP[2]
@@ -465,8 +465,10 @@ func _verify_stage_carry(fails: Array[String]) -> void:
 
 func _verify_yimo_resume(fails: Array[String]) -> void:
 	# 触发真实一模周切换；确定性 RNG 避免同周随机弹卡覆盖一模。
+	# V12 日循环：推进到学期末=round=maxRound 且 dayIndex=weekDays（天推进链走到 end_daily→sem2→yimo）
 	G.rng = func(): return 0.99
 	G.state.round = G.state.maxRound
+	G.state.dayIndex = G.F.week_days_of(G.state)
 	G.state.settled = true
 	if not G.next_round() or not G.ui_flags.choice_pending is Dictionary or G.ui_flags.choice_pending.get("id") != "yimo":
 		fails.append("一模续档：正常周切换未弹一模卡")

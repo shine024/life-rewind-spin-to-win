@@ -21,7 +21,7 @@ func _initialize() -> void:
 	F = EngineScript.new(cfg.files)
 
 	# ===== E1 VERSION==12；旧档平滑（lv≥4 保留；habitLv 缺省 1）=====
-	check("E1 VERSION==12", F.VERSION == 12)
+	check("E1 VERSION==13", F.VERSION == 13) # V12 日循环批 1：VERSION 链 11→12(B37)→13
 	var meta_old: Dictionary = F.default_meta()
 	meta_old.methods = [{"id": "cuotiben", "lv": 5.0, "progress": 0.0}, {"id": "kewai", "lv": 4.0, "progress": 1.0}]
 	var RngS0 := preload("res://scripts/rng.gd")

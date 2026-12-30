@@ -146,13 +146,13 @@ func _initialize() -> void:
 	# 结构断言：① 每世到达结局 ② 全 5 学段序列在 2 世内各出现 ≥1 次。
 	var seq_txt := "," + ", ".join(stage_seq).replace(" ", "") + ","
 	var seq_all_5 := true
-	for sid in ["junior_y1", "junior_y23", "senior_y1", "senior_y2", "senior_y3"]:
+	for sid in ["junior_y1", "junior_y2", "junior_y3", "senior_y1", "senior_y2", "senior_y3"]: # V12：6 章（junior_y23 拆 y2/y3）
 		if not seq_txt.contains("," + sid + ","):
 			seq_all_5 = false
 	if not seq_all_5:
-		fails.append("2 世学段序列缺学段（应含 5 学段全序列）：%s" % ", ".join(stage_seq))
+		fails.append("2 世学段序列缺学段（应含 6 学年全序列）：%s" % ", ".join(stage_seq))
 	else:
-		print("PASS  2 世覆盖全部 5 学段（含留级重跑，共 %d 个学段记录）" % stage_seq.size())
+		print("PASS  2 世覆盖全部 6 学年（含留级重跑，共 %d 个学段记录）" % stage_seq.size())
 	if schools_chosen.size() + school_skip < 2:
 		fails.append("2 世应各遇 1 次中考选校节点，实际选 %d + 跳过 %d" % [schools_chosen.size(), school_skip])
 	if schools_chosen.size() >= 1:
