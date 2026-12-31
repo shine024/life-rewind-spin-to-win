@@ -122,14 +122,15 @@ func _build_main() -> void:
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 
-	# 左上 chip：地府 · 满分系统 v{版本}
+	# 左上 chip：地府 · 满分系统 v{版本}（V13 修复批 V8：补存档格式版本——玩家可见版本与存档 schema
+	# 版本（引擎 VERSION）口径分开，报障/测试沟通不再混淆）
 	var ver := str(ProjectSettings.get_setting("application/config/version", ""))
 	var chip := UiKit.panel(self, "ChipCorner", Vector2(16, 16), Vector2(0, 0))
 	(chip.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_left = 12
 	(chip.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_right = 12
 	(chip.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_top = 4
 	(chip.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_bottom = 4
-	UiKit.label(chip, "地府 · 满分系统　v%s" % ver, 13, UiKit.C_INK)
+	UiKit.label(chip, "地府 · 满分系统　v%s（存档 v%d）" % [ver, Game.F.VERSION], 13, UiKit.C_INK)
 
 	# 右上 chips：已完成 N 轮训练（N>0 才显示）+ 📖 玩法指南
 	var chip_lives := UiKit.panel(self, "ChipLives", Vector2(0, 16), Vector2(0, 0))
@@ -241,10 +242,13 @@ func _build_main() -> void:
 	note_wrap.set_meta("info", ni)
 	note_wrap.set_meta("save", ns)
 
-	# 无档空档案卡（850,346）250×196 旋转 3°（虚线观感：灰细边浅底）
+	# 无档空档案卡（850,346）250×196 旋转 3°（V13 修复批 V17：样式与有档便签统一——纸黄底+暖棕边，
+	# 此前白底灰边与有档「纸黄便签」同位异款）
 	var empty := UiKit.panel(self, "EmptyNote", Vector2(850, 346), Vector2(250, 196))
 	var esb: StyleBoxFlat = empty.get_theme_stylebox("panel")
-	esb.border_color = UiKit.C_GRAY
+	esb.bg_color = UiKit.C_NOTE
+	esb.border_color = UiKit.C_NOTE_EDGE
+	esb.set_corner_radius_all(4)
 	esb.set_border_width_all(2)
 	empty.rotation_degrees = 3.0
 	empty.pivot_offset = Vector2(125, 98)
@@ -371,8 +375,31 @@ func _on_continue() -> void:
 	if Game.continue_run():
 		get_tree().change_scene_to_file("res://scenes/main.tscn")
 	else:
-		# 档缺失/损坏 → 留在标题刷新为无档态
+		# V13 修复批 P1③（视觉审计 V3）：拒载不再静默——旧版本/损坏档给玩家可见提示弹层
+		# （天口径文案：旧版本存档不支持，原档保留；引导「开始新训练」一键开新世）。
+		# refresh_all 会重跑 load_run 清掉 last_reject——先取快照再刷。
+		var rej: Dictionary = Game.SV.last_reject if Game.SV.last_reject is Dictionary else {}
 		refresh_all()
+		if not rej.is_empty():
+			_reject_note_open(rej)
+
+
+## V13 修复批 P1③：拒载提示弹层（UiKit.confirm_overlay 复用；确认=开始新训练，取消=知道了）
+func _reject_note_open(rej: Dictionary) -> void:
+	var ver := int(rej.get("version", 0))
+	var body := "检测到旧版本存档（存档格式 v%d，当前 v%d）。\n旧版本存档不支持直接加载，已保留在原位——结局图鉴与跨世进度不受影响。" % [ver, Game.F.VERSION]
+	var warn := "点「开始新训练」将开一局新的模拟训练；或点「知道了」稍后处理。"
+	if str(rej.get("reason")) == "corrupt":
+		body = "检测到存档文件结构损坏，无法加载。\n原档已保留在原位；结局图鉴与跨世进度不受影响。"
+		warn = "建议开始新训练；如需保留文件请自行备份存档目录。"
+	var rn: Dictionary = UiKit.confirm_overlay(self, "RejectNote", "旧版本存档不支持", body, warn, "开始新训练")
+	(rn["cancel"] as Button).text = "知道了"
+	(rn["ok"] as Button).pressed.connect(func():
+		rn["layer"].hide()
+		Game.start_new_life()
+		get_tree().change_scene_to_file("res://scenes/main.tscn"))
+	(rn["cancel"] as Button).pressed.connect(func(): rn["layer"].hide())
+	_show_modal(rn["layer"], get_node("BtnDock/Row/btn_continue"))
 
 
 func _on_open_certificate() -> void:
@@ -588,7 +615,7 @@ func _build_cell(layer: Control, id: String, unlocked: bool, hidden_card: bool, 
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var stars_l := UiKit.label(vb, UiKit.stars(int(float(ed.get("rank", 0)))) if unlocked else "", 11, PAPER_GOLD)
 	stars_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var cond_l := UiKit.label(vb, "", 10, PAPER_SECONDARY)
+	var cond_l := UiKit.label(vb, "", 9, PAPER_SECONDARY)   # V13 修复批 V9：10→9 号消「国际名校+…证书」折行孤字（条件行字号 -1 案）
 	cond_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cond_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cond_l.custom_minimum_size = Vector2(136, 0)
