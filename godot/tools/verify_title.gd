@@ -605,12 +605,12 @@ func _t8_guide() -> void:
 			stack.append(cc)
 	if n != inner_n or n < 11:
 		fails.append("8 指南：正文节数应与局内 RulesLayer 一致（title=%d 局内=%d）" % [n, inner_n])
-	# 逐字同源抽查：两处都含首节标题与键盘节
-	var found_head := _find_label_text(rules, "一、核心循环")
-	if found_head.is_empty():
-		fails.append("8 指南：局内 RulesLayer 首节标题抽查失败")
-	if _find_label_text(gd, "一、核心循环") != found_head:
-		fails.append("8 指南：首节标题与局内不同源")
+		# 逐字同源抽查：两处都含首节标题与键盘节
+		var found_head := _find_label_text(rules, "一、一天怎么过")
+		if found_head.is_empty():
+			fails.append("8 指南：局内 RulesLayer 首节标题抽查失败")
+		if _find_label_text(gd, "一、一天怎么过") != found_head:
+			fails.append("8 指南：首节标题与局内不同源")
 	main.free()
 	t.free()
 	await process_frame

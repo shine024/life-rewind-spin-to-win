@@ -16,6 +16,8 @@ const EndingCardMapScript := preload("res://scripts/ui/ending_card_map.gd")
 const HabitBadgeMapScript := preload("res://scripts/ui/habit_badge_map.gd")
 # V13 修复批 C 项:初高中考试主题常量表(考试板/仪表盘/公式行/日历格随学段切换;零引擎)
 const ExamThemeScript := preload("res://scripts/ui/exam_theme.gd")
+# V14 T5:学段目标链常量表(顶栏目标胶囊/D1-D3 今日 3 件事单一来源;零引擎)
+const GoalChainScript := preload("res://scripts/ui/goal_chain.gd")
 
 # P2 token 收敛：与 UiKit 色板（:root 对应物·单一来源）同值的硬编码色改走常量——
 # 纯等价重构（字面量→常量，值不变零视觉差异）；非色板色（一次性调色 tint）保留字面量
@@ -355,6 +357,13 @@ func _build_top(top: Control) -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(spacer)
+	# V14 T5：学段目标链胶囊——「现在为什么努力」常驻顶栏（点击看玩法说明；文案 _refresh 按学段刷）
+	var goal_chip := _button(hb, "🎯 目标", 13, C_BTN_DARK, C_FG_LIGHT)
+	goal_chip.name = "GoalChip"
+	goal_chip.tooltip_text = "当前学段目标（点击打开玩法说明）"
+	goal_chip.pressed.connect(func():
+		$RulesLayer.visible = true)
+	top.set_meta("goal_chip", goal_chip)
 	var track_btn := _button(hb, "调整选科", 14, C_BTN_DARK, C_FG_LIGHT)
 	track_btn.hide()
 	track_btn.pressed.connect(_open_track_change)
@@ -1547,6 +1556,13 @@ func _build_narrbar(bar: Control) -> void:
 	var guide_btn := _nav_button(hb, "指南", "subjects", "self")
 	guide_btn.pressed.connect(func():
 		$RulesLayer.visible = true)
+	# V14 T5：可见的今日三步入口（不用新手遮罩；点开复用规则页，悬停先给极短行动清单）
+	var today_btn := _button(hb, "今日 3 步", 12, C_NAVY, C_FG_LIGHT)
+	today_btn.name = "TodaySteps"
+	today_btn.tooltip_text = "\n".join(GoalChainScript.today_things())
+	today_btn.pressed.connect(func():
+		$RulesLayer.visible = true)
+	bar.set_meta("today_btn", today_btn)
 	var week_btn := _button(hb, "结算今天", 17, C_RED, UiKit.C_CARD)
 	week_btn.name = "WeekAction"
 	week_btn.custom_minimum_size.x = 144
@@ -4475,6 +4491,18 @@ func _refresh() -> void:
 	var top := $TopBar
 	(top.get_meta("stage_lbl") as Label).text = "序章\n· 第%s轮" % str(int(Game.meta.get("life", 1))) if str(s.get("phase")) == "story" else "%s\n第%s天/共%s · 第%s轮" % [
 		Game.F.stage_of(s).get("name", ""), str(int(Game.F.era_unit_day_of(s))), str(int(Game.F._unit_days(Game.F.unit_of(s), str(s.get("stageId", ""))))), str(int(Game.meta.get("life", 1)))] # V12 日循环：顶栏日粒度（一转=一天）
+	# V14 T5：目标链常驻——短目标放按钮，完整目标+今日三步放 tooltip；图鉴进度给终极方向
+	var goal_chip: Button = top.get_meta("goal_chip", null)
+	if goal_chip != null:
+		var stage_name := str(Game.F.stage_of(s).get("name", "当前学段"))
+		var ending_arr: Array = Game.meta.get("endings") if Game.meta.get("endings") is Array else []
+		var ending_seen := {}
+		for ending in ending_arr:
+			if ending is Dictionary:
+				ending_seen[str(ending.get("id", ""))] = true
+		var ending_total: int = Game.F.ENDINGS.size()
+		goal_chip.text = "🎯 %s目标" % stage_name
+		goal_chip.tooltip_text = "%s\n图鉴：%d/%d\n\n%s" % [GoalChainScript.goal_text(str(s.get("stageId", ""))), ending_seen.size(), ending_total, "\n".join(GoalChainScript.today_things())]
 	var st: Dictionary = s.get("stats", {})
 	# V13 修复批 C 项④（考试日历格）：月考/期末/分班考日顶栏学期日历字色=主题强调色（考试日一眼可辨），日常还原
 	var stage_lbl_now: Label = top.get_meta("stage_lbl")
