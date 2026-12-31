@@ -686,7 +686,9 @@ func _on_cell_clicked(idx: int) -> void:
 			_clear_board_selection()
 			Game.SV.save_run(s)
 			Game.state_changed.emit()
-			Game.stage_event.emit("行为落位调整完成", "item")
+			# V14 T7 落位即时预估：纯读 describe_daily_behavior——旁白条直接给出新位置的邻接收益预估
+			var est: Dictionary = Game.F.describe_daily_behavior(s, {"id": str(tmp.get("id", "")), "placedAt": idx, "tier": float(tmp.get("tier", 1.0))})
+			Game.stage_event.emit((str(est.get("text", "行为落位调整完成")) if not est.is_empty() else "行为落位调整完成"), str(est.get("tone", "item")))
 		else:
 			_clear_board_selection()
 			_show_cell_tooltip(idx, data)

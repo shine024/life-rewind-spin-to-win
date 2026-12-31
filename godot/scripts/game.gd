@@ -183,12 +183,22 @@ func settle_current_round() -> bool:
 	if not r.ok:
 		return false
 	handle_events(r.events)
-	# 小剧场：结算摘要 lines 进演出带（≥1 条保证有反馈）
+	# 小剧场：结算摘要进演出带——头条 + 逐行为因果卡（V14 T7：一个行为一个结算；
+	# 因果行=T17 挂的「行为 → 时间投入 X 格 → 学习成绩经验 +N」紧凑单行，cap 5 防刷屏）
 	var summary = r.get("summary")
 	if summary is Dictionary and summary.get("lines") is Array:
+		var queued_head := false
+		var causal_n := 0
 		for line in summary.lines:
-			_queue_stage(str(line.get("text", "")), str(line.get("tone", "info")))
-			break  # 结算摘要只播第一条（流水全量在右栏）
+			var ld: Dictionary = line
+			if not queued_head:
+				_queue_stage(str(ld.get("text", "")), str(ld.get("tone", "info")))
+				queued_head = true
+			elif str(ld.get("type")) == "behavior" and str(ld.get("causal", "")) != "" and causal_n < 5:
+				_queue_stage(str(ld.get("causal", "")), str(ld.get("tone", "hobby")))
+				causal_n += 1
+		if not queued_head and not state.get("roundNotes", []).is_empty():
+			_queue_stage(str(state.roundNotes[0].get("text", "")), "info")
 	elif not state.get("roundNotes", []).is_empty():
 		_queue_stage(str(state.roundNotes[0].get("text", "")), "info")
 	# 毒舌：结算后按状态播一条（对齐 app.js settle 后 sysToast）
