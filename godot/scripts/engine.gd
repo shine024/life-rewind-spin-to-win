@@ -2327,7 +2327,7 @@ func draw_hand(state: Dictionary, rng: Callable) -> Array:
 
 func place_hand_card(state: Dictionary, uid, idx) -> Dictionary:
 	if state.settled:
-		return {"ok": false, "error": "本周已结算"}
+		return {"ok": false, "error": "今天已结算"}
 	if state.phase != "daily" and state.phase != "exam":
 		return {"ok": false, "error": "当前阶段不能放置"}
 	var k := str(state.board[idx].get("kind")) if idx >= 0 and idx < 25 else ""
@@ -2376,7 +2376,7 @@ func discard_hand_card(state: Dictionary, uid) -> Dictionary:
 
 func redraw_hand(state: Dictionary, rng: Callable) -> Dictionary:
 	if state.settled:
-		return {"ok": false, "error": "本周已经结算"}
+		return {"ok": false, "error": "今天已经结算"}
 	if state.phase != "daily" and state.phase != "exam":
 		return {"ok": false, "error": "当前阶段不能重抽"}
 	if _or0(state.get("rerollsThisDay")) > 0.0: # V12 §7.4：免费加转 1 次/天
@@ -6064,7 +6064,7 @@ func use_sprint_card(state: Dictionary, subject: String) -> Dictionary:
 	if state.phase != "exam":
 		return {"ok": false, "error": "只能在考试中使用"}
 	if state.settled:
-		return {"ok": false, "error": "本周已结算，请下周再用"}
+		return {"ok": false, "error": "今天已结算，请明天再用"} # V13 日循环：settled 门=天结（考试 6 天连打，次日用=下一考试天）
 	if float(state.consumables.sprint) <= 0.0:
 		return {"ok": false, "error": "没有考前冲刺卡了（商城 30 积分）"}
 	if not SUBJECT_IDS.has(subject):
@@ -6124,7 +6124,7 @@ func use_prep_sprint(state: Dictionary, subject: String) -> Dictionary:
 	if state.phase != "exam":
 		return {"ok": false, "error": "只能在期末考试中使用"}
 	if state.settled:
-		return {"ok": false, "error": "本周已结算，请下周再用"}
+		return {"ok": false, "error": "今天已结算，请明天再用"} # V13 日循环：settled 门=天结
 	if state.get("examPrepUsed"):
 		return {"ok": false, "error": "本场冲刺已经用过了"}
 	if not SUBJECT_IDS.has(subject):
@@ -6143,7 +6143,7 @@ func use_prep_sprint(state: Dictionary, subject: String) -> Dictionary:
 
 func use_lock_ticket(state: Dictionary) -> Dictionary:
 	if state.settled:
-		return {"ok": false, "error": "本周已经结算"}
+		return {"ok": false, "error": "今天已经结算"}
 	if state.phase != "daily":
 		return {"ok": false, "error": "只能在日常局使用"}
 	# V11 R11-1：初二三章锁格免费化——每周 1 次免费（不耗券）
@@ -6181,10 +6181,10 @@ func swap_course(state: Dictionary, from: String, to: String) -> Dictionary:
 
 func reroll_board(state: Dictionary, rng: Callable) -> Dictionary:
 	if state.settled:
-		return {"ok": false, "error": "本周已经结算"}
+		return {"ok": false, "error": "今天已经结算"} # V13 日循环：settled 门=天结
 	if state.phase != "daily" and state.phase != "exam":
 		return {"ok": false, "error": "当前阶段不能重摇"}
-	# B36/V11 M1 加转扣费链：免费 1 次/周 → 重摇券（积分消费口）→ 评价分付费（每周上限 EXTRA_SPIN_PAID_CAP）
+	# B36/V11 M1 加转扣费链：免费 1 次/天（V12 §7.4 日化）→ 重摇券（积分消费口）→ 评价分付费（每周上限 EXTRA_SPIN_PAID_CAP，真周保留）
 	var paid := false
 	if state.phase == "daily":
 		if _or0(state.get("rerollsThisDay")) > 0.0: # V12 §7.4：免费加转 1 次/天
@@ -6197,7 +6197,7 @@ func reroll_board(state: Dictionary, rng: Callable) -> Dictionary:
 			paid = true
 		else:
 			var cap_txt := "" if float(state.get("paidSpinsThisWeek", 0.0)) < float(EXTRA_SPIN_PAID_CAP) else "（本周付费加转已到上限 %d 次）" % int(EXTRA_SPIN_PAID_CAP)
-			return {"ok": false, "error": "没有加转次数了：本周免费 1 次 → 重摇券 → 评价分 %s/次%s" % [to_fixed(EXTRA_SPIN_REVIEW_COST, 0), cap_txt]}
+			return {"ok": false, "error": "没有加转次数了：今天免费 1 次 → 重摇券 → 评价分 %s/次%s" % [to_fixed(EXTRA_SPIN_REVIEW_COST, 0), cap_txt]} # V13 日循环：免费配额日化；cap_txt「本周付费上限」真周保留
 	else:
 		if _or0(state.get("rerollsThisDay")) > 0.0: # V12 §7.4：免费加转 1 次/天
 			state.rerollsThisDay = float(state.rerollsThisDay) - 1.0
@@ -6271,7 +6271,7 @@ func _check_link_pick(state: Dictionary, events: Array) -> void:
 	state.pendingChoiceOptions = {"id": "linkPick", "options": options}
 	state.linkPickWeekCount = _or0(state.get("linkPickWeekCount")) + 1.0 # 批 2：周 cap 计数
 	state.roundNotes.append({"type": "event", "text": "🔗 盘面联动：内容物组合产生了新机会，选择一项收获", "tone": "hobby"})
-	events.append({"type": "choice", "id": "linkPick", "title": "盘面联动", "text": "转盘内容物相互作用产生了持久物候选——选择一项（本周内选择；未选默认第一项）", "options": options})
+	events.append({"type": "choice", "id": "linkPick", "title": "盘面联动", "text": "转盘内容物相互作用产生了持久物候选——选择一项（今天内选择；未选默认第一项）", "options": options}) # V13 日循环：兜底挪 settle_day（天结静默选 0），选择窗=今天
 
 
 # ============ B37/V12 D0 联动配方评估器（数据驱动，RECIPES 36 条） ============
