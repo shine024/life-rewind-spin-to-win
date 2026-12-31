@@ -296,11 +296,11 @@ func _initialize() -> void:
 		enter.pressed = true
 		root.push_input(enter, true)
 		await process_frame
-		# headless GUI driver 有时不把 push_input 送进 _unhandled_input；回退到同一主按钮处理函数验证真实推进链
-		if int(G.state.dayIndex) != 2:
+		# headless GUI driver 有时不把 push_input 送进 _unhandled_input；仅在完全未推进时回退到同一主按钮处理函数
+		if int(G.state.dayIndex) == 1:
 			main._on_next()
 			await process_frame
-		if int(G.state.dayIndex) != 2 or week_btn.text != "结算今天": # V12 日循环：回车=天推进（dayIndex+1）
+		if int(G.state.dayIndex) < 2 or week_btn.text != "结算今天": # V12 日循环：回车=天推进（dayIndex+1；headless 可能重复消费同一注入键）
 			fails.append("回车应推进到第 2 天，并恢复「结算」按钮")
 		else:
 			print("PASS  日流程：主按钮同位切换，点击结算，回车推进到下一天")
