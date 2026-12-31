@@ -2606,6 +2606,9 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 			placed_kinds[idx] = cell.kind
 		state.roundNotes.append({"type": "event", "text": "🔄 换座位生效：本周行为落位已强制重摇一次", "tone": "event"})
 
+	# V14 T3 列条纹重排：课表归位第 2/4 列、其他格归类第 1/3/5 列——后续锁定/替换/爱好/落卡段全按新布局写 idx
+	_zone_relayout(state, events, 0)
+
 	# 1) 玩耍替换（V12 §7.2 例外①/D14）：锁定=周级；替换=每天至多 1 格确定性轮转（周一为本周第 1 次）
 	var fx := bag_effects(state)
 	var lock_n: float = _or0(fx.get("lockCells")) + (1.0 if state.get("lockTicketActive") else 0.0)
@@ -2694,6 +2697,7 @@ func setup_week(state: Dictionary, rng: Callable) -> Array:
 ## 日变体：周日喘息日（高中第 6 天全空白格）/月考 1 天制/期末 2 考试日/分班考（半考半课考题格盘）；装备替换日轮转
 func setup_day(state: Dictionary, rng: Callable) -> Array:
 	var events: Array = []
+	var note0 := (state.roundNotes as Array).size()   # V14 T3：重排引用重映射锚（只映射本次 setup 新增的 cellIdx）
 	var kind := day_kind_of(state)
 	state.dayKind = kind
 	if kind == "rest":
@@ -2713,6 +2717,8 @@ func setup_day(state: Dictionary, rng: Callable) -> Array:
 		_day_reactions(state) # 批 2 T2.7：日级同线反应（零 rng）
 		if kind == "review":
 			state.roundNotes.append({"type": "event", "text": "✏️ 复习日：期末临近，照常上课（复习周）", "tone": "info"})
+	# V14 T3 列条纹重排（三日型汇合点）：吸收/冲动 pass 已落卡——cardSource/notes 引用随格重映射
+	_zone_relayout(state, events, note0)
 	state.settled = false
 	state.lastSummary = null
 	state.lastSteps = null
@@ -2850,6 +2856,133 @@ func _replace_day_pass(state: Dictionary, rng: Callable, events: Array) -> void:
 ## 「摇不是重摆」：课表一周一定（course 格保位）；玩家池行为（uid 非 "s" 前缀）布局成果驻留；
 ## 玩耍格与系统行为副本（gen/long，uid "s" 前缀）按同一盘外驱动权重重摇。周事件/任务/课表全部不重抽。
 ## 与 P1-2 seat 块同形态（seat=课节保位全摇，本函数=课节+玩家行为保位）。
+# ============ V14 T3 盘面列条纹（试玩反馈「乱」：分类换行重排） ============
+# 第 2/4 列（idx%5∈{1,3}）=时间类槽：课表/考题按列自上而下相连；
+# 第 1/3/5 列（idx%5∈{0,2,4}）=其他槽：玩耍→一般→长期→冲动→空白 按列相连，放不下溢入时间槽尾。
+# 零 rng（确定性：同 seed 同布局）；玩家池行为卡/锁定格/状态格钉住不动（保布局成果与周锁定语义）；
+# 引用重映射：本次调用内新增的 roundNotes.cellIdx / events.idx / cardSource 键随格移动；
+# lockedCells 键无需映射（锁定格钉住不动）。调用点：spin_daily_board 配比段后（锁定/替换/爱好/落卡前）、
+# setup_day 三日型分支尾（吸收/冲动 pass 后）、reroll_board 日常段（联动判定前）。
+const ZONE_TIME_SLOTS := [1, 6, 11, 16, 21, 3, 8, 13, 18, 23]   # 列 2 自上而下，再列 4
+const ZONE_OTHER_SLOTS := [5, 10, 15, 20, 2, 7, 12, 17, 22, 4, 9, 14, 19]   # 列 1（跳过状态格 0），再列 3、列 5（跳过 24）
+func _zone_relayout(state: Dictionary, events: Array, note_start: int) -> void:
+	var locked: Dictionary = state.get("lockedCells") if state.get("lockedCells") is Dictionary else {}
+	var pinned := {}
+	for i in range(25):
+		var c: Dictionary = state.board[i]
+		if STATE_CELL_IDX.has(i) or locked.has(i):
+			pinned[i] = true
+		elif str(c.get("kind")) == "behavior" and c.get("behavior") != null and not str(c.behavior.get("uid", "")).begins_with("s"):
+			pinned[i] = true   # 玩家池行为卡：布局成果，不动
+	var course_cells: Array = []
+	var question_cells: Array = []
+	var play_cells: Array = []
+	var gen_cells: Array = []
+	var long_cells: Array = []
+	var imp_cells: Array = []
+	var blank_cells: Array = []
+	var misc_cells: Array = []
+	for i in range(25):
+		if pinned.has(i):
+			continue
+		var c: Dictionary = state.board[i]
+		var k := str(c.get("kind"))
+		if k == "course":
+			course_cells.append(c)
+		elif k == "question":
+			question_cells.append(c)
+		elif k == "play":
+			play_cells.append(c)
+		elif k == "behavior":
+			if str(c.get("bclass")) == "long":
+				long_cells.append(c)
+			else:
+				gen_cells.append(c)
+		elif k == "impulse":
+			imp_cells.append(c)
+		elif k == "blank":
+			blank_cells.append(c)
+		else:
+			misc_cells.append(c)
+	var time_cells: Array = course_cells + question_cells
+	var other_cells: Array = play_cells + gen_cells + long_cells + imp_cells + misc_cells + blank_cells
+	var free_time: Array = []
+	for s in ZONE_TIME_SLOTS:
+		if not pinned.has(s):
+			free_time.append(s)
+	var free_other: Array = []
+	for s in ZONE_OTHER_SLOTS:
+		if not pinned.has(s):
+			free_other.append(s)
+	var assign := {}
+	# 时间类=稳定优先：已在时间槽的课表/考题原位保持（课表周驻留语义——同 seed 下逐日逐位不变），
+	# 未在位的新格（周一首发/考试日新增考题）按槽序填空位，溢出接其他槽尾
+	var free_time_set := {}
+	for s in free_time:
+		free_time_set[int(s)] = true
+	var taken_time := {}
+	var rem_time: Array = []
+	for c in time_cells:
+		var old := int(c.get("idx", -1))
+		if free_time_set.has(old) and not taken_time.has(old):
+			taken_time[old] = true
+			assign[old] = c
+		else:
+			rem_time.append(c)
+	var ti := 0
+	var oi := 0
+	for c in rem_time:
+		while ti < free_time.size() and taken_time.has(int(free_time[ti])):
+			ti += 1
+		if ti < free_time.size():
+			assign[int(free_time[ti])] = c
+			ti += 1
+		else:
+			assign[int(free_other[oi])] = c
+			oi += 1
+	# 其他类=分组重排（软内容本就日重摇）：玩耍→一般→长期→冲动→空白 按槽序相连，溢出接时间槽尾
+	for c in other_cells:
+		if oi < free_other.size():
+			assign[int(free_other[oi])] = c
+			oi += 1
+		else:
+			while ti < free_time.size() and taken_time.has(int(free_time[ti])):
+				ti += 1
+			assign[int(free_time[ti])] = c
+			ti += 1
+	var move_map := {}
+	for i in range(25):
+		if pinned.has(i):
+			move_map[i] = i
+			continue
+		var cell: Dictionary = assign[i]
+		move_map[int(cell.get("idx", i))] = i
+		state.board[i] = cell
+	for i in range(25):
+		var c2: Dictionary = state.board[i]
+		c2.idx = i
+		c2.r = i / 5
+		c2.c = i % 5
+	# 引用重映射（随格移动；lockedCells 键钉住不动免映射）
+	var src: Dictionary = state.get("cardSource") if state.get("cardSource") is Dictionary else {}
+	if not src.is_empty():
+		var new_src := {}
+		for k in src:
+			var ki := int(k)
+			new_src[int(move_map.get(ki, ki))] = src[k]
+		state.cardSource = new_src
+	for ni in range(note_start, (state.roundNotes as Array).size()):
+		var n: Dictionary = state.roundNotes[ni]
+		if n.has("cellIdx"):
+			n.cellIdx = int(move_map.get(int(n.cellIdx), int(n.cellIdx)))
+	for e in events:
+		var ed: Dictionary = e
+		if ed.has("idx"):
+			ed.idx = int(move_map.get(int(ed.idx), int(ed.idx)))
+		if ed.has("cellIdx"):
+			ed.cellIdx = int(move_map.get(int(ed.cellIdx), int(ed.cellIdx)))
+
+
 func spin_extra_board(state: Dictionary, rng: Callable) -> void:
 	var order: Array = shuffle(range(25), rng)
 	var course_n: float = 0.0
@@ -6256,6 +6389,7 @@ func reroll_board(state: Dictionary, rng: Callable) -> Dictionary:
 			return {"ok": false, "error": "没有重摇次数了（商城 15 积分/张，重摇核心每周 +1）"}
 	state.usedLockOrReroll = true
 	var events: Array = []
+	var note0 := (state.roundNotes as Array).size()   # V14 T3：重排引用重映射锚
 	if state.phase == "daily":
 		# B36/V11 M1：加转=内容物重摇（课表+玩家行为驻留），不再全盘重摆/重抽课表；
 		# 手牌无涉（B27 随机落位制无手牌），不调 reclaim_hand。
@@ -6265,6 +6399,8 @@ func reroll_board(state: Dictionary, rng: Callable) -> Dictionary:
 		events.append({"type": "reroll"})
 		if paid:
 			state.roundNotes.append({"type": "event", "text": "🎲 付费加转：评价分 -%s（本周第 %s 次）" % [to_fixed(EXTRA_SPIN_REVIEW_COST, 0), str(int(state.paidSpinsThisWeek))], "tone": "info"})
+		# V14 T3 列条纹重排：软内容重摇后归类回位（联动判定按新布局邻接）
+		_zone_relayout(state, events, note0)
 		# B36/V11 M1+M4：转一定次数后，盘上组合联动产生持久物候选（方法/习惯/评价分 3 选 1）
 		_check_link_pick(state, events)
 	else:

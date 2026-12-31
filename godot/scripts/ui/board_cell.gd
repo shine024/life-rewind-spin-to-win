@@ -98,6 +98,13 @@ func _redraw() -> void:
 		bg = Color(str(t.get("question_bg" if kind == "question" else ("cell_bg" if kind == "behavior" else "empty_bg"), t.get("cell_bg"))))
 		border = Color(str(t.get("border", th.THEMES["junior"].get("border"))))
 		ink_override = Color(str(t.get("ink", th.THEMES["junior"].get("ink"))))
+	# V14 T3 列条纹分区提示：时间列（第 2/4 列=课表/考题槽）微偏暖金、其他列原纸色——
+	# 分类分区一眼可辨（非考试主题态才叠；越淡越好，不打架格类色）
+	elif th == null:
+		if idx % 5 == 1 or idx % 5 == 3:
+			bg = bg.lerp(Color("e6d9ae"), 0.30)
+		else:
+			bg = bg.lerp(Color("dfe8d2"), 0.16)
 	is_empty = flat
 	cell_style.bg_color = bg
 	base_border = border
