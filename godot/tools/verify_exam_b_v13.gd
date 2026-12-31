@@ -341,9 +341,9 @@ func _e6_draft_guess() -> void:
 	check(bool(a.get("solved")) and absf(float(a.get("gain", 0.0)) - float(a.get("raw", 0.0))) < 0.5, "E6 蒙题不作用已解题（确定性层不适用蒙）")
 
 
-# E7 判卷补偿 ×1.25：mock 全成功裸题 gain == 1.25×同参数无补偿 raw（接线断言；期望守恒 ±5% 留批 3 复测）
+# E7 判卷补偿锚：mock 全成功裸题 gain == 补偿×同参数无补偿 raw（接线断言；批 3 数值校准 1.25→2.5——B 档 answer 卡限量解题结构折损补偿，见 docs/v13_batch3_balance_report.md 旋钮表）
 func _e7_compensation() -> void:
-	check(absf(float(F.EXAM_B_COMPENSATION) - 1.25) < 1e-9, "E7 EXAM_B_COMPENSATION==1.25 接线")
+	check(absf(float(F.EXAM_B_COMPENSATION) - 2.5) < 1e-9, "E7 EXAM_B_COMPENSATION==2.5 接线（批 3 校准值锚）")
 	var s := exam_state()
 	s.exp.chinese = 730.0
 	put_behavior(s, single_q_adj(s, 6), "answer")

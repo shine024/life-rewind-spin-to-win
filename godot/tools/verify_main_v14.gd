@@ -250,6 +250,15 @@ func _initialize() -> void:
 				break
 		if picked == null or not picked.get("selected"):
 			fails.append("点击行为格后没有选中态")
+		# V12 批 2 适配：冲动卡自动弹层（日摇 35% 入手）会以 FLOW 弹层身份拦结算主按钮——
+		# 与玩家路径同构：先应对冲动卡（首个选项，循环兜连续弹）再结算
+		# （批 3 登记：678e4e3 组合态预存在回归的测试面修复，零引擎改动）
+		var impulse_layer := main.get_node_or_null("ImpulseLayer") as Control
+		var impulse_guard := 0
+		while impulse_layer != null and impulse_layer.visible and impulse_guard < 3:
+			impulse_guard += 1
+			G.choose_impulse(0)
+			await process_frame
 		week_btn.pressed.emit()
 		if picked != null and picked.get("selected"):
 			fails.append("结算后行为格仍处于选中态")

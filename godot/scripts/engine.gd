@@ -15,13 +15,13 @@ const SP_PER_EXP := 1.4 # B27 平衡批：2.0→1.4——SP 产出乘区收紧�
 const EXAM_ROUNDS := 6
 const SHOP_EVERY := 4
 const WEEK_EVENT_RATE := 0.35
-const NEG_EVENT_RATE := 0.15
+const NEG_EVENT_RATE := 0.30 # 批 3：0.15→0.30（burnout/负面供给方向面；实测对 sim 负卡落盘频率无效，登记报告 §5.2，值保留）
 const PREP_MAX := 20.0
 const PREP_SPRINT_COST := 3.0
 const DRAW_FREE_PER_WEEK := 3 # V11 R11-6：每周免费定向抽取 3 次
 const DRAW_PRICE := 30 # B27 平衡批：20→30——晚期消费口（抽取/重摇单价上调，积压积分转化为实际消耗）
 const BOSS_MATH_WEIGHT := 2.0 # 期末 Boss：数学题刷新权重 ×2
-const EXAM_STAKES := {"gaokao": 0.75, "zhongkao": 0.435} # B27 平衡批：大考难度系数（中考 0.435≈现实普高分流率→落榜复起链=comeback/relapse 活性；高考 0.75→普通本科/国际/落榜三带全开；smart 高位不受影响）
+const EXAM_STAKES := {"gaokao": 0.98, "zhongkao": 0.65} # 批 3 终态：gaokao 0.75→0.98（B 档 answer 卡限量解题折损补偿 ×1.31+985 带回位；random 国际带扩容接 ordinary 流量）；zhongkao 0.435→0.65（批 2 B 档中考 raw 塌方致系统性留级 smart 97%/random 33%，回 V11 留级带 0.00-0.07+保复起链活性）
 const OUTER_SLOTS := 12
 const DAILY_PLAY_CELLS := 3
 const OFFER_COUNT := 3
@@ -202,8 +202,8 @@ const HABIT_METHOD_LINK := { # §15.2.4C 习惯→亲和方法映射（首批草
 }
 const HABIT_ABSORB_GAIN := { # §15.2.4D 吸收格基值（守恒换算：原 habit_fx 全局乘区退役→格产 flat；锚=Lv2 每日型习惯每日产 2 格×基值≈V11 habit_fx 日等效 ×4-5% 量级；批 3 校准旋钮）
 	"listen": {"exp": 1.2, "subj": []}, # 专注听讲：全科均摊（当期在修科）
-	"homework": {"exp": 1.5, "subj": ["chinese", "math", "english"]}, # 今日事今日毕：核心科
-	"handup": {"exp": 1.2, "subj": ["math"], "think": 0.15},
+	"homework": {"exp": 3.0, "subj": ["chinese", "math", "english"]}, # 批 3：1.5→3.0（核心科同步） # 今日事今日毕：核心科
+	"handup": {"exp": 6.0, "subj": ["math"], "think": 0.15}, # 批 3：1.2→6.0（数学主供给；批 2 锚「≈V11 habit_fx 日等效 ×4-5%」自标校准旋钮）
 	"sleep": {"stats": {"stamina": 0.5, "stress": -0.5}, "subj": []}, # 状态类：吸收=作息占满空白
 	"notes": {"exp": 1.2, "subj": []},
 	"morning": {"exp": 1.5, "subj": ["chinese", "english"]}, # 晨读：语英
@@ -215,7 +215,7 @@ const HABIT_ABSORB_GAIN := { # §15.2.4D 吸收格基值（守恒换算：原 ha
 	"nap": {"stats": {"brain": 0.5, "mood": 0.3}, "subj": []},
 	"digitalDetox": {"stats": {"efficiency": 0.8}, "subj": []}, # 周题型大卡
 }
-const HABIT_ABSORB_ADJ := 0.2 # 吸收格邻接加成/格（关联科邻接课时；behavior_interactions 既有 0.2×tier 同源）
+const HABIT_ABSORB_ADJ := 0.5 # 吸收格邻接加成/格（关联科邻接课时；behavior_interactions 既有 0.2×tier 同源）——批 3：0.2→0.5（数学 A 级供给缺口二次杠杆，顶尖 req 门 math A；单科 A 仍不可达见报告 §5.1）
 const WEEKLY_HABIT_GRACE := 3 # 周题型保底：连续 3 天未出→下次必出（§15.1.1 #4 念头池保底权重）
 const WEEKLY_HABIT_RATE := 0.35 # 周题型每日产出判定率（随机分布周内+保底）
 const BLANK_CELLS := 5 # §15.2.1 日盘空白时间格（习惯作用空间；无冲动日 +1 保持 25 格恒定）
@@ -267,7 +267,16 @@ const DAY_REACTIONS := [ # T2.7 日级同线反应专表（零 rng 评估器 _da
 	{"id": "vigorAbsorb", "cond": "state:vigor|absorb:any", "text": "✨ 状态好，连惯性都在加速", "tone": "gain"},
 	{"id": "tiredAbsorb", "cond": "state:tired|absorb:any", "text": "😴 累归累，惯性还在转", "tone": "info"},
 ]
-const EXAM_B_COMPENSATION := 1.25 # §15.11.5 判卷补偿（raw 乘区；真 rng 期望≈V11 基线，批 3 校准；mock 全成功=×1.25 量级守恒锚 E7）
+const EXAM_B_COMPENSATION := 2.5 # §15.11.5 判卷补偿（raw 乘区；批 3 校准 1.25→2.5：B 档 answer 卡限量解题的未解×0.25/失败×0.3 结构折损补偿——原「mock 全成功=×1.25 守恒锚」未反映解题率折损，实证中考塌方 97% 留级；值锚 E7 同步）
+const EXAM_CONFIRM_P_BASE := 0.55 # 批 3 提取自行内字面量（三处同式：B 档确认/期末/月考判卷）；纯提取零行为变化，T3.2 单变量开关位
+const EXAM_CONFIRM_P_SLOPE := 0.35 # p_确认 斜率（K/100 权重）——批 3 P3 试 0.45 实测 K 中端全升反压 smart，回锚
+const EXAM_CONFIRM_P_FLOOR := 0.30 # p_确认 下限
+const EXAM_CONFIRM_P_CEIL := 0.95 # p_确认 上限
+const JUDGE_SCORE_GATE := 90.0 # 批 3 提取自行内字面量（B37 92→90 门值常量化）；值终态保 90（P11/P12 实测 92 门在 V13 supply avg≈88.5 分布下 ordinary 洪水 81.8%——judge/ordinary 双门 Pareto 前沿=90，剩余超门登记报告 §5.3）
+const PERFECT_ACAD_GATE := 75.0 # 批 3 提取（perfect 学力门，B27 40→B37 45 的现值）——终态 45→75（V13 学力通胀 avg 69 下 45 门全过、perfect 纹理失稀缺；gao 0.98 国际带扩容后 75 门拦 random perfect→≤5 纹理带）
+const PERFECT_HABIT_GATE := 5.0 # 批 3 提取（perfect 习惯门，值不动）
+const PERFECT_STRESS_GATE := 70.0 # 批 3 提取（perfect 压力门，值不动）
+const PERFECT_MOOD_GATE := 50.0 # 批 3 提取（perfect 心情门，值不动）
 const EXAM_GUESS_MODE := "B" # C 档接口预留：改 "C"=蒙题百分比制（×(K/100)，EXAM_ROUNDS 改函数同批二期）
 const EXAM_SNAP_K_SCALE := 7.3 # §15.11.5 知识条换算 K=min(100, exp/7.3)（S 线 730→100）
 const EXAM_COST := { # §15.11.5 行为消耗表（体力=真实 stats；逻辑/知识=考试局内条不动长期资产）
@@ -5018,7 +5027,7 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 			# 已解题：确定性 roll（p_确认=0.55+0.35×(K/100)−0.10×难度档+0.15×检查递进−0.10×紧张，clamp 0.30-0.95）
 			var k_now: float = maxf(0.0, float(k_avail.get(q.subject, 0.0)))
 			var diff_tier := maxf(0.0, float(_exam_diff_tier(q)) - qm.diffDown)
-			confirm_p = clampf(0.55 + 0.35 * k_now / 100.0 - 0.10 * diff_tier + 0.15 * qm.checkN - (0.10 if qm.nervous else 0.0), 0.30, 0.95)
+			confirm_p = clampf(EXAM_CONFIRM_P_BASE + EXAM_CONFIRM_P_SLOPE * k_now / 100.0 - 0.10 * diff_tier + 0.15 * qm.checkN - (0.10 if qm.nervous else 0.0), EXAM_CONFIRM_P_FLOOR, EXAM_CONFIRM_P_CEIL)
 			confirm_ok = float(rng.call()) < confirm_p # roll 全走注入 rng（mock 必成功=存量判定链零重写）
 			gain = r1(raw if confirm_ok else raw * 0.3) # 成功全额 / 失败 ×0.3 部分分（做完了但没做对）
 		else:
@@ -5612,7 +5621,7 @@ func _exam_day_judge(state: Dictionary, rng: Callable, events: Array) -> void:
 			continue
 		# 批 2 B 档（§15.11.5）：月考判卷换 p_确认 公式（K=该科 exp/7.3 快照；难度档 0；roll 走注入 rng 可 mock——存量判定链零重写）
 		var k_snap := minf(100.0, float(state.exp.get(subject, 0.0)) / EXAM_SNAP_K_SCALE)
-		var hit: bool = float(rng.call()) < clampf(0.55 + 0.35 * k_snap / 100.0, 0.30, 0.95)
+		var hit: bool = float(rng.call()) < clampf(EXAM_CONFIRM_P_BASE + EXAM_CONFIRM_P_SLOPE * k_snap / 100.0, EXAM_CONFIRM_P_FLOOR, EXAM_CONFIRM_P_CEIL)
 		if hit:
 			hit_n += 1
 			state.exp[subject] = r1(float(state.exp.get(subject, 0.0)) + 1.0)
@@ -5671,7 +5680,7 @@ func _exam_day_judge(state: Dictionary, rng: Callable, events: Array) -> void:
 					continue
 				# 批 2 B 档：期末/分班考判卷换 p_确认 公式（K=该科 exp/7.3 快照；roll 走注入 rng 可 mock——mock 必成功判定链语义不变）
 				var k_snap2 := minf(100.0, float(state.exp.get(subj, 0.0)) / EXAM_SNAP_K_SCALE)
-				var hit_p: float = clampf(0.55 + 0.35 * k_snap2 / 100.0, 0.30, 0.95)
+				var hit_p: float = clampf(EXAM_CONFIRM_P_BASE + EXAM_CONFIRM_P_SLOPE * k_snap2 / 100.0, EXAM_CONFIRM_P_FLOOR, EXAM_CONFIRM_P_CEIL)
 				if rng.call() < hit_p:
 					state.finalScores[subj] = r1(float(_or0(state.finalScores.get(subj))) + per_q)
 				if not state.finalSubjects.has(subj):
@@ -7058,17 +7067,17 @@ func compute_academic(state: Dictionary) -> float:
 
 
 func compute_life_score(state: Dictionary, uni_rank) -> float:
-	var uni_w_table := [0.0, 22.0, 32.0, 38.0, 40.0] # B27 平衡批：985 36→38、重点 30→32（lifeScore 上探，judge 通道活性）
+	var uni_w_table := [0.0, 22.0, 32.0, 38.0, 40.0] # B27 平衡批：985 36→38、重点 30→32（批 3 P12 试 37.5 回撤保 38）
 	var uni_w: float = _or(uni_w_table[int(clamp(_or0(uni_rank), 0.0, 4.0))], 20.0)
 	var academic := compute_academic(state)
 	var habit_n: float = float(state.get("habits", []).size())
 	var pers: Array = get_personalities(state).map(func(p): return p.id)
-	var pers_match := 80.0 if pers.has("balanced") else (60.0 if not pers.is_empty() else 30.0)
+	var pers_match := 80.0 if pers.has("balanced") else (60.0 if not pers.is_empty() else 30.0) # 批 3：60 保持（P12 试 58 回撤）
 	var neg_n: float = float(state.get("negativeHabits", []).size())
 	var neg_penalty: float = clamp(neg_n * 20.0, 0.0, 60.0)
 	var track: Array = state.get("track") if state.get("track") is Array else []
 	var track_match := 100.0 if track.size() == 3 else 40.0
-	return clamp(js_round(uni_w + academic * 0.28 + habit_n * 1.5 + pers_match * 0.1 + (100.0 - neg_penalty) * 0.1 + track_match * 0.05), 0.0, 100.0) # B27 平衡批：习惯权重 1.3→1.5
+	return clamp(js_round(uni_w + academic * 0.24 + habit_n * 0.8 + pers_match * 0.1 + (100.0 - neg_penalty) * 0.1 + track_match * 0.05), 0.0, 100.0) # 批 3 clamp 洪峰回调：academic 0.28→0.24、habit 1.5→0.8（B27 1.3→1.5 回调；habit_n 12 通胀主源）
 
 
 func compute_ending(state: Dictionary, meta) -> Dictionary:
@@ -7091,7 +7100,7 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 	var healthy: bool = float(state.stats.stress) <= 60.0 and float(state.stats.mood) >= 50.0 and (not state.get("hobbies", []).is_empty() or float(_or0(state_counters.get("classBond"))) >= 3.0) # B27 平衡批：压力门 50→60、心情门 55→50（健康档/小确幸供血；probe 钉的基底 stress30/mood70 仍远在线内）
 	var mindset: String = "burnout" if burnout_ever else ("healthy" if healthy else "struggle")
 	var life_score: float = compute_life_score(state, uni.get("rank"))
-	life_score = clampf(life_score + (10.0 if mindset == "healthy" else (-10.0 if mindset == "burnout" else 0.0)), 0.0, 100.0) # B27 平衡批：心态修正 ±8→±10
+	life_score = clampf(life_score + (6.0 if mindset == "healthy" else (-6.0 if mindset == "burnout" else 0.0)), 0.0, 100.0) # 批 3：B27 ±8→±10 回调 ±6（clamp 洪峰回调）
 	var high_runs: float = _or0(m.get("highUniRuns")) + (1.0 if _or0(uni.get("rank")) >= 3.0 else 0.0)
 	var retained_n: float = max(_or0(state.get("retainedThisLife")), _or0(m.get("retainedThisLife")))
 	# B27 平衡批：逆袭候选（schoolJump/留级复起/补考保底爬升）完全豁免单世判官门——V12 设计本意「留级仍上重点=单世逆袭」，
@@ -7110,9 +7119,9 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 		id = "relapse"
 	elif mindset == "healthy" and uni.get("id") == "u_putong" and habit_n >= 4.0:
 		id = "smallJoy" # 小确幸（普通+健康）
-	elif not comeback_candidate and (high_runs >= 2.0 or ((uni.get("id") != "u_top" and uni.get("id") != "u_intl") and life_score >= 90.0)): # B37 再平衡 92→90：V11 lifeScore 分布下移（smart avg 87.5 vs B27 中位 93），92 门脱靶→ordinary 洪水主源=90-92 分带 985 局；同旋钮数值再校准
+	elif not comeback_candidate and (high_runs >= 2.0 or ((uni.get("id") != "u_top" and uni.get("id") != "u_intl") and life_score >= JUDGE_SCORE_GATE)): # B37 再平衡 92→90：V11 lifeScore 分布下移（smart avg 87.5 vs B27 中位 93），92 门脱靶→ordinary 洪水主源=90-92 分带 985 局；同旋钮数值再校准
 		id = "judge" # B27 平衡批：单世高分门 95→92；逆袭候选完全豁免（comeback 出口）、顶尖/国际局单世完全豁免（perfect/intl 出口，judge 仅认多世 high_runs）——判官不抢功（V11 按上下文取门先例；smart 中位 lifeScore≈93）
-	elif (uni.get("id") == "u_top" or uni.get("id") == "u_intl") and academic >= 45.0 and habit_n >= 5.0 and float(state.stats.stress) < 70.0 and float(state.stats.mood) >= 50.0: # B37 再平衡 学力门 40→45：V11 保底/评价分学力通胀下 40 门脱靶（perfect 合并 17% vs B27 3.5%）——满分回归稀缺纹理；失配者落 intl 既有出口
+	elif (uni.get("id") == "u_top" or uni.get("id") == "u_intl") and academic >= PERFECT_ACAD_GATE and habit_n >= PERFECT_HABIT_GATE and float(state.stats.stress) < PERFECT_STRESS_GATE and float(state.stats.mood) >= PERFECT_MOOD_GATE: # B37 再平衡 学力门 40→45：V11 保底/评价分学力通胀下 40 门脱靶（perfect 合并 17% vs B27 3.5%）——满分回归稀缺纹理；失配者落 intl 既有出口
 		id = "perfect" # B27 平衡批：完美档校准 66/5/60/50→40/5/<70/≥50（学力/压力门放宽；习惯门保持）
 	elif uni.get("id") == "u_intl" and level_of_exp(state.exp.get("english")) >= 2 and not state.get("hobbies", []).is_empty(): # B27 平衡批：英语门 C 档(3)→B 档(2)（国际带变窄后结局口径同步；档位 req 本身 data 不动）
 		id = "intl"

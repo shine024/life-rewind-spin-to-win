@@ -217,11 +217,12 @@ func _report(score: int) -> bool:
 	var created: Dictionary = G.F.create_run(G.meta, G.rng)
 	G.state = created.state
 	var s: Dictionary = G.state
-	# With this tier and no habits/personalities, academic 25/22 gives a healthy 75/74.
+	# 批 3 适配：B27 心态修正 ±10→±6 + lifeScore 权重校准（academic×0.24/habit×0.8）后，
+	# 原 fixture（th50/lg33→academic 25/22）给出 70/69 低于资格线 75——换 thinking/logic 输入重造 75/74 边界。
 	for subject in s.exp:
 		s.exp[subject] = 0.0
-	s.thinking = 50.0 if score == 75 else 40.0
-	s.logic = 33.0
+	s.thinking = 53.0 if score == 75 else 40.0
+	s.logic = 100.0
 	s.habits = []
 	s.hobbies = []
 	s.negativeHabits = []
