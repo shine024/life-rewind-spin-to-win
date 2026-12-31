@@ -213,6 +213,24 @@ func _initialize() -> void:
 	if main.get_node_or_null("BottomDock") != null:
 		fails.append("BottomDock 应退役（V14 无独立底栏）")
 
+	# V13 批 2 遗留适配：冲动盲盒（35% rng，D1 seed 1234 命中）弹出 ImpulseLayer ∈ FLOW_LAYERS →
+	# _can_use_week_action 被弹层拦死、结算簇 5 FAIL——先按真实按钮路径应对冲动卡（选项 0）
+	var imp_layer: Control = main.get_node_or_null("ImpulseLayer")
+	if imp_layer != null and imp_layer.visible:
+		var imp_btn: Button = null
+		for c in (imp_layer.get_meta("menu") as Control).get_children():
+			if c is Button:
+				imp_btn = c
+				break
+		if imp_btn == null:
+			fails.append("冲动卡弹层无选项按钮")
+		else:
+			imp_btn.pressed.emit()
+			await process_frame
+			if imp_layer.visible:
+				fails.append("冲动卡应对后 ImpulseLayer 未关闭")
+			else:
+				print("PASS  冲动卡应对：ImpulseLayer 弹出 → 选项 0 处置（真实按钮路径）")
 	# 验证主按钮路径，而不是直接调用引擎。
 	var ro_label: Label = bw.get_meta("readout", null) if bw != null else null
 	_check_readout_width(ro_label, fails)
