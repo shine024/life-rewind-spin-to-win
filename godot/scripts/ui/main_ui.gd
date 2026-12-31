@@ -347,6 +347,8 @@ func _build_top(top: Control) -> void:
 	hb.add_child(vsep)
 	# 状态胶囊（思考/逻辑/准备）+ 资源胶囊（积分/评价分）——B36/V11 M3：评价分 = 日常表现货币（商城大件+付费加转）
 	var sub_lbls: Array = []
+	# 顶栏右侧留出弹性空间
+	var spacer := Control.new()
 	var sub_names := ["思考", "逻辑", "准备", "积分", "评价分"]
 	for i in range(5):
 		var cfg: Array = [["🤔", false], ["🧩", false], ["🎒", false], ["💰", true], ["⭐", true]][i]
@@ -354,7 +356,10 @@ func _build_top(top: Control) -> void:
 		var sb := _pill(hb, str(cfg[0]), cfg[1], _icon_tex("stats", icon_ids[i]))
 		sb.panel.tooltip_text = sub_names[i]
 		sub_lbls.append(sb.num)
-	var spacer := Control.new()
+	# V14 T9：幸运值独立胶囊（随机事件/考试黑马概率的可见状态）
+	var luck_pill := _pill(hb, "🍀", true, _icon_tex("stats", "luck"))
+	luck_pill.panel.tooltip_text = "幸运值：影响随机事件与意外转机"
+	top.set_meta("luck_lbl", luck_pill.num)
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(spacer)
 	# V14 T5：学段目标链胶囊——「现在为什么努力」常驻顶栏（点击看玩法说明；文案 _refresh 按学段刷）
@@ -4565,6 +4570,9 @@ func _refresh() -> void:
 	(sub_lbls[0] as Label).text = str(int(s.get("thinking", 0)))
 	(sub_lbls[1] as Label).text = str(int(s.get("logic", 0)))
 	(sub_lbls[2] as Label).text = "%d/20" % int(s.get("prep", 0))
+	var luck_lbl: Label = top.get_meta("luck_lbl", null)
+	if luck_lbl != null:
+		luck_lbl.text = str(int(float(s.get("luck", 50.0))))
 	# 右栏
 	var right := $Supervision
 	# V13 修复批 B 项：考试态（phase=exam）右栏=考试统计面板独占（V4「答题池+三能量条被 chips 挤出」根治：

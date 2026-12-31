@@ -2158,11 +2158,13 @@ func pick_week_event(state: Dictionary, rng: Callable):
 		all_neg.append(e)
 	for ev in all_neg:
 		var rate: float = _or(ev.get("rate"), NEG_EVENT_RATE)
+		var luck: float = clampf(float(state.get("luck", 50.0)), 0.0, 100.0)
+		rate *= 1.15 - luck * 0.003
 		if _week_cond_met(ev, state) and rng.call() < rate:
 			if ev.get("once") != null:
 				era_mark(state, str(ev.get("once")))
 			return ev
-	if rng.call() < WEEK_EVENT_RATE:
+	if rng.call() < WEEK_EVENT_RATE * (0.85 + clampf(float(state.get("luck", 50.0)), 0.0, 100.0) * 0.003):
 		var pool := WEEK_EVENTS.duplicate()
 		for ev in EXTRA_WEEK_EVENTS:
 			if _week_cond_met(ev, state):
@@ -2719,6 +2721,8 @@ func setup_day(state: Dictionary, rng: Callable) -> Array:
 			state.roundNotes.append({"type": "event", "text": "✏️ 复习日：期末临近，照常上课（复习周）", "tone": "info"})
 	# V14 T3 列条纹重排（三日型汇合点）：吸收/冲动 pass 已落卡——cardSource/notes 引用随格重映射
 	_zone_relayout(state, events, note0)
+	# V14 T9：幸运值只做轻微日波动，所有随机仍走注入 rng；不改变既有经验守恒
+	state.luck = clamp(r1(float(state.get("luck", 50.0)) + (float(rng.call()) - 0.5) * 6.0), 0.0, 100.0)
 	state.settled = false
 	state.lastSummary = null
 	state.lastSteps = null
@@ -5557,6 +5561,37 @@ func apply_daily_day(state: Dictionary, summary: Dictionary) -> void:
 	var sd: Dictionary = summary.get("statDelta") if summary.get("statDelta") is Dictionary else {}
 	for k in STAT_KEYS:
 		state.stats[k] = clamp(r1(float(state.stats[k]) + float(_or0(sd.get(k)))), 0.0, 100.0)
+	# V14 T8：心理侧写随真实行为轻量更新（不参与既有经验公式；只影响后续文案/结局轴）
+	var vals: Dictionary = state.get("values") if state.get("values") is Dictionary else {"achievement": 50.0, "freedom": 50.0, "connection": 50.0}
+	var study_n := 0
+	var play_n := 0
+	var social_n := 0
+	for i in v2_behavior_cells(state):
+		var b = state.board[i].get("behavior")
+		if b == null:
+			continue
+		var bid := str(b.get("id", ""))
+		if ["listen", "notes", "homework", "review", "answer"].has(bid):
+			study_n += 1
+		if ["play", "hobbyact", "sleep", "sports"].has(bid):
+			play_n += 1
+		if ["handup", "chatBeh", "help"].has(bid):
+			social_n += 1
+	vals.achievement = clamp(r1(float(vals.get("achievement", 50.0)) + study_n * 0.4 - maxf(0.0, float(state.stats.stress) - 70.0) * 0.05), 0.0, 100.0)
+	vals.freedom = clamp(r1(float(vals.get("freedom", 50.0)) + play_n * 0.5 - study_n * 0.1), 0.0, 100.0)
+	vals.connection = clamp(r1(float(vals.get("connection", 50.0)) + social_n * 0.6), 0.0, 100.0)
+	state.values = vals
+	var mood := float(state.stats.get("mood", 50.0))
+	var stress := float(state.stats.get("stress", 50.0))
+	state.happiness = clamp(r1(float(state.get("happiness", 50.0)) + (mood - 50.0) * 0.04 - (stress - 50.0) * 0.03 + play_n * 0.2), 0.0, 100.0)
+	if float(vals.get("achievement", 50.0)) >= 65.0 and float(vals.get("connection", 50.0)) >= 60.0:
+		state.selfId = "既努力又有人陪的我"
+	elif float(vals.get("achievement", 50.0)) >= 65.0:
+		state.selfId = "一步一步变强的我"
+	elif float(vals.get("freedom", 50.0)) >= 65.0:
+		state.selfId = "按自己的节奏生活的我"
+	else:
+		state.selfId = "还在探索自己的我"
 
 
 ## V12：周结流程应用（apply_daily 的周级子集；V12 主链用本函数——数值类 exp/sp/thinking/逻辑/状态由天结按摊派
@@ -7669,6 +7704,15 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		},
 		"thinking": clamp(r1(_num(m.get("thinking"))), 0.0, 100.0),
 		"logic": clamp(r1(_num(m.get("logic"))), 0.0, 100.0),
+		# V14 T8/T9：心理与幸运基础状态（旧档缺键时按默认值补齐；不影响既有数值引擎）
+		"selfId": str(m.get("selfId", "探索中的我")),
+		"values": {
+			"achievement": clamp(r1(_num((m.get("values") as Dictionary).get("achievement", 50.0)) if m.get("values") is Dictionary else 50.0), 0.0, 100.0),
+			"freedom": clamp(r1(_num((m.get("values") as Dictionary).get("freedom", 50.0)) if m.get("values") is Dictionary else 50.0), 0.0, 100.0),
+			"connection": clamp(r1(_num((m.get("values") as Dictionary).get("connection", 50.0)) if m.get("values") is Dictionary else 50.0), 0.0, 100.0),
+		},
+		"happiness": clamp(r1(_num(m.get("happiness", 50.0))), 0.0, 100.0),
+		"luck": clamp(r1(_num(m.get("luck", 50.0))), 0.0, 100.0),
 		"logics": logics_out,
 		"sp": 0.0,
 		"review": 0.0, # B36/V11：日常评价分（apply_meta_to_state 从 meta 带入）
