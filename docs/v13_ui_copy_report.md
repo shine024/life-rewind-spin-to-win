@@ -1,4 +1,4 @@
-# V13 HUD 文案换皮批报告(周→天口径)
+# V13 HUD 文案换皮批报告(周→天口径,含扩令:全库周口径清零)
 
 批次:V13 主界面操作文案批(制作人令:只换文案与读常量,零引擎/零平衡/零结构)
 分支:`shine024/ui-copy`(基座=main 重写后 `0f21360`,内容与 b55f70f 零差异)
@@ -123,14 +123,69 @@
 
 拉杆 tooltip 为悬停渲染,无法离屏截帧,以上述属性读取为目检证据;其余四件(顶栏/旁白条/周事件卡/读数窗)窗口截图与字符串双证。
 
+## 5b. 全库周口径清点(扩令批,`6264a44`)
+
+主控基线:godot/ 下匹配 `本周|每周|下一周|周薪|周任务|周事件` 共 194 处/14 文件。逐处三档清单如下(引擎真周机制核对依据见 §1 表)。
+
+### 已换(玩家可见且引擎已日化)
+
+| 文件:行 | 旧 | 新 | 依据 |
+| --- | --- | --- | --- |
+| `engine.gd:2330` place_hand_card | `本周已结算` | `今天已结算` | settled 门=天结(5506) |
+| `engine.gd:2379` redraw_hand | `本周已经结算` | `今天已经结算` | 同上;redraw 消耗 rerollsThisDay 已日化 |
+| `engine.gd:6067` use_sprint_card | `本周已结算,请下周再用` | `今天已结算,请明天再用` | settled 门=天结;考试 6 天连打,次日用=下一考试天 |
+| `engine.gd:6127` use_prep_sprint | `本周已结算,请下周再用` | `今天已结算,请明天再用` | 同上 |
+| `engine.gd:6146` use_lock_ticket | `本周已经结算` | `今天已经结算` | settled 门=天结 |
+| `engine.gd:6184` reroll_board | `本周已经结算` | `今天已经结算` | settled 门=天结 |
+| `engine.gd:6200` 加转失败串 | `没有加转次数了:本周免费 1 次 → …` | `今天免费 1 次 → …`(cap_txt「本周付费上限」保周) | rerollsThisDay 日化;paidSpinsThisWeek 真周 |
+| `engine.gd:6274` linkPick 选项卡 | `(本周内选择;未选默认第一项)` | `(今天内选择;未选默认第一项)` | 兜底挪 settle_day(5512-5514 天结静默选 0),选择窗=今天 |
+| `engine.gd:6187/6200` 注释 2 处 | `免费 1 次/周` | `免费 1 次/天(V12 §7.4 日化)` | 过时注释同步 |
+| `items.json:26` rerollcore | `触出口:每周重摇次数 +1` | `触出口:每天重摇次数 +1` | rerollBonus 进 rerollsThisDay 日重置(2656)——原 desc 已失真 |
+| `items.json:96` reroll 券 | `本周结算前重新摇一次盘面` | `今天结算前重新摇一次盘面` | 天结后 reroll_board 拒(6184) |
+| `items.json:104` sprint 卡 | `考试中:本周指定单科基础分 ×1.2` | `考试中:指定单科基础分 ×1.2` | 考试=天族连打,「本周」误导;无每场 gate 故不加声明(核实 6063-6075) |
+| `main_ui.gd` §2 全部 14 条 | 周口径操作文案 | 天口径(含周结落点) | 主批 `1e4cdd5` |
+| `rules_builder.gd` §2/§6 3 条 | 每周循环/周回合/本周免费 | 天口径 | 主批 `1e4cdd5` |
+| `verify_main_v14.gd` 断言 5 处 | `结算本周/下一周/本周收益` | `结算今天/下一天/今日收益` | 主批+适配 `8d6d4dc` |
+| `verify_board_v11.gd:153/157` | `V5 本周存在系统副本`/`推进下一周成功` | `当天存在系统副本`/`推进下一天成功` | V5 场景实走天结+天推进 |
+| `verify_save.gd:71/105` 注释 | `走 3 周/推进下一周` | `走 3 天/推进下一天` | 实际循环=3×(天结+天推进) |
+
+### 保留+理由(引擎真周机制)
+
+| 类别 | 位置 | 理由 |
+| --- | --- | --- |
+| 周机制常量与注释 | `engine.gd:21/141/185/878/884/903/918/1247/2211/2596/2612/2714/2998/3829/3846/4206/4324/4352/4420/5294/5362/5390/5555/6149/6163/6230/6380/6444` 等 | settle_week/weekDays/WEEK_SCALE/周日喘息/锁定周级/习惯周扫描/装备周效果——机制本体 |
+| 周事件 desc(~30 处「本周…」) | `engine.gd:534-637` | 事件效果持续本周(周事件=周级抽卡),desc 属实 |
+| 任务 desc(~15 处「本周…」) | `engine.gd:334-352` | 方法/章目标/挑战=周扫描条件(accumulate 周级),desc 属实 |
+| roundNotes 周语义 | `:2438 住院`/`:2594 换座位`/`:2607 锁定`/`:5501/4444 prep`/`:5584 周薪`/`:6218 付费加转本周第 N 次` | 住院整周/seat 每事件一次/锁定周级/prep·周薪·付费计数=周结发放 |
+| 消耗品周效果文案 | `engine.gd:6687/6691/6703`(eyedrop/milk/timetape) | eyedropUsed/milkUsed/recipeFx=周翻键(5588-5595) |
+| 周事件选项兜底 | `engine.gd:2482`+`game.gd:135/141` | 周事件选项周内有效(linkPick 与之分流:兜底时点不同) |
+| `game.gd` 全部 8 处 | `:135/141/329/455/688/711/717/767` | 全为周事件机制/换课每周 1 次/轮换周标记——真周指称 |
+| `main_ui.gd` 全部保留清单 | §3 表 11 条 | 周事件卡/weeklyDraws/本周课表/周计数成就/周 fx 时长等 |
+| `habits.json` 7 处 | tierDescs/how | 习惯点亮=周扫描(accumulate_habits),「每周用一次…」属实 |
+| `methods.json` 5 处 | 五级阶梯/现实建议 | 周率(+0.5/周)/现实叙事/周任务 SP 加成——真周或非操作口径 |
+| `items.json` 7 处 | `:23/30/98/105/107/112/116` | lockclip 锁定周级/bookstand weekClears 周计数/questRefresh 任务周单/coffee 腺苷债周结/eyedrop·timetape 周翻键 |
+| verify 测试语义 | `verify_ui_flow:67/94/467`(周流程/一模周)/`verify_day_v13` D 门(周结测试)/其余 verify_* 周字样 | 纯周结测试语义或结构周指称,断言的是引擎真周行为 |
+| 一次性审计工具 | `_ui_audit.gd:231`/`_ui_audit3.gd:3/62`/`_pc_shot_play.gd:52` | 历史快照工具非验收链,登记不改 |
+
+### 范围外登记
+
+- **web 端未跟进 V13**(web/ 目录整体仍旧周制)——不在本批范围,未动,待主控排期。
+
+### 扩令批复验
+
+16/16 全绿(隔离 APPDATA):verify_config / save / content / achievements / board_v11(43/0) / edu_v12(46/0) / title / day_v13(63/0) / exam_b_v13(50/0) / ui_flow / full_life / legacy_save / main_v14(17 PASS) / theater_stage / secondary_ui / training_reincarnation。
+**full_life「未发生选校」改判**:上轮 FAIL 经基线复现+本轮重跑(选校 1 次+24 跳过全绿)确认=**非确定性 flaky**(节点资格 rng 波动),非确定性坏档、非本批引入。
+
 ## 6. 登记项(发现/遗留,均不在本批范围)
 
-1. **引擎侧周口径残留(零引擎纪律,未动)**:`engine.gd` 错误串仍周口径——`:5729 本周已经结算过了`/`:5747 请先结算本周`/`:6200 没有加转次数了:本周免费 1 次…`(拉杆失败经 `Game.last_error` 直显 UI,玩家可见)/`:6067/6127 本周已结算,请下周再用`/`:6152/6168 本周免费锁格(换课)已用(1 次/周)`(后两条本身属实:锁格换课确为周级)。UI 层同义提示已全部天口径,引擎串待引擎侧批次统一处理。
+1. ~~引擎侧周口径残留~~ **已收口(扩令批 6264a44)**:settled 门错误串 7 处/加转错误串/linkPick 选择窗已天口径;锁格换课「1 次/周」属真周保留。
 2. **免费加转「1 次/天」无引擎常量**:引擎 `rerollsThisDay = 1.0 + rerollBonus` 内联(`:2656/2708`),UI/指南的「1」无法读常量,维持字面量并双处注释登记;建议引擎批补 `FREE_REROLL_PER_DAY` 常量。
-3. **verify_full_life「未发生选校」预存在 FAIL**:基线 worktree 复现,2 世经留级链到结局但中考选校节点 0 次触发;非本批引入(本批零引擎)。
-4. **check-only 限制(预存在)**:`--check-only --script main_ui.gd` 报 `Identifier not found: Game`——该模式无 autoload,基线同报;`rules_builder/verify_main_v14` check-only 干净过;真实验收以 headless `--script` 全链为准。
-5. **`_ui_audit3.gd` 等一次性审计工具注释/期望仍引旧串**(非验收链,未动);`verify_save/verify_board_v11/_pc_shot_play` 注释含「下一周」字样,纯注释未改。
+3. ~~verify_full_life「未发生选校」预存在 FAIL~~ **改判 flaky(扩令批复验)**:基线复现 FAIL+本轮全绿(选校 1 次+24 跳过)=非确定性节点资格 rng 波动,非本批引入。
+4. **check-only 限制(预存在)**:`--check-only --script main_ui.gd` 报 `Identifier not found: Game`——该模式无 autoload,基线同报;`rules_builder/verify_main_v14/engine` check-only 干净过;真实验收以 headless `--script` 全链为准。
+5. **`_ui_audit3.gd` 等一次性审计工具注释/期望仍引旧串**(非验收链,未动)。
 6. **本批期间事件**:main 被历史重写 `b55f70f→0f21360`(同内容换 SHA),Orca checkpoint 回滚连带清掉过一次未提交工作树(已重打并改为小步提交);worktree 缺 `--import` 资源时 theater 帧报 ctex 加载错(补跑 `--headless --import` 后消失)。
+7. **sprint 卡 desc 语义核实**:引擎无每场 gate(6063-6075 仅消耗品数量+单活动 subject),desc 不加「每场一次」声明;prep 冲刺(准备度 3)有 examPrepUsed 每场门,两者勿混。
+8. **web 端未跟进 V13**(见 §5b 范围外)。
 
 ## 7. 停止点
 
