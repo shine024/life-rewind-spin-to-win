@@ -2086,6 +2086,10 @@ static func to_fixed(v, d: int) -> String:
 	var s := "%.*f" % [d, f]
 	return s
 
+# ============ V14 T1 显示整数化（主线只露心算整数；内部数值不动，仍走 r1/r2/to_fixed） ============
+static func fmt_i(v) -> String:
+	return str(int(js_round(float(v))))
+
 # ============ V10.2 年代层（eraNow 日历插值） ============
 static func era_range_of(stage_id: String) -> Dictionary:
 	match stage_id:
@@ -3562,7 +3566,7 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 				m_parts.append("🪜目标拆解×" + to_fixed(mubiao_mult, 2))
 			var m_txt := "、".join(m_parts)
 			cell_info[idx] = {
-				"title": "📝 自习课：在修科目各 +%s" % to_fixed(r1(per), 1),
+				"title": "📝 自习课：在修科目各 +%s" % fmt_i(per),
 				"text": "邻接：%s%s%s → 等效 ×%s" % ["、".join(tags) if not tags.is_empty() else "无", ("、" + m_txt) if m_txt else "", ("、习惯 ×%s" % to_fixed(b_mult, 2)) if b_mult != 1.0 else "", to_fixed(mult, 2)],
 				"tone": "gain", "type": "course", "subject": "self", "value": r1(per), "cellIdx": idx,
 			}
@@ -3722,7 +3726,7 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 				exclaim_count += 1.0
 			var tags: Array = beh_tags.call(idx, func(b): return b.id == "listen" or b.id == "notes" or b.id == "homework" or b.id == "daydream" or b.id == "roughhouse" or (b.id == "morning" and (course == "chinese" or course == "english")) or (b.id == "handup" and course == "math"))
 			cell_info[idx] = {
-				"title": "%s %s：%s经验 +%s" % [str(def.icon), str(def.name), str(SUBJECTS[course].name), to_fixed(r1(gain), 1)],
+				"title": "%s %s：%s经验 +%s" % [str(def.icon), str(def.name), str(SUBJECTS[course].name), fmt_i(gain)],
 				"text": "邻接：%s → 基础 %s × 等效 %s%s%s" % ["、".join(tags) if not tags.is_empty() else "无", str(base), to_fixed(tile_base / base if base else 1.0, 2), ("，方法 " + " ".join(m_parts)) if not m_parts.is_empty() else "", ("，习惯 ×" + to_fixed(habit_mult, 2)) if habit_mult != 1.0 else ""],
 				"tone": "gain" if gain > 0 else "info", "type": "course", "subject": course, "value": r1(gain), "cellIdx": idx,
 			}
@@ -4084,7 +4088,7 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 			else:
 				d_exp[subj_a] = r1(float(d_exp[subj_a]) + per)
 				subj_txt = str(SUBJECTS[subj_a].name)
-			absorb_lines.append("🃏 吸收：%s·%s → %s 经验 +%s（基值%s × 邻接%s × 联动%s%s）" % [h_name, subj_txt, subj_txt, to_fixed(per, 2), to_fixed(base_exp, 1), to_fixed(adj_mult, 2), to_fixed(lb, 2), " × 大卡%s" % to_fixed(WEEKLY_HABIT_DEPTH, 1) if weekly_mult != 1.0 else ""])
+			absorb_lines.append({"text": "🃏 吸收：%s·%s → %s 经验 +%s" % [h_name, subj_txt, subj_txt, fmt_i(per)], "detail": "基值%s × 邻接%s × 联动%s%s" % [to_fixed(base_exp, 1), to_fixed(adj_mult, 2), to_fixed(lb, 2), " × 大卡%s" % to_fixed(WEEKLY_HABIT_DEPTH, 1) if weekly_mult != 1.0 else ""]})
 		var stats_fx: Dictionary = gdef.get("stats", {}) if gdef.get("stats") is Dictionary else {}
 		for k in stats_fx:
 			if d_stat.has(k):
@@ -4092,7 +4096,7 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 		if gdef.get("think"):
 			d_think += float(gdef.think) * weekly_mult
 	for l2 in absorb_lines:
-		lines.append({"type": "absorb", "text": l2, "tone": "hobby"})
+		lines.append({"type": "absorb", "text": str(l2.get("text", "")), "detail": str(l2.get("detail", "")), "tone": "hobby"})
 	# V12 批 2 §15.1.2 冲动应对 fx 落账（当日乘区/flat；逐格语义简化为全科后处理——量级同源，登记报告）
 	var ifx_all = state.get("impulseFx")
 	var ifx: Dictionary = (ifx_all.get("fx", {}) if ifx_all is Dictionary and ifx_all.get("fx") is Dictionary else {})
@@ -4152,7 +4156,8 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 			parts.append("习惯 ×" + to_fixed(a.habitMult, 2))
 		if spring != 1.0:
 			parts.append("春游 ×" + to_fixed(spring, 2))
-		lines.append({"type": "course", "subject": cid, "value": r1(a.exp), "text": "%s %s×%s：%s → %s经验 +%s" % [str(COURSES[cid].icon), str(COURSES[cid].name), str(int(a.tiles)), "，".join(parts), str(SUBJECTS[cid].name), to_fixed(r1(a.exp), 1)], "tone": "gain"})
+		# V14 T1：主行只露整数收益；乘区链收进 detail（点开详看）
+		lines.append({"type": "course", "subject": cid, "value": r1(a.exp), "text": "%s %s×%s：%s经验 +%s" % [str(COURSES[cid].icon), str(COURSES[cid].name), str(int(a.tiles)), str(SUBJECTS[cid].name), fmt_i(a.exp)], "detail": "，".join(parts), "tone": "gain"})
 	var self_agg: Dictionary = agg.self
 	if self_agg.tiles > 0.0:
 		var parts: Array = ["属性 ×" + to_fixed(exp_mod, 2)]
@@ -4167,9 +4172,10 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 		var by_txt_parts: Array = []
 		var by_sum := 0.0
 		for sid in active_subjects:
-			by_txt_parts.append("%s +%s" % [str(SUBJECTS[sid].name), to_fixed(r1(self_agg.expBy.get(sid, 0.0)), 1)])
+			by_txt_parts.append("%s +%s" % [str(SUBJECTS[sid].name), fmt_i(self_agg.expBy.get(sid, 0.0))])
 			by_sum += r1(self_agg.expBy.get(sid, 0.0))
-		lines.append({"type": "course", "subject": "self", "value": r1(by_sum), "text": "📝 自习课×%s：%s（%s）" % [str(int(self_agg.tiles)), "、".join(by_txt_parts), "，".join(parts)], "tone": "gain"})
+		# V14 T1：主行整数；乘区链收 detail
+		lines.append({"type": "course", "subject": "self", "value": r1(by_sum), "text": "📝 自习课×%s：%s" % [str(int(self_agg.tiles)), "、".join(by_txt_parts)], "detail": "，".join(parts), "tone": "gain"})
 	var meeting_agg: Dictionary = agg.meeting
 	if meeting_agg.tiles > 0.0:
 		lines.append({"type": "course", "subject": "meeting", "value": 0.0, "text": "🧑‍🏫 班会课×%s：心情 +%s，压力 -%s" % [str(int(meeting_agg.tiles)), str(int(meeting_agg.tiles)), str(int(meeting_agg.tiles))], "tone": "stat"})
@@ -4185,11 +4191,11 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 		elif pid == "chat":
 			lines.append({"type": "negative", "text": "💬 闲聊×%s：心情 +%s，效率 -%s" % [str(int(n)), str(r1(n * 0.5)), str(r1(n * 0.5))], "tone": "bad"})
 		elif pid == "reading":
-			lines.append({"type": "replace", "text": "📚 阅读课外书×%s：语文经验 +%s，脑力 +%s" % [str(int(n)), to_fixed(r1(n * exp_mod), 1), str(r1(n * 0.5))], "tone": "gain"})
+			lines.append({"type": "replace", "text": "📚 阅读课外书×%s：语文经验 +%s，脑力 +%s" % [str(int(n)), fmt_i(n * exp_mod), str(r1(n * 0.5))], "tone": "gain"})
 		elif pid == "sports":
 			lines.append({"type": "replace", "text": "🏃 体育运动×%s：体力 +%s，效率 +%s，压力 -%s" % [str(int(n)), str(int(n)), str(int(n)), str(r1(n * 0.5))], "tone": "stat"})
 		elif pid == "grind":
-			lines.append({"type": "replace", "text": "💻 刷题机×%s：数学 +%s、英语 +%s，压力 +%s" % [str(int(n)), to_fixed(r1(n * exp_mod), 1), to_fixed(r1(n * exp_mod), 1), str(r1(n * 0.5))], "tone": "gain"})
+			lines.append({"type": "replace", "text": "💻 刷题机×%s：数学 +%s、英语 +%s，压力 +%s" % [str(int(n)), fmt_i(n * exp_mod), fmt_i(n * exp_mod), str(r1(n * 0.5))], "tone": "gain"})
 		elif pid == "hobbyact":
 			lines.append({"type": "replace", "text": "🎨 爱好活动×%s：心情 +%s，思考 +%s，积分 +%s" % [str(int(n)), str(int(n * 2)), str(r1(n * 0.5)), str(r1(n * 0.3))], "tone": "hobby"})
 	for b in placed:
@@ -4201,7 +4207,7 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 	if hobbies.has("sports"):
 		lines.append({"type": "habit", "text": "🏃 爱好·喜爱运动：体力 +0.5，压力 -0.5", "tone": "hobby"})
 	if hobbies.has("grind"):
-		lines.append({"type": "habit", "text": "🧠 爱好·习惯刷题：数学 +%s、英语 +%s，脑力 -0.3" % [to_fixed(r1(0.5 * exp_mod), 1), to_fixed(r1(0.5 * exp_mod), 1)], "tone": "hobby"})
+		lines.append({"type": "habit", "text": "🧠 爱好·习惯刷题：数学 +%s、英语 +%s，脑力 -0.3" % [fmt_i(0.5 * exp_mod), fmt_i(0.5 * exp_mod)], "tone": "hobby"})
 	if hobbies.has("hobby"):
 		lines.append({"type": "habit", "text": "🎨 爱好·有爱好：心情 +1，思考 +0.5", "tone": "hobby"})
 	for mm in state.get("methods", []):
@@ -4253,7 +4259,7 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 		review_gain = r1(2.0 + total_exp * 0.04
 			+ (1.0 if neg_placed_count == 0 else 0.0)
 			+ minf(2.0, float(exclaim_count) * 0.5))
-		lines.append({"type": "event", "text": "🎓 日常评价分 +%s（表现折算：基础 2 + 经验产出 + 零负向 +1 + 感叹号加成）" % to_fixed(review_gain, 1), "tone": "gain"})
+		lines.append({"type": "event", "text": "🎓 日常评价分 +%s（表现折算：基础 2 + 经验产出 + 零负向 +1 + 感叹号加成）" % fmt_i(review_gain), "tone": "gain"})
 	var neg_sp_mult := 0.95 if state.negativeHabits.has("chatter") else 1.0
 	var sp_gain: float = r1(total_exp * SP_PER_EXP * float(habit_fx.spMult) * neg_sp_mult * sp_event_mod * ebing_sp_base * _or(sch_bonus.get("spMult"), 1.0) * (1.05 if fam_items.has("phone") else 1.0) + sp_bonus)
 	var stat_delta := {"stamina": r1(d_stat.stamina), "brain": r1(d_stat.brain), "mood": r1(d_stat.mood), "stress": r1(d_stat.stress), "efficiency": r1(d_stat.efficiency)}
@@ -4851,7 +4857,7 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 					var m := 1.2 * 1.1 if q.id == "yingyong" else 1.2
 					q_map[qc].mult *= m
 					q_map[qc].reviewed = true
-					q_map[qc].notes.append("🔍审题×" + to_fixed(m, 2))
+					q_map[qc].notes.append("🔍审题×" + to_fixed(m, 1))
 				info.note = "邻接 %s 题，体力 -1" % str(affected.size())
 			else:
 				info.note = "体力不足，未能审题"
@@ -4953,7 +4959,7 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 					continue # 蒙题不作用于已解题（§15.11.5）
 				q_map[qc].mult *= 0.6
 				q_map[qc].guessed = true
-				q_map[qc].notes.append("🎲蒙题×0.60")
+				q_map[qc].notes.append("🎲蒙题×0.6")
 			info.note = "邻接未解题蒙 ×0.6（已解题不吃蒙）"
 		elif b.id == "nervous":
 			# B 档紧张：邻接已解题确定性 −0.10（动摇确认度，不打回未解）；压力 +1 照旧
@@ -4962,7 +4968,7 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 				var q: Dictionary = state.board[qc].question
 				if bool(q.get("solved", false)) or q_map[qc].solved:
 					q_map[qc].nervous = true
-					q_map[qc].notes.append("😰紧张·确认度 -0.10")
+					q_map[qc].notes.append("😰紧张·确认度 -0.1")
 			var all_simple := true
 			for qc in affected:
 				if not state.board[qc].question.get("simple"):
@@ -5050,40 +5056,68 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 			var ev_ml: Array = []
 			method_gain_epiphany(state, str(ml_id), 1.0, ev_ml, "方法论题「%s」命中" % str(q.name))
 
+		# V14 T1 公式分层：detail=完整乘区链（点开详看层）先建；主行=心算整数两栏（基础 ±加成 = 得分）。
+		# 数值本体不动（raw/gain 仍 r1 精度）；初一初二主行纯加减，初三起附 1 个最大关键乘数。
+		var factors: Array = []
+		factors.append(("基础 %s 🎒冲刺×1.10" % str(q.base)) if sprint != 1.0 else ("基础 %s" % str(q.base)))
+		factors.append("等级 ×" + to_fixed(k_coeff, 2))
+		factors.append("思考 ×" + to_fixed(thinking_mult, 2))
+		factors.append("属性 ×" + to_fixed(stat_mod, 2))
+		if method_mult != 1.0:
+			factors.append("方法 %s ×%s" % [" ".join(method_notes), to_fixed(method_mult, 2)])
+		if habit_mult != 1.0:
+			factors.append("习惯 %s ×%s" % [" ".join(habit_notes), to_fixed(habit_mult, 3)])
+		if not qm.notes.is_empty():
+			factors.append("行为 %s = ×%s" % [" ".join(qm.notes), to_fixed(qm.mult, 2)])
+		factors.append("判卷补偿 ×" + to_fixed(EXAM_B_COMPENSATION, 2))
+		var detail := "%s %s·%s：%s = %s 分" % [str(sub.icon), str(sub.name), str(q.name), " × ".join(factors), to_fixed(raw, 1)]
+		if solved_now:
+			# 两层模型层 2：确定性 roll 结果具名行（「做完了≠做对了」——检查习惯价值机制化）
+			if confirm_ok:
+				detail += " → 确认通过（p=%s）+" % to_fixed(confirm_p, 2) + to_fixed(gain, 1)
+			else:
+				detail += " → 确认失败（p=%s）×0.3 部分分 +" % to_fixed(confirm_p, 2) + to_fixed(gain, 1)
+		else:
+			detail += " → 未解·草稿分 ×0.25 +" + to_fixed(gain, 1)
+		if gain < raw * (0.25 if not solved_now else 1.0):
+			detail += "（封顶）"
+
 		answers.append({
 			"cellIdx": qc, "subject": q.subject, "q": q, "behaviors": qm.notes.duplicate(), "skip": qm.skip, "checkHit": qm.checkHit, "checkTried": qm.checkTried,
 			"solved": solved_now, "confirmP": r2(confirm_p), "confirmOk": confirm_ok, "checkN": qm.checkN, "diffTier": _exam_diff_tier(q), "nervous": qm.nervous,
 			"base": q.base, "kCoeff": k_coeff, "thinkingMult": r2(thinking_mult), "statMod": r2(stat_mod), "methodMult": r2(method_mult), "methodNotes": method_notes.duplicate(), "habitMult": r2(habit_mult), "habitNotes": habit_notes.duplicate(), "behaviorMult": r2(behavior_mult),
-			"raw": raw, "gain": gain, "capped": raw > gain + 1e-9,
+			"raw": raw, "gain": gain, "capped": raw > gain + 1e-9, "detail": detail,
 		})
 
 		if qm.skip:
-			lines.append({"type": "behavior", "value": 0.0, "text": "⏭️ %s %s·%s：邻接「跳过」，放弃作答记 0 分" % [str(sub.icon), str(sub.name), str(q.name)], "tone": "bad"})
+			lines.append({"type": "behavior", "value": 0.0, "text": "⏭️ %s %s·%s：跳过，放弃作答记 0 分" % [str(sub.icon), str(sub.name), str(q.name)], "tone": "bad"})
 		else:
-			var factors: Array = []
-			factors.append(("基础 %s 🎒冲刺×1.10" % str(q.base)) if sprint != 1.0 else ("基础 %s" % str(q.base)))
-			factors.append("等级 ×" + to_fixed(k_coeff, 2))
-			factors.append("思考 ×" + to_fixed(thinking_mult, 2))
-			factors.append("属性 ×" + to_fixed(stat_mod, 2))
-			if method_mult != 1.0:
-				factors.append("方法 %s ×%s" % [" ".join(method_notes), to_fixed(method_mult, 2)])
-			if habit_mult != 1.0:
-				factors.append("习惯 %s ×%s" % [" ".join(habit_notes), to_fixed(habit_mult, 3)])
-			if not qm.notes.is_empty():
-				factors.append("行为 %s = ×%s" % [" ".join(qm.notes), to_fixed(qm.mult, 2)])
-			factors.append("判卷补偿 ×" + to_fixed(EXAM_B_COMPENSATION, 2))
-			var t := "%s %s·%s：%s = %s 分" % [str(sub.icon), str(sub.name), str(q.name), " × ".join(factors), to_fixed(raw, 1)]
+			var base_i := int(js_round(float(q.base)))
+			var gain_i := int(js_round(float(gain)))
+			var bonus := gain_i - base_i
+			var bonus_txt := ("+ %d" % bonus) if bonus >= 0 else ("- %d" % -bonus)
+			var t := "%s %s·%s：%d %s = %d 分" % [str(sub.icon), str(sub.name), str(q.name), base_i, bonus_txt, gain_i]
 			if solved_now:
-				# 两层模型层 2：确定性 roll 结果具名行（「做完了≠做对了」——检查习惯价值机制化）
-				if confirm_ok:
-					t += " → 确认通过（p=%s）+" % to_fixed(confirm_p, 2) + to_fixed(gain, 1)
-				else:
-					t += " → 确认失败（p=%s）×0.3 部分分 +" % to_fixed(confirm_p, 2) + to_fixed(gain, 1)
+				t += " ✓" if confirm_ok else " ✗ 部分分"
 			else:
-				t += " → 未解·草稿分 ×0.25 +" + to_fixed(gain, 1)
+				t += " 草稿（蒙题）" if qm.guessed else " 草稿"
 			if gain < raw * (0.25 if not solved_now else 1.0):
 				t += "（封顶）"
-			lines.append({"type": "course", "subject": q.subject, "value": gain, "cellIdx": qc, "text": t, "tone": "gain" if gain > 0 else "bad"})
+			# 初三起：附 1 个最大关键乘数（心算辅助信息，不进主行算式；初一初二不附）
+			var sid := str(state.get("stageId"))
+			if not (sid == "junior_y1" or sid == "junior_y2"):
+				var key_name := ""
+				var key_val := 1.0
+				var key_dist := 0.0
+				for kp in [["等级", k_coeff], ["思考", thinking_mult], ["属性", stat_mod], ["方法", method_mult], ["习惯", habit_mult]]:
+					var kv := absf(float(kp[1]) - 1.0)
+					if kv > key_dist and kv > 0.04:
+						key_dist = kv
+						key_name = str(kp[0])
+						key_val = float(kp[1])
+				if key_name != "":
+					t += "（%s ×%s）" % [key_name, to_fixed(key_val, 2)]
+			lines.append({"type": "course", "subject": q.subject, "value": gain, "cellIdx": qc, "text": t, "detail": detail, "tone": "gain" if gain > 0 else "bad"})
 
 	for info in behavior_infos:
 		var is_neg: bool = info.kind == "negative"
@@ -5115,7 +5149,7 @@ func compute_exam_round(state: Dictionary, rng: Callable) -> Dictionary:
 			low.methodNotes.append("🪞复盘重算×1.25")
 			low.raw = r1(float(low.raw) * 1.25)
 			low.gain = r1(float(low.gain) + add)
-			lines.append({"type": "method", "text": "🪞 元认知复盘：%s·%s 重算 ×1.25（+%s）" % [str(SUBJECTS[sub].name), str(low.q.name), to_fixed(add, 1)], "tone": "gain"})
+			lines.append({"type": "method", "text": "🪞 元认知复盘：%s·%s 重算 ×1.25（+%s）" % [str(SUBJECTS[sub].name), str(low.q.name), fmt_i(add)], "tone": "gain"})
 
 	var total_before := r1(float(state.exam.total))
 	var total_gain := 0.0
@@ -5247,7 +5281,7 @@ func settle_steps(state: Dictionary, summary: Dictionary) -> Array:
 				if bid == "listen" and exp_course.call(c):
 					targets.append({"idx": n, "tag": "+%.1f/格" % (0.3 * t), "bad": false})
 				elif bid == "notes" and exp_course.call(c):
-					targets.append({"idx": n, "tag": "+%.2f/格" % (0.25 * t), "bad": false})
+					targets.append({"idx": n, "tag": "+%.1f/格" % (0.25 * t), "bad": false})
 				elif bid == "morning" and (c == "chinese" or c == "english"):
 					targets.append({"idx": n, "tag": "+%.1f/格" % (0.2 * t), "bad": false})
 				elif bid == "homework" and pure_exp.call(c):

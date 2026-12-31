@@ -3592,8 +3592,22 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 			prog_txt2 = "%s · 顿悟 %d/%d（配方达成 %d/%d）" % [lv_disp, int(float(cur.get("progress", 0))), int(F.method_up_need(float(cur.get("lv", 1)))), int(F.method_recipe_hits_total(hits_src, id)), gate_need]
 		else:
 			prog_txt2 = "%s · 顿悟进度 %d/%d" % [lv_disp, int(float(cur.get("progress", 0))), int(F.method_up_need(float(cur.get("lv", 1))))]
-		var description := _label(mid, str(m.get("desc", "")), 14, Color("4b463c"))
+		# V14 T1：默认只显一句话效果（short 优先，回退 desc 首段）；
+		# 五级阶梯/现实建议全文收进「详情 ▸」点开层（错题本术语过载反馈）
+		var desc_full := str(m.get("desc", ""))
+		var short_txt := str(m.get("short", ""))
+		if short_txt.is_empty():
+			short_txt = desc_full.get_slice("\n", 0)
+		var description := _label(mid, short_txt, 14, Color("4b463c"))
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var detail_lbl := _label(mid, desc_full, 12, C_GRAY)
+		detail_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		detail_lbl.visible = false
+		var toggle_btn := _button(mid, "详情 ▸", 11, Color("efe9dc"), C_INK)
+		toggle_btn.custom_minimum_size = Vector2(0, 24)
+		toggle_btn.pressed.connect(func():
+			detail_lbl.visible = not detail_lbl.visible
+			toggle_btn.text = "收起 ▴" if detail_lbl.visible else "详情 ▸")
 		_label(mid, prog_txt2, 11, C_GOLD_TX)
 	var btn := _button(hb, "", 12,
 		C_GREEN if worn else C_NAVY,
