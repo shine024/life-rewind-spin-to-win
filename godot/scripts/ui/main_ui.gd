@@ -141,6 +141,10 @@ func _build_static_ui() -> void:
 	methods_layer.visible = false
 	var subject_layer := _panel("SubjectPickLayer", Vector2(360, 240), Vector2(560, 240), "bare")   # 审计：原 440×200 放不下 9 科按钮
 	subject_layer.visible = false
+	# V14 T2：错题复盘层（考试日结算后弹——错题一行一句错因+应得分，点行展开完整公式；答对折叠「稳了」组）
+	var exam_review_layer := _panel("ExamReviewLayer", Vector2(140, 40), Vector2(1000, 640), "bare")
+	exam_review_layer.visible = false
+	_build_exam_review(exam_review_layer)
 	_build_school(school_layer)
 	_build_track(track_layer)
 	_build_ending(ending_layer)
@@ -202,7 +206,7 @@ func _build_static_ui() -> void:
 
 
 ## 触发模态背景的弹层（任一可见即暗化）
-const MODAL_LAYERS := ["SchoolLayer", "TrackLayer", "ResultLayer", "ShopLayer", "BagLayer", "MethodsLayer", "SubjectPickLayer", "RulesLayer"]
+const MODAL_LAYERS := ["SchoolLayer", "TrackLayer", "ResultLayer", "ShopLayer", "BagLayer", "MethodsLayer", "SubjectPickLayer", "RulesLayer", "ExamReviewLayer"]
 const FLOW_LAYERS := ["PrologueLayer", "EndingLayer", "EpilogueLayer", "KeepLayer", "ChoiceLayer", "ImpulseLayer"]
 var _modal_returns: Dictionary = {}
 
@@ -1693,6 +1697,9 @@ func _on_settle() -> void:
 	if Game.settle_current_round():
 		_sfx("chime")   # B33：结算钟音
 		_clear_board_selection()
+		# V14 T2：考试日结算后弹错题复盘层（错题一句错因+应得分，点开看完整公式）
+		if str(Game.state.get("phase")) == "exam":
+			_exam_review_show()
 	else:
 		Game.stage_event.emit("今天已经结算过了", "info")
 
@@ -2973,6 +2980,100 @@ func _build_choice_layer(layer: Control) -> void:
 	layer.set_meta("menu", options)
 	layer.set_meta("title", title)
 	layer.set_meta("tip", tip)
+
+
+# ---- V14 T2 错题复盘层（考试日结算后弹：错题一句错因+应得分；点行展开完整公式；答对折叠「稳了」组）----
+func _build_exam_review(layer: Control) -> void:
+	var stack := _overlay_stack(layer)
+	var title := UiKit.title_label(stack, "📝 错题复盘", 24, C_FG_LIGHT)
+	var menu := _scroll_column(stack)
+	layer.set_meta("menu", menu)
+	layer.set_meta("title", title)
+	var tip := _label(menu, "今天这套卷子，错题都在这里。点每一题可展开完整公式。", 14, C_DIM_FG)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layer.set_meta("tip", tip)
+	var close_btn := _button(stack, "合上错题本", 14, C_BTN_DARK, C_FG_LIGHT)
+	close_btn.pressed.connect(func(): layer.hide())
+
+
+## 结算后接线：考试日且 phase 仍为 exam（未收口）→ 填充并弹出错题复盘层
+func _exam_review_show() -> void:
+	var layer := get_node_or_null("ExamReviewLayer") as Control
+	if layer == null:
+		return
+	var summary: Dictionary = Game.state.get("lastSummary") if Game.state.get("lastSummary") is Dictionary else {}
+	var answers: Array = summary.get("answers") if summary.get("answers") is Array else []
+	if answers.is_empty():
+		return   # 非考试结算或无题面：不弹
+	var menu: Control = layer.get_meta("menu")
+	for c in menu.get_children():
+		c.queue_free()
+	(layer.get_meta("title") as Label).text = "📝 错题复盘 · 第 %s 场" % str(int(Game.state.get("round", 0)))
+	var wrong: Array = []
+	var solved_ok: Array = []
+	for a in answers:
+		var ad: Dictionary = a
+		if bool(ad.get("skip")):
+			wrong.append(ad)
+		elif bool(ad.get("solved")) and bool(ad.get("confirmOk")):
+			solved_ok.append(ad)
+		else:
+			wrong.append(ad)
+	var F = Game.F
+	# 错题组（默认展开就是它——重点前置）
+	if wrong.is_empty():
+		_label(menu, "全对！这页没有要抄的题。", 15, C_GREEN)
+	else:
+		var head := _label(menu, "❌ 错题（%d）——先看错因，再看公式" % wrong.size(), 15, C_RED)
+		head.add_theme_font_size_override("font_size", 15)
+		for a in wrong:
+			_review_row(menu, a, F, true)
+	# 「稳了」组（答对已确认——折叠）
+	if not solved_ok.is_empty():
+		var folded := VBoxContainer.new()
+		menu.add_child(folded)
+		var fhead := _button(folded, "✓ 稳了（%d）▸ 点开看" % solved_ok.size(), 13, Color("e8f0e4"), C_INK)
+		var fbody := VBoxContainer.new()
+		fbody.visible = false
+		folded.add_child(fbody)
+		fhead.pressed.connect(func():
+			fbody.visible = not fbody.visible
+			fhead.text = "✓ 稳了（%d）▴ 收起" % solved_ok.size() if fbody.visible else "✓ 稳了（%d）▸ 点开看" % solved_ok.size())
+		for a in solved_ok:
+			_review_row(fbody, a, F, false)
+	layer.show()
+
+
+## 单题行：主行「科目·题型：错因一句 + 应得 X 分」，点开展开完整公式（answer.detail）
+func _review_row(parent: Control, a: Dictionary, F, is_wrong: bool) -> void:
+	var q: Dictionary = a.get("q") if a.get("q") is Dictionary else {}
+	var sub_id := str(a.get("subject", ""))
+	var sub_name: String = str(F.SUBJECTS.get(sub_id, {}).get("name", sub_id)) if str(F.SUBJECTS.get(sub_id, {}).get("name", "")) != "" else sub_id
+	var q_name := str(q.get("name", "?"))
+	var gain_i := int(round(float(a.get("gain", 0.0))))
+	var raw_i := int(round(float(a.get("raw", 0.0))))
+	# 错因一句（V14 T2：从结构化字段推断，不新造引擎字段）
+	var cause := ""
+	if bool(a.get("skip")):
+		cause = "跳过没做"
+	elif not bool(a.get("solved")):
+		cause = "没答完（草稿分）"
+	elif not bool(a.get("confirmOk")):
+		cause = "做完了但做错了"
+	elif bool(a.get("nervous")):
+		cause = "太紧张，确认度被动摇"
+	else:
+		cause = "方法/邻接加成没吃满"
+	var row := VBoxContainer.new()
+	parent.add_child(row)
+	var btn := _button(row, "%s·%s：%s，应得 %d 分（这题本可拿 %d 分）" % [sub_name, q_name, cause, gain_i, raw_i], 14,
+		Color("f6e8e4") if is_wrong else Color("f0f0e8"), C_RED if is_wrong else C_INK)
+	btn.clip_text = true
+	var detail_lbl := _label(row, str(a.get("detail", "")), 12, C_GRAY)
+	detail_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail_lbl.visible = false
+	btn.pressed.connect(func():
+		detail_lbl.visible = not detail_lbl.visible)
 
 
 func _choice_show() -> void:
