@@ -182,12 +182,19 @@ func save_run(state: Dictionary) -> bool:
 	return _write_json(RUN_PATH, state)
 
 
+## V13 修复批 P1③（视觉审计 V3）：拒载原因记录——版本不符/结构损坏分别记，标题页读此给玩家可见提示
+## （此前拒载 return null 静默，玩家视角=升级后存档凭空蒸发）。旧档保留在磁盘不动（每次进标题重复拒载可接受）。
+var last_reject := {}   # {"reason": "version"|"corrupt", "version": <档内版本>}；成功读档后清空
+
+
 func load_run():
 	var s: Variant = _read_json(RUN_PATH)
+	last_reject = {}
 	if s is Dictionary and not (s as Dictionary).is_empty():
 		var sd: Dictionary = s
 		if int(sd.get("version")) == F.VERSION and sd.get("board") is Array and sd.board.size() == 25 and sd.get("phase") != null:
 			return sd
+		last_reject = {"reason": "version" if int(sd.get("version")) != F.VERSION else "corrupt", "version": int(sd.get("version", 0))}
 	return null
 
 

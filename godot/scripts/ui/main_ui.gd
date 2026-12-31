@@ -14,6 +14,8 @@ const RulesBuilder := preload("res://scripts/ui/rules_builder.gd")
 # V13 批 4 卡片化:结局卡面/习惯徽章映射(--script 模式 class_name 不入全局缓存,preload 纪律同上)
 const EndingCardMapScript := preload("res://scripts/ui/ending_card_map.gd")
 const HabitBadgeMapScript := preload("res://scripts/ui/habit_badge_map.gd")
+# V13 修复批 C 项:初高中考试主题常量表(考试板/仪表盘/公式行/日历格随学段切换;零引擎)
+const ExamThemeScript := preload("res://scripts/ui/exam_theme.gd")
 
 # P2 token 收敛：与 UiKit 色板（:root 对应物·单一来源）同值的硬编码色改走常量——
 # 纯等价重构（字面量→常量，值不变零视觉差异）；非色板色（一次性调色 tint）保留字面量
@@ -841,6 +843,72 @@ func _build_right(right: Control) -> void:
 	right.set_meta("itemrow", itemrow)
 	right.set_meta("draw_card", null)   # _itemrow_refresh 重建时回填
 	quest_lbl.custom_minimum_size = Vector2(0, 24)
+	# V13 修复批 B 项（制作人拍板，零引擎）：考试态（phase=exam）右侧督导台整体切换为「考试统计面板」独占——
+	# 体力/逻辑真条形 + 九科知识快照格 + 已解/确定性/检查提示 + 考试增益按钮行；数据全读 state.exam。
+	# 物品 chips/习惯池/抽取卡入口（日常 vb 整块）在考试态隐藏——V4「Boss 局答题池+三能量条被 chips 挤出」根治。
+	# 非考试态 exam_panel.visible=false，右侧照旧。
+	var ex_panel := VBoxContainer.new()
+	ex_panel.name = "ExamPanel"
+	ex_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ex_panel.add_theme_constant_override("separation", 6)
+	ex_panel.visible = false
+	sc.add_child(ex_panel)
+	right.set_meta("exam_panel", ex_panel)
+	var ex_title := _label(ex_panel, "───  考试统计  ───", 15, C_INK)
+	ex_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# 真条形×2（体力/逻辑）：轨道 Panel + 填充 ColorRect（比 ProgressBar 省主题接线），数值 Label 右置
+	var ex_bars := VBoxContainer.new()
+	ex_bars.add_theme_constant_override("separation", 3)
+	ex_panel.add_child(ex_bars)
+	var ex_bar_defs := [["💪 体力", "stamina"], ["🧩 逻辑", "logic"]]
+	var ex_bar_meta := []
+	for bd in ex_bar_defs:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		ex_bars.add_child(row)
+		var nm := _label(row, str(bd[0]), 12, C_INK)
+		nm.custom_minimum_size = Vector2(58, 0)
+		var track := Panel.new()
+		track.custom_minimum_size = Vector2(0, 14)
+		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var t_sb := StyleBoxFlat.new()
+		t_sb.bg_color = Color("c5d8ec")
+		t_sb.set_corner_radius_all(4)
+		track.add_theme_stylebox_override("panel", t_sb)
+		row.add_child(track)
+		var fill := ColorRect.new()
+		fill.color = Color("3f7fc0")
+		# 百分比填充：anchor_right=进度（相对 track 宽）——刷新时只改 anchor_right，无需算像素
+		fill.anchor_left = 0.0
+		fill.anchor_top = 0.0
+		fill.anchor_bottom = 1.0
+		fill.anchor_right = 0.0
+		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		track.add_child(fill)
+		var val := _label(row, "0", 13, C_INK)
+		val.custom_minimum_size = Vector2(30, 0)
+		ex_bar_meta.append({"track": track, "fill": fill, "val": val})
+	right.set_meta("exam_bars", ex_bar_meta)
+	# 九科知识快照格（3×3 Grid：icon+数值，主科语数英金框突出）——数据=bars.k 快照
+	var ex_grid := GridContainer.new()
+	ex_grid.columns = 3
+	ex_grid.add_theme_constant_override("h_separation", 4)
+	ex_grid.add_theme_constant_override("v_separation", 4)
+	ex_panel.add_child(ex_grid)
+	right.set_meta("exam_grid", ex_grid)
+	# 进度/确定性/检查提示行
+	var ex_prog := _label(ex_panel, "", 12, C_INK)
+	ex_prog.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var ex_check := _label(ex_panel, "", 11, C_GRAY)
+	ex_check.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.set_meta("exam_prog", ex_prog)
+	right.set_meta("exam_check", ex_check)
+	# 考试增益按钮行（冲刺卡/准备冲刺——原 _consume_refresh 考试态按钮在此处可达，不再被日常面板藏掉）
+	var ex_gain_hb := HBoxContainer.new()
+	ex_gain_hb.add_theme_constant_override("separation", 5)
+	ex_panel.add_child(ex_gain_hb)
+	right.set_meta("exam_gain_hb", ex_gain_hb)
 
 
 ## V14 段头（seg-h：左侧楷体段题 + 右侧金字说明/入口按钮）
@@ -1307,6 +1375,129 @@ func _consume_refresh(right: Control) -> void:
 				Game.stage_event.emit("💬 家长会谈心：压力 -5，心情 +5", "item"))
 
 
+# ---- V13 修复批 B 项：考试统计面板（phase=exam 右栏独占；数据全读 state.exam，零引擎改动）----
+## 刷新：主题底/描边随学段（ExamThemeScript）→ 体力/逻辑真条形 → 九科知识快照格（主科金框）→
+## 已解/已答/答对率 + 确定性基准 → 检查/思考静态提示 → 考试增益按钮行（冲刺卡/准备冲刺）
+func _exam_panel_refresh(s: Dictionary) -> void:
+	var right := $Supervision
+	var ex: Dictionary = s.get("exam") if s.get("exam") is Dictionary else {}
+	var bars: Dictionary = ex.get("bars") if ex.get("bars") is Dictionary else {}
+	var th_key := ExamThemeScript.stage_key(str(s.get("stageId", "")))
+	var t: Dictionary = ExamThemeScript.THEMES.get(th_key, ExamThemeScript.THEMES["junior"])
+	# 面板底/描边随主题（build 时存的共享 stylebox 直接改属性——右栏同一 PanelContainer）
+	var sb := right.get_theme_stylebox("panel") as StyleBoxFlat
+	if sb != null:
+		sb.bg_color = Color(str(t.get("panel_bg")))
+		sb.border_color = Color(str(t.get("panel_border")))
+	# 体力/逻辑真条形（0-100 量程；anchor_right=进度）
+	var stm := clampf(float(bars.get("s", 0.0)), 0.0, 100.0)
+	var lgc := clampf(maxf(0.0, float(bars.get("l", 0.0)) + float(bars.get("lUse", 0.0))), 0.0, 100.0)
+	var bar_meta: Array = right.get_meta("exam_bars")
+	var bar_fill := Color(str(t.get("bar_fill")))
+	var bar_track := Color(str(t.get("bar_track")))
+	var bar_vals := [stm, lgc]
+	for bi in range(2):
+		var m: Dictionary = bar_meta[bi]
+		var fill_cr: ColorRect = m["fill"]
+		fill_cr.color = bar_fill
+		fill_cr.anchor_right = clampf(float(bar_vals[bi]) / 100.0, 0.0, 1.0)
+		var t_sb := (m["track"] as Panel).get_theme_stylebox("panel") as StyleBoxFlat
+		if t_sb != null:
+			t_sb.bg_color = bar_track
+		(m["val"] as Label).text = str(int(round(float(bar_vals[bi]))))
+	# 九科知识快照格（bars.k 优先，缺科按引擎同式 exp/EXAM_SNAP_K_SCALE 纯函数补齐；主科=语数英金框突出）
+	var grid: GridContainer = right.get_meta("exam_grid")
+	for c in grid.get_children():
+		c.queue_free()
+	var kb: Dictionary = bars.get("k") if bars.get("k") is Dictionary else {}
+	var ku: Dictionary = bars.get("kUse") if bars.get("kUse") is Dictionary else {}
+	var exps: Dictionary = s.get("exp") if s.get("exp") is Dictionary else {}
+	var ink_col := Color(str(t.get("ink")))
+	var grid_tip: Array = []
+	for sid in Game.F.SUBJECT_IDS:
+		var sub: Dictionary = Game.F.SUBJECTS[sid]
+		var kv := float(kb.get(sid, -1.0))
+		if kv < 0.0:
+			kv = minf(100.0, float(exps.get(sid, 0.0)) / float(Game.F.EXAM_SNAP_K_SCALE))
+		var kv_now := clampf(kv + float(ku.get(sid, 0.0)), 0.0, 100.0)
+		var core: bool = ExamThemeScript.CORE_SUBJECTS.has(sid)
+		var cellp := PanelContainer.new()
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color(str(t.get("question_bg")))
+		csb.set_border_width_all(2)
+		csb.border_color = Color(str(t.get("accent"))) if core else Color(str(t.get("border")))
+		csb.set_corner_radius_all(4)
+		csb.content_margin_left = 4
+		csb.content_margin_right = 4
+		csb.content_margin_top = 2
+		csb.content_margin_bottom = 2
+		cellp.add_theme_stylebox_override("panel", csb)
+		cellp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var hbc := HBoxContainer.new()
+		hbc.add_theme_constant_override("separation", 3)
+		cellp.add_child(hbc)
+		_label(hbc, str(sub.get("icon", "")), 12, ink_col)
+		var num := _label(hbc, str(int(round(kv_now))), 13, ink_col)
+		num.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var sub_name := str(sub.get("name", sid))
+		cellp.tooltip_text = "%s知识快照 %d/100%s" % [sub_name, int(round(kv_now)), "（主科）" if core else "（每考试日按 exp/7.3 重快照）"]
+		grid.add_child(cellp)
+		grid_tip.append("%s%s%d" % [str(sub.get("icon", "")), sub_name.substr(0, 1), int(round(kv_now))])
+	# 已解/已答/答对率 + 确定性基准（盘上题面逐题 p，checkN=0、不含紧张——估算口径 tooltip 注明）
+	var solved: Dictionary = ex.get("solvedQids") if ex.get("solvedQids") is Dictionary else {}
+	var answered := int(float(ex.get("answered", 0.0)))
+	var solved_n := int(solved.size())
+	var rate_txt := "—"
+	if answered > 0:
+		rate_txt = "%d%%" % int(round(100.0 * float(solved_n) / float(answered)))
+	var p_avg := _exam_panel_p_avg(s, bars)
+	var prog: Label = right.get_meta("exam_prog")
+	var p_txt := "—" if p_avg < 0 else "%d%%" % p_avg
+	prog.text = "已解 %d/%d 题 · 答对率 %s · 确定性基准 ≈%s" % [solved_n, answered, rate_txt, p_txt]
+	prog.tooltip_text = "已解=本局两层模型已解题数（solvedQids）；已答=作答过的题数；确定性基准=盘上题面按知识快照与难度档估算的确认概率均值（不含紧张/检查递进）"
+	var chk: Label = right.get_meta("exam_check")
+	chk.text = "✅检查：已解题确认度 +0.15/次（至多 2 次，第 2 次起体力 -2）\n🤔思考：难度档 -1（逻辑 -3）· 📌已解不可逆，跨轮保持"
+	# 考试增益按钮行（对齐 _consume_refresh 考试态两键——日常面板隐藏后在此可达）
+	var hb: HBoxContainer = right.get_meta("exam_gain_hb")
+	for c in hb.get_children():
+		c.queue_free()
+	var settled_x: bool = true if s.get("settled") else false
+	var cons: Dictionary = s.get("consumables") if s.get("consumables") is Dictionary else {}
+	if float(cons.get("sprint", 0)) > 0 and not settled_x:
+		var b4 := _button(hb, "🎯 冲刺卡 ×%d" % int(cons.get("sprint", 0)), 12, C_RED, Color("fffdf8"))
+		b4.pressed.connect(func(): _subject_pick_open("sprint", "🎯 考前冲刺卡：指定单科基础分 ×1.2（选科目）"))
+	if not settled_x and not s.get("examPrepUsed") and float(s.get("prep", 0)) >= Game.F.PREP_SPRINT_COST:
+		var b5 := _button(hb, "🎒 准备冲刺（%d 准备度）" % int(float(s.get("prep", 0))), 12, C_RED, Color("fffdf8"))
+		b5.pressed.connect(func(): _subject_pick_open("prep", "🎒 学习准备度冲刺：消耗 3 点，指定单科基础分 ×1.1（每场 1 次）"))
+	if hb.get_child_count() == 0:
+		_label(hb, "（无可用考试增益）", 11, C_GRAY)
+
+
+## 确定性基准估算：盘上题面逐题 p_确认 = clamp(0.55 + 0.35×K/100 − 0.10×难度档, 0.30, 0.95) 的均值（×100 取整）；
+## 检查递进（+0.15/次）与紧张（−0.10）不进估算（UI 拿不到轮内临时态）——无题面返回 -1（显示「—」）
+func _exam_panel_p_avg(s: Dictionary, bars: Dictionary) -> int:
+	var board: Array = s.get("board", [])
+	var qs: Array = []
+	for i in range(25):
+		var c: Dictionary = board[i] if i < board.size() else {}
+		if str(c.get("kind")) == "question" and c.get("question") is Dictionary:
+			qs.append(c.question)
+	if qs.is_empty():
+		return -1
+	var kb: Dictionary = bars.get("k") if bars.get("k") is Dictionary else {}
+	var ku: Dictionary = bars.get("kUse") if bars.get("kUse") is Dictionary else {}
+	var tot := 0.0
+	for q0 in qs:
+		var subj := str(q0.get("subject", ""))
+		var kn := clampf(float(kb.get(subj, 0.0)) + float(ku.get(subj, 0.0)), 0.0, 100.0)
+		var diff := 1 if bool(q0.get("hard")) else 0
+		if bool(q0.get("calc")):
+			diff = 2
+		tot += clampf(Game.F.EXAM_CONFIRM_P_BASE + Game.F.EXAM_CONFIRM_P_SLOPE * kn / 100.0 - 0.10 * float(diff), Game.F.EXAM_CONFIRM_P_FLOOR, Game.F.EXAM_CONFIRM_P_CEIL)
+	return int(round(100.0 * tot / float(qs.size())))
+
+
 # ---- 旁白条（V14 Z5：旁白文本 + 点击跳过 + 换课/指南/结算/下一天——原 BottomDock 并流）----
 func _build_narrbar(bar: Control) -> void:
 	# v4 改5：深褐半透明旁白条（评审 P1#6：浅米底淹没文字→深底米白字对比 7:1+，地府黑色幽默氛围）
@@ -1343,7 +1534,12 @@ func _build_narrbar(bar: Control) -> void:
 	swap_btn.visible = false
 	swap_btn.pressed.connect(func():
 		var r: Dictionary = Game.swap_course_auto()
-		Game.sys_line_shown.emit("🗓 " + (str(r.get("error", "换课成功")) if not r.get("ok") else "🗓 换课成功：课表已平衡")))
+		# V13 修复批（视觉审计 V11）：换课错误串此前 emit sys_line_shown 被统一加「督导仪：」前缀包装成
+		# 毒舌台词（喘息日点换课必报「督导仪：🗓 未知科目」）——改走旁白条 stage_event：错误=红字❗、成功=金字
+		if not r.get("ok"):
+			Game.stage_event.emit("🗓 " + str(r.get("error", "换课失败")), "bad")
+		else:
+			Game.stage_event.emit("🗓 换课成功：课表已平衡", "info"))
 	var guide_btn := _nav_button(hb, "指南", "subjects", "self")
 	guide_btn.pressed.connect(func():
 		$RulesLayer.visible = true)
@@ -1578,7 +1774,16 @@ func _build_theater(box: Control) -> void:
 	th_sb.set_corner_radius_all(14)
 	th_sb.shadow_color = Color(0.098, 0.071, 0.055, 0.5)
 	th_sb.shadow_size = 6
-	box.add_theme_stylebox_override("panel", th_sb)
+	# V13 修复批 P1②（视觉审计 V2）：TheaterBox 经 UiKit.panel(variant="bare") 创建返回裸 Control——
+	# Control 没有 "panel" stylebox 槽，此前 box.add_theme_stylebox_override("panel", …) 从未渲染
+	# （与 board_cell 头注释记载的同类历史坑完全同款），待机态墨底缺失=透纸灰。改为垫底 PanelContainer
+	# 承同一 stylebox（真渲染圆角墨底+边框），演出叠层照常盖其上。
+	var underlay := PanelContainer.new()
+	underlay.name = "TheaterUnderlay"
+	underlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	underlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	underlay.add_theme_stylebox_override("panel", th_sb)
+	box.add_child(underlay)
 	box.clip_contents = true
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
 	# 宽幅舞台：AI 生图场景组件接线（20261230 批）——场景层（AI 生图静态/sprite sheet
@@ -1800,7 +2005,9 @@ func _spawn_stage_actor(sid: int, l: Dictionary, i: int, body: Control) -> void:
 		var sp := btxt.find(" ")
 		if sp >= 0:
 			btxt = btxt.substr(sp + 1)
-		sub = btxt.substr(0, 16)
+		# V13 修复批（视觉审计 V6）：无 cellIdx 线落位间距≈82px，sub 截 16 字（10px 字≈160px）相邻压叠不可读——
+		# 收紧到 8 字（≈80px < 82px 间距）；行满仍读不完整时整条文本在旁白条/流水里可见
+		sub = btxt.substr(0, 8)
 	elif t == "method":
 		icon = "🧭"
 	elif t == "replace":
@@ -1887,6 +2094,18 @@ func _stage_head_refresh(s: Dictionary) -> void:
 		for k in counts:
 			parts.append("%s×%d" % [str(Game.F.COURSES.get(k, {}).get("name", k)), int(counts[k])])
 		head_left = "本周课表" + (" · " + " ".join(parts) if not parts.is_empty() else "")
+		# V13 修复批（视觉审计 V14）：月考/期末/分班考天结考试日盘面无「今日考试」标识（此前题格=唯一标识）——
+		# 读数窗（盘头）补徽标一次到位；day_kind_of 纯函数读法（state.dayKind 在 start_exam 路径残留旧值）
+		var dk := str(Game.F.day_kind_of(s))
+		if dk == "monthly":
+			head_left = "📝 月考日 · 半考半课（天结出成绩） · " + head_left
+		elif dk == "final":
+			head_left = "📝 期末考试日%s · " % ("（第 2 天）" if int(Game.F._final_day_no_now(s)) == 2 else "（第 1 天：语数英）") + head_left
+		elif dk == "placement":
+			head_left = "📝 分班考日 · " + head_left
+		# V13 修复批（视觉审计 V10）：周日喘息日课表行=纯黑空条无标识——补「周日喘息日」文案
+		elif dk == "rest":
+			head_left = "🌙 周日喘息日 · 无课（惯性卡主场，冲动 ×2）"
 	# 周事件在督导台显示，给盘面读数留出整行。
 	var settled := bool(s.get("settled", false))
 	if settled and s.get("lastSummary") is Dictionary:
@@ -1898,7 +2117,11 @@ func _stage_head_refresh(s: Dictionary) -> void:
 			# V13 日循环：settled 态 lastSummary 恒为当天天结摘要（周结在 advance 内并入，不驻留展示位）→ 恒「今日」口径
 			head_left = "今日收益" + gains if gains != "" else "今天已结算"
 	var plate: StyleBoxFlat = readout.get_parent().get_theme_stylebox("panel")
-	plate.border_color = UiKit.C_GOLD_HI if settled else Color("9b7848")
+	# V13 修复批 C 项⑤：考试局读数窗描边随主题（金=已结算高亮仅日常态）；日常还原棕/金
+	if str(s.get("phase")) == "exam":
+		plate.border_color = Color(str(ExamThemeScript.THEMES.get(ExamThemeScript.stage_key(str(s.get("stageId", ""))), ExamThemeScript.THEMES["junior"]).get("accent")))
+	else:
+		plate.border_color = UiKit.C_GOLD_HI if settled else Color("9b7848")
 	readout.text = head_left
 	readout.tooltip_text = head_left # B36/V11：V11 课表可达 7 格（加转改变 rng 流），超窗时省略号截断+悬停看全文
 	readout.tooltip_text = head_left
@@ -2720,7 +2943,15 @@ func _overlay_stack(layer: Control) -> VBoxContainer:
 	bg.color = Color(0.04, 0.035, 0.03, 0.94)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(bg)
-	var card := UiKit.panel(layer, "Card", Vector2(280, 58), Vector2(720, 604), "ink")
+	# V13 修复批（视觉审计 V5）：冲动卡/联动选择/KeepLayer 卡此前固定 720×604——标题+tip+2-3 选项只占上
+	# 1/3，下半 ~60% 恒定空白。改 CenterContainer 居中 + 卡宽 720 固定、高随内容收紧（保底 360 防过扁）。
+	var center := CenterContainer.new()
+	center.name = "CardCenter"
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_PASS
+	layer.add_child(center)
+	var card := UiKit.panel(center, "Card", Vector2.ZERO, Vector2.ZERO, "ink")
+	card.custom_minimum_size = Vector2(720, 360)
 	var style := card.get_theme_stylebox("panel") as StyleBoxFlat
 	style.set_content_margin_all(26)
 	var stack := VBoxContainer.new()
@@ -3391,7 +3622,7 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 func _rules_section(vb: VBoxContainer, title: String) -> VBoxContainer:
 	var h := _label(vb, title, 15, C_RED)   # P1-1 修：_label 内部已 add_child，此前手动再挂一次 → 引擎 ERROR 刷 11 行/启动
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 3)
+	body.add_theme_constant_override("separation", 5)   # V13 修复批 V16：正文行距 3→5（13px 字行高 ~18px 过紧）
 	vb.add_child(body)
 	return body
 
@@ -3399,6 +3630,7 @@ func _rules_section(vb: VBoxContainer, title: String) -> VBoxContainer:
 func _rules_row(parent: Control, txt: String) -> void:
 	var l := _label(parent, txt, 12, Color("3a352c"))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_constant_override("line_spacing", 3)   # V13 修复批 V16：折行行距放宽
 	l.custom_minimum_size = Vector2(0, 0)
 
 
@@ -4117,10 +4349,22 @@ func _refresh() -> void:
 	var s: Dictionary = Game.state
 	if s.is_empty() or s.get("stats") == null or not s.get("board") is Array:
 		return  # 空态（未开局）不刷新
+	# V13 修复批 C 项：考试主题键（phase=exam 才套主题——天结考试日 daily 相位保持羊皮纸）。
+	# 棋盘 25 格静态接线（board_cell.exam_stage，setup 后逐格 _redraw 消费）+ 顶栏日历/读数窗/旁白条着色
+	var th_key := ExamThemeScript.stage_key(str(s.get("stageId", "")))
+	var ex_phase := str(s.get("phase")) == "exam"
+	BoardCellScript.exam_stage = th_key if ex_phase else ""
+	var thm: Dictionary = ExamThemeScript.THEMES.get(th_key, ExamThemeScript.THEMES["junior"])
 	var top := $TopBar
 	(top.get_meta("stage_lbl") as Label).text = "序章\n· 第%s轮" % str(int(Game.meta.get("life", 1))) if str(s.get("phase")) == "story" else "%s\n第%s天/共%s · 第%s轮" % [
 		Game.F.stage_of(s).get("name", ""), str(int(Game.F.era_unit_day_of(s))), str(int(Game.F._unit_days(Game.F.unit_of(s), str(s.get("stageId", ""))))), str(int(Game.meta.get("life", 1)))] # V12 日循环：顶栏日粒度（一转=一天）
 	var st: Dictionary = s.get("stats", {})
+	# V13 修复批 C 项④（考试日历格）：月考/期末/分班考日顶栏学期日历字色=主题强调色（考试日一眼可辨），日常还原
+	var stage_lbl_now: Label = top.get_meta("stage_lbl")
+	if not ex_phase and str(s.get("phase")) == "daily" and str(Game.F.day_kind_of(s)) in ["monthly", "final", "placement"]:
+		stage_lbl_now.add_theme_color_override("font_color", Color(str(thm.get("accent"))))
+	else:
+		stage_lbl_now.add_theme_color_override("font_color", C_FG_LIGHT)
 	# v4 纸面胶囊顶栏——墨字（越阈深红 b83730：体≤35/脑<30/情<30/压≥65，burnout 同源阈值）
 	var stat_lbls: Array = top.get_meta("stat_lbls")
 	var stat_vals: Array = [int(st.get("stamina", 0)), int(st.get("brain", 0)), int(st.get("mood", 0)), int(st.get("stress", 0)), int(st.get("efficiency", 0))]
@@ -4141,6 +4385,17 @@ func _refresh() -> void:
 	(sub_lbls[2] as Label).text = "%d/20" % int(s.get("prep", 0))
 	# 右栏
 	var right := $Supervision
+	# V13 修复批 B 项：考试态（phase=exam）右栏=考试统计面板独占（V4「答题池+三能量条被 chips 挤出」根治：
+	# 物品 chips/习惯池/抽取卡入口整块隐藏）；非考试态日常面板照旧。隐藏侧刷新链保留（零行为差异）。
+	var ex_show := ex_phase and s.get("exam") is Dictionary
+	(right.get_meta("vb") as Control).visible = not ex_show
+	(right.get_meta("exam_panel") as Control).visible = ex_show
+	if ex_show:
+		_exam_panel_refresh(s)
+	# V13 修复批 C 项③（考试结算公式行）：旁白条考试局底色随主题（明快蓝白夜/墨夜），日常还原深褐
+	var narr_sb := $NarrBar.get_theme_stylebox("panel") as StyleBoxFlat
+	if narr_sb != null:
+		narr_sb.bg_color = Color(str(thm.get("narrbar"))) if ex_phase else Color(0.16, 0.14, 0.11, 0.88)
 	# V14 右栏盘外驱动：方法/习惯槽 chips + 常驻物品档
 	_driver_chips_refresh(right)
 	_itemrow_refresh(right)
@@ -4274,10 +4529,13 @@ func _refresh() -> void:
 	auto_b.disabled = not active_week
 	auto_b.tooltip_text = "托管：连续「结算+推进」至多 5 天；遇到待选事件/冲动卡会停下等你处置（D9 确定性序列）" 
 	# V11 R11-1/B6：高一章换课按钮显隐（每周 1 次免费；已用则置灰）
+	# V13 修复批（视觉审计 V11）：喘息日（课表空）点换课必报错=按钮 enabled 与语义打架——rest/考试相位禁用
 	var sid_now: String = str(s.get("stageId", "junior_y1"))
 	var swap_b: Button = bottom_btn($NarrBar, "swap_btn")
-	swap_b.visible = sid_now == "senior_y1"
-	swap_b.disabled = (s.get("weekSwapUsed") == true) or (s.get("settled") == true)
+	var dk_swap := str(Game.F.day_kind_of(s))
+	swap_b.visible = sid_now == "senior_y1" and str(s.get("phase")) == "daily"
+	swap_b.disabled = (s.get("weekSwapUsed") == true) or (s.get("settled") == true) or dk_swap == "rest"
+	swap_b.tooltip_text = "周日喘息日无课可换——换课在教学日开放" if dk_swap == "rest" else ("本周免费换课已用（最多课时科 → 最少科平衡化）" if s.get("weekSwapUsed") == true else "系统建议：最多课时科 → 最少科平衡化（每周 1 次免费）")
 	# 审计：拉杆剩余次数/锁盘态随状态刷新（重摇、跨天后墨牌数字与球面明暗同步）
 	var lever_now: Node = get_node_or_null("Lever")
 	if lever_now != null:

@@ -9,6 +9,7 @@ signal cell_clicked(idx: int)
 
 # P2 token 收敛：与 UiKit 色板同值的硬编码色改走常量（等价重构，零视觉变化；格底 tint 等非色板色保留字面量）
 const UiKit := preload("res://scripts/ui/ui_kit.gd")
+const ExamThemeScript := preload("res://scripts/ui/exam_theme.gd")
 const C_INK := UiKit.C_INK
 const C_GOLD_HI := UiKit.C_GOLD_HI
 const C_RED := UiKit.C_RED
@@ -20,6 +21,13 @@ var neighbor_hl := false  # R3：8 邻域高亮（选中行为卡时）
 var selected := false
 var base_border := C_INK
 var is_empty := false     # v4 改3：空格扁平弱化态
+var ink_override = null   # V13 修复批 C 项：考试主题字色（null=日常墨色）——redraw 前由 main_ui 按静态 exam_stage 置
+
+
+## V13 修复批 C 项（考试主题）：考试局（phase=exam）盘面配色随学段切换——
+## main_ui._refresh 棋盘刷新前置本静态变量（""=日常羊皮纸；"junior"/"senior"=主题键）。
+## 静态而非逐格属性：25 格同盘必然同主题，且 setup() 签名不动（verify 兼容）。
+static var exam_stage := ""
 
 
 func _init() -> void:
@@ -50,6 +58,7 @@ func _notification(what: int) -> void:
 func _redraw() -> void:
 	for c in get_children():
 		c.queue_free()
+	ink_override = null   # 每次重绘重置（考试局→日常切换回退墨色）
 	var kind: String = str(cell_data.get("kind", ""))
 	var bclass: String = str(cell_data.get("bclass", ""))
 	# 底色按格类（v4 改1：全盘暖纸系——消除冷白 APP 表感；空格弱化待结算/已回池态）
@@ -57,6 +66,10 @@ func _redraw() -> void:
 	var border := C_INK
 	var dot := Color("c8c2b4")
 	var flat := false
+	# V13 修复批 C 项：考试局主题覆盖（phase=exam 才套——天结考试日 daily 相位保持羊皮纸日常色）
+	var th = null
+	if exam_stage != "":
+		th = ExamThemeScript
 	if kind == "play":
 		bg = Color("f5dfcf")
 	elif kind == "question":
@@ -78,6 +91,13 @@ func _redraw() -> void:
 		dot = Color("c4b694")
 		border = Color("a89a78")
 		flat = true
+	# V13 修复批 C 项：考试局主题覆盖——只覆盖考试局实际出现的格类（question/behavior/empty），
+	# blank/state_cell/impulse/play 不进考试盘；弱化空格态保留（换主题底色后仍无投影）
+	if th != null and (kind == "question" or kind == "behavior" or kind == "empty" or (kind == "" and flat)):
+		var t: Dictionary = th.THEMES.get(exam_stage, th.THEMES["junior"])
+		bg = Color(str(t.get("question_bg" if kind == "question" else ("cell_bg" if kind == "behavior" else "empty_bg"), t.get("cell_bg"))))
+		border = Color(str(t.get("border", th.THEMES["junior"].get("border"))))
+		ink_override = Color(str(t.get("ink", th.THEMES["junior"].get("ink"))))
 	is_empty = flat
 	cell_style.bg_color = bg
 	base_border = border
@@ -97,7 +117,7 @@ func _redraw() -> void:
 	var label := Label.new()
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", 12)
-	label.add_theme_color_override("font_color", C_INK)
+	label.add_theme_color_override("font_color", ink_override if ink_override != null else C_INK)   # V13 修复批 C 项：考试主题字色（夜自习浅字/蓝白深墨字）
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size = Vector2(80, 0)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -116,10 +136,16 @@ func _redraw() -> void:
 		icon_txt = play_icon(sym)
 		txt = play_name(sym)
 	elif kind == "question":
-		var q: Dictionary = cell_data.get("question", {})
+		var q_raw = cell_data.get("question")
+		var q: Dictionary = q_raw if q_raw is Dictionary else {}   # null/缺键都安全(异常档/桥接路径)
+		# V13 修复批 P1②（视觉审计 V1 渲染层守卫）：q 可能无 solved 键（天结考试日题格旧档/守卫网外）——
+		# bool(null) 在 GDScript 4 炸「Nonexistent 'bool' constructor」且 _redraw 从此中断（题格空白+每帧 SCRIPT ERROR）。
+		# 改 == true 比较式:null/缺失/false 全走未解分支,渲染回退 📝+「题」。
 		icon_txt = str(q.get("icon", "📝"))
-		txt = "%s %s" % [str(q.get("name", "题")), str(q.get("base", 0.0))]
-		if bool(q.get("solved")):
+		txt = str(q.get("name", "题"))
+		if q.has("base"):
+			txt += " %d" % int(round(float(q.get("base", 0.0))))   # Boss 局题带基础分;天结考试日题格(引擎 V1① 补)无 base 只显名字
+		if q.get("solved", false) == true:
 			txt = "✔ " + txt # V12 批 2 B 档：已解标记（两层模型层 1；单向不可逆）
 	elif kind == "blank":
 		# V12 批 2：空白格/吸收格（惯性卡）
