@@ -93,8 +93,26 @@ func _finish() -> void:
 func _shot(fname: String) -> void:
 	if not capture:
 		return
+	# 截图卫生:真实开局链可能掷出冲动/选择弹层(_load_main begin_life 非确定性),不清会盖住目标帧
+	if G != null and G.state is Dictionary:
+		G.state["impulseChoice"] = {}
+	if G != null and G.ui_flags is Dictionary:
+		G.ui_flags["choice_pending"] = {}
+	if is_instance_valid(main) and main != null:
+		for ln in ["ImpulseLayer", "ChoiceLayer"]:
+			var n: Node = main.get_node_or_null(ln)
+			if n != null:
+				n.visible = false
 	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
+	# 窗口自愈(视觉审计批 §二-1 口径):本机屏 1024×768 把窗口 clamp 到 1028×578,
+	# 场景就绪后 window_set_size(1280,720) 生效——非全尺寸即重设再截。
+	if img != null and (img.get_width() != 1280 or img.get_height() != 720):
+		DisplayServer.window_set_size(Vector2i(1280, 720))
+		for i in range(6):
+			await process_frame
+		await RenderingServer.frame_post_draw
+		img = root.get_texture().get_image()
 	var png := "res://ui_review".path_join(fname)
 	if img != null and not img.is_empty() and img.save_png(ProjectSettings.globalize_path(png)) == OK:
 		print("FRAME  %s" % ProjectSettings.globalize_path(png))
