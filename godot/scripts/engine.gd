@@ -1812,7 +1812,7 @@ func method_gain_epiphany(state: Dictionary, id: String, n: float, events: Array
 				return
 			m.progress = r1(float(m.progress) - method_up_need(float(m.lv)))
 			m.lv = float(nxt)
-			state.roundNotes.append({"type": "method", "text": "🔼 %s %s 升到 Lv%s（%s）" % [str(METHODS[id].icon), str(METHODS[id].name), str(nxt), src], "tone": "item"})
+			state.roundNotes.append({"type": "method", "text": "🔼 %s %s 升到 Lv%d（%s）" % [str(METHODS[id].icon), str(METHODS[id].name), int(round(float(nxt))), src], "tone": "item"})   # V13 修复批 V12：lv 存 float,「Lv3.0」旁白小数改整数口径
 			events.append({"type": "methodUp", "id": id, "lv": float(nxt), "src": src})
 		return
 
@@ -1845,7 +1845,7 @@ func check_method_unlocks(state: Dictionary, rng: Callable, events: Array) -> Ar
 			elif float(owned.progress) >= method_up_need(float(owned.lv)):
 				owned.lv = float(owned.lv) + 1.0
 				owned.progress = 0.0
-				state.roundNotes.append({"type": "method", "text": "🔼 %s %s 升到 Lv%s（条件达成）" % [str(METHODS[id].icon), str(METHODS[id].name), str(owned.lv)], "tone": "item"})
+				state.roundNotes.append({"type": "method", "text": "🔼 %s %s 升到 Lv%d（条件达成）" % [str(METHODS[id].icon), str(METHODS[id].name), int(round(float(owned.lv)))], "tone": "item"})   # V13 修复批 V12：同上,去小数
 				events.append({"type": "methodUp", "id": id, "lv": owned.lv, "byCondition": true})
 			else:
 				events.append({"type": "methodProgress", "id": id, "progress": owned.progress})
@@ -2766,6 +2766,12 @@ func _setup_exam_day(state: Dictionary, rng: Callable, events: Array, kind: Stri
 			continue
 		cell.kind = "question"
 		cell.content = subs[qi]
+		# V13 修复批 P1①（视觉审计 V1）：天结考试日题格必须带 question 字典——此前只写 kind/content，
+		# board_cell._redraw 读 q.get("solved") 拿 null 传 bool() 炸「Nonexistent 'bool' constructor」，
+		# 图标/文字段中断 → 题格空白无内容（月考/期末/分班考天结形态全中招；Boss 局 spin_exam_board
+		# 路径带完整 question 不受影响）。判卷 _exam_day_judge 只读 content 科目，不消费本字典——
+		# 无 base 键（天结题不计分），UI 侧 base 缺失时只渲染「科目名+题」不渲染数字。
+		cell.question = {"name": "%s题" % str(SUBJECTS[subs[qi]].name), "icon": str(SUBJECTS[subs[qi]].icon), "solved": false}
 		cell.behavior = null
 		cell.replacedBy = null
 		qi += 1
@@ -4203,7 +4209,7 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 		if md.is_empty():
 			continue
 		var worn: bool = state.get("equippedMethods", []).has(mm.id)
-		lines.append({"type": "method", "text": "%s 方法·%s Lv%s%s%s" % [str(md.icon), str(md.name), str(mm.lv), ("（佩戴中）：%s" % str(md.desc)) if worn else "（已解锁·未佩戴，仅盘外小加成）", ("（特长生 +10% 已计入）" if power != 1.0 else "")], "tone": "item"})
+		lines.append({"type": "method", "text": "%s 方法·%s Lv%d%s%s" % [str(md.icon), str(md.name), int(round(float(mm.lv))), ("（佩戴中）：%s" % str(md.desc)) if worn else "（已解锁·未佩戴，仅盘外小加成）", ("（特长生 +10% 已计入）" if power != 1.0 else "")], "tone": "item"})   # V13 修复批 V12：lv float 小数口径统一整数
 	for h in habits_on:
 		lines.append({"type": "habit", "text": "%s 习惯·%s：%s" % [str(h.icon), str(h.name), str(h.desc)], "tone": "hobby"})
 	for p in pers:
