@@ -9,3 +9,7 @@ _tmp*
 _wo_*.md
 godot/release/
 godot/builds/
+.zcode/
+claude-run.json
+_audit_backup_user_*/
+godot/assets/art_prod/**/*.import
