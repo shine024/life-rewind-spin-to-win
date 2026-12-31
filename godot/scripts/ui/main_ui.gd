@@ -11,6 +11,9 @@ const SettlePlaybackScript := preload("res://scripts/ui/settle_playback.gd")
 const TheaterStageScript := preload("res://scripts/ui/theater_stage.gd") # --script 模式 class_name 不入全局缓存（B28 注记同款纪律）：类名引用改 preload
 const UiKit := preload("res://scripts/ui/ui_kit.gd")
 const RulesBuilder := preload("res://scripts/ui/rules_builder.gd")
+# V13 批 4 卡片化:结局卡面/习惯徽章映射(--script 模式 class_name 不入全局缓存,preload 纪律同上)
+const EndingCardMapScript := preload("res://scripts/ui/ending_card_map.gd")
+const HabitBadgeMapScript := preload("res://scripts/ui/habit_badge_map.gd")
 
 # P2 token 收敛：与 UiKit 色板（:root 对应物·单一来源）同值的硬编码色改走常量——
 # 纯等价重构（字面量→常量，值不变零视觉差异）；非色板色（一次性调色 tint）保留字面量
@@ -949,11 +952,26 @@ func _driver_chips_refresh(right: Control) -> void:
 		chiprow.add_child(chip)
 		n += 1
 	# 习惯：已点亮（绿，满点）+ 积累中（米，habitTrack x/4）
+	# V13 批 4:已点亮习惯挂豪华版徽章图(Button.icon,档位=引擎 habit_lv_of);缺图回退 emoji 旧链
 	var habits: Array = Game.state.get("habits", []) if Game.state.get("habits") is Array else []
 	for hid in habits:
 		var hd: Dictionary = Game.F.HABITS.get(str(hid), {})
-		var chip2 := _chip_btn("%s %s %s" % [str(hd.get("icon", "💡")), str(hd.get("name", hid)), _dots(4, 4)],
-			Color("e8f0e4"), C_GREEN, Color("1e5b3f"), str(hd.get("desc", "")))
+		var lv: int = Game.F.habit_lv_of(Game.state, str(hid))
+		var badge_tex: Texture2D = HabitBadgeMapScript.badge_texture(str(hid), lv)
+		var tip2 := str(hd.get("desc", ""))
+		var chip2: Button
+		if badge_tex != null:
+			var tds: Array = hd.get("tierDescs") if hd.get("tierDescs") is Array else []
+			var tier_txt := str(tds[clampi(lv, 1, tds.size()) - 1]) if not tds.is_empty() else ""
+			tip2 += "\n徽章 · %s(Lv%d)%s" % [HabitBadgeMapScript.lv_name(lv), lv, ("：" + tier_txt) if tier_txt != "" else ""]
+			chip2 = _chip_btn("%s %s" % [str(hd.get("name", hid)), _dots(4, 4)],
+				Color("e8f0e4"), C_GREEN, Color("1e5b3f"), tip2)
+			chip2.icon = badge_tex
+			chip2.add_theme_constant_override("icon_max_width", 16)
+			chip2.expand_icon = false
+		else:
+			chip2 = _chip_btn("%s %s %s" % [str(hd.get("icon", "💡")), str(hd.get("name", hid)), _dots(4, 4)],
+				Color("e8f0e4"), C_GREEN, Color("1e5b3f"), tip2)
 		chiprow.add_child(chip2)
 		n += 1
 	for bid in Game.F.HABIT_SOURCE_ORDER:
@@ -2163,35 +2181,100 @@ func _school_refresh(layer: Control) -> void:
 	confirm_btn.disabled = true
 	confirm_btn.text = "确认报考 →"
 	for o in opts:
-		var row := HBoxContainer.new()
-		list.add_child(row)
-		var bailed: bool = bool(o.get("bailed", false))   # B26：中考补考保底徽章镜像
-		var bail_txt: String = "🛟 保底录取 · " if bailed else ""
-		# 修（UI 审计 2026-12-29）：达标/未达标签按真实原因分流（见 _school_req_text）
-		var tag := ""
-		var col := C_INK
-		if o.eligible:
-			tag = "✓ 达标（需 %d 分 / 总分 %d）" % [int(o.need), int(o.total)]
-			col = C_GREEN
-		elif not bool(o.get("meetScore", false)):
-			tag = "✗ 总分未达（需 %d 分 / 当前 %d）" % [int(o.need), int(o.total)]
-			col = C_RED
-		else:
-			var why := _school_req_text(o)
-			tag = "✗ 分数已过线（%d ≥ %d），但门槛未达：%s" % [int(o.total), int(o.need), (" " + why) if why != "" else " 单科/属性条件"]
-			col = Color("b5561f")
-		var bonus: Dictionary = o.get("bonus") if o.get("bonus") is Dictionary else {}
-		var info := _label(row, "%s%s %s %s · %s%s" % [
-			bail_txt, str(o.icon), str(o.name), tag, str(o.feature), _bonus_readable(bonus)], 14, col)
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var btn_t: String = "🛟 保底报考" if bailed else "报考"
-		var btn := _button(row, btn_t, 12, C_NAVY, Color("f7f2e6"))
-		btn.disabled = not o.eligible
-		btn.pressed.connect(func():
-			layer.set_meta("pick", o.id)
-			confirm_btn.disabled = false
-			confirm_btn.text = "确认报考：%s →" % str(o.name))
+		# V13 批 4 T4.1 选校卡片化:6 档高中卡(入学门槛/校风/可得物品,数据驱动渲染)
+		list.add_child(_school_card(layer, o, confirm_btn))
+
+
+## 选校卡(T4.1,2026-12-31):单校卡面 = 档位头行(icon/校名/档位星/达标 tag)
+## + 入学门槛行(总分线 + tiers.json req 可读缺口) + 校风行(feature + bonus 可读)
+## + 可得物品行(tiers.json gives) + 报考按钮。
+## 数据源 = engine school_options 输出(零引擎改动);交互契约保留:
+## 报考/🛟 保底报考按钮文字、layer pick/confirm meta、确认报考流转不变
+## (verify_secondary_ui._school_bail 与旧链依赖)。
+func _school_card(layer: Control, o: Dictionary, confirm_btn: Button) -> Control:
+	var card := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("fffdf6")
+	sb.set_corner_radius_all(12)
+	sb.set_border_width_all(2)
+	sb.border_color = Color("ddd3bd")
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	card.add_theme_stylebox_override("panel", sb)
+	card.set_meta("idle_border", sb.border_color)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 3)
+	card.add_child(vb)
+	var bailed: bool = bool(o.get("bailed", false))   # B26：中考补考保底徽章镜像
+	var bail_txt: String = "🛟 保底录取 · " if bailed else ""
+	# 头行:icon + 校名 + 档位星 + 达标 tag(文案沿 UI 审计 2026-12-29 旧串)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	vb.add_child(head)
+	_label(head, str(o.get("icon", "🏫")), 20)
+	_label(head, "%s%s" % [bail_txt, str(o.get("name", ""))], 17, C_INK)
+	_label(head, "★".repeat(clampi(int(o.get("rank", 1)), 1, 4)), 12, C_GOLD_TX)
+	var tag_spacer := Control.new()
+	tag_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(tag_spacer)
+	# 修（UI 审计 2026-12-29）：达标/未达标签按真实原因分流（见 _school_req_text）
+	var tag := ""
+	var col := C_INK
+	if o.eligible:
+		tag = "✓ 达标（需 %d 分 / 总分 %d）" % [int(o.need), int(o.total)]
+		col = C_GREEN
+	elif not bool(o.get("meetScore", false)):
+		tag = "✗ 总分未达（需 %d 分 / 当前 %d）" % [int(o.need), int(o.total)]
+		col = C_RED
+	else:
+		# 分数过线但门槛未达:tag 只报状态,缺口细节归入学门槛行(避免同卡双行重复展开)
+		tag = "✗ 分数已过线（%d ≥ %d），门槛未达 ↓" % [int(o.total), int(o.need)]
+		col = Color("b5561f")
+	var tag_lbl := _label(head, tag, 13, col)
+	tag_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	# 入学门槛行:总分线 + 单科/属性缺口(未达标才展开缺口;达标行只留线位)
+	var gate_parts: Array = ["总分需 %d 分（当前 %d）" % [int(o.need), int(o.total)]]
+	if not o.eligible:
+		var why2 := _school_req_text(o)
+		gate_parts.append(why2 if why2 != "" else "单科/属性条件未达")
+	var gate := _label(vb, "🎓 入学门槛：" + "；".join(gate_parts), 12, Color("655745"))
+	gate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# 校风行:feature + bonus 可读串
+	var bonus: Dictionary = o.get("bonus") if o.get("bonus") is Dictionary else {}
+	var feat := _label(vb, "🌿 校风：%s%s" % [str(o.get("feature", "")), _bonus_readable(bonus)], 12, Color("4b463c"))
+	feat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# 可得物品行:tiers.json gives(物品名直列)
+	var gives: Array = o.get("gives") if o.get("gives") is Array else []
+	var give_names: Array = []
+	for g in gives:
+		give_names.append(str(g))
+	var gives_lbl := _label(vb, "🎒 可得物品：%s" % ("、".join(give_names) if not give_names.is_empty() else "—"), 12, Color("655745"))
+	gives_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# 报考按钮(右对齐;文字契约不变:报考 / 🛟 保底报考)
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	vb.add_child(foot)
+	var btn_t: String = "🛟 保底报考" if bailed else "报考"
+	var btn := _button(foot, btn_t, 12, C_NAVY, Color("f7f2e6"))
+	btn.disabled = not o.eligible
+	btn.pressed.connect(func():
+		layer.set_meta("pick", o.id)
+		confirm_btn.disabled = false
+		confirm_btn.text = "确认报考：%s →" % str(o.name)
+		_school_mark_pick(layer, card))
+	return card
+
+
+## 选校卡选中态:当前卡红框,其余回落 idle 边框
+func _school_mark_pick(layer: Control, picked: Control) -> void:
+	var list: VBoxContainer = layer.get_meta("list")
+	for c in list.get_children():
+		if c is PanelContainer and c.get_meta("idle_border", null) != null:
+			(c.get_theme_stylebox("panel") as StyleBoxFlat).border_color = c.get_meta("idle_border")
+	if picked.get_meta("idle_border", null) != null:
+		(picked.get_theme_stylebox("panel") as StyleBoxFlat).border_color = C_RED
 
 # ---- 选科页（高二 trackChoose） ----
 ## B24-C 镜像：科目 id → 中文名（预览行用）
@@ -2349,6 +2432,30 @@ func _build_ending(layer: Control) -> void:
 	layer.set_meta("assessment", assessment)
 	vb.add_child(HSeparator.new())
 	var content := _scroll_column(vb)
+	# V13 批 4 T4.2 尾声三段卡:①结局卡面简图(情绪色框) ②methodBeat 文字拍 ③前世对照行
+	# 数据源 = EndingCardMap 映射(art_prod/endings 13 张 16:9)+引擎 epilogue_beats();
+	# 缺图/数据缺 → 各段隐藏,emoji 旧链(art 行)保留,不因缺图断流程
+	var card_frame := PanelContainer.new()
+	var card_sb := StyleBoxFlat.new()
+	card_sb.bg_color = Color("241f18")
+	card_sb.set_corner_radius_all(10)
+	card_sb.set_border_width_all(3)
+	card_sb.border_color = C_GOLD
+	card_sb.content_margin_left = 5
+	card_sb.content_margin_right = 5
+	card_sb.content_margin_top = 5
+	card_sb.content_margin_bottom = 5
+	card_frame.add_theme_stylebox_override("panel", card_sb)
+	var art_rect := TextureRect.new()
+	art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art_rect.custom_minimum_size = Vector2(0, 170)
+	card_frame.add_child(art_rect)
+	content.add_child(card_frame)
+	var method_lbl := _label(content, "", 15, C_INK)
+	method_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var echo_lbl := _label(content, "", 14, C_NAVY)
+	echo_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var cond_lbl := _label(content, "", 14, Color("655745"))
 	cond_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var art_lbl := _label(content, "", 24)
@@ -2392,6 +2499,10 @@ func _build_ending(layer: Control) -> void:
 	layer.set_meta("overview", overview)
 	layer.set_meta("body_scroll", content.get_parent())
 	layer.set_meta("icon_title", icon_title)
+	layer.set_meta("card_frame", card_frame)
+	layer.set_meta("art_rect", art_rect)
+	layer.set_meta("method_lbl", method_lbl)
+	layer.set_meta("echo_lbl", echo_lbl)
 	layer.set_meta("cond", cond_lbl)
 	layer.set_meta("art", art_lbl)
 	layer.set_meta("body", body)
@@ -2448,6 +2559,29 @@ func _ending_refresh(layer: Control, certificate_view: bool = false) -> void:
 	back.text = "返回标题" if _viewing_certificate or _ceremony_done else "返回本轮报告"
 	(layer.get_meta("cond") as Label).text = "原结局档案：%s" % str(e.get("name", ""))
 	(layer.get_meta("body_scroll") as ScrollContainer).scroll_vertical = 0
+	# V13 批 4 尾声三段卡接线:卡面(情绪色框)+methodBeat+前世对照。
+	# 回退链:卡面缺图 → 卡框整块隐藏,emoji 旧链(下方 art 行)保留;文字拍数据缺 → 单独隐藏。
+	# 轮回许可查看(certificate_view)显示的是历史合格世,与 lastEnding 可能不同世——
+	# 文字拍数据源引擎 epilogue_beats() 只读 lastEnding,为免错世文案,此视图只挂卡面简图。
+	var eid := str(e.get("id", ""))
+	var card_frame: PanelContainer = layer.get_meta("card_frame")
+	var art_rect: TextureRect = layer.get_meta("art_rect")
+	var method_lbl: Label = layer.get_meta("method_lbl")
+	var echo_lbl: Label = layer.get_meta("echo_lbl")
+	var mood := EndingCardMapScript.mood_color(eid)
+	(card_frame.get_theme_stylebox("panel") as StyleBoxFlat).border_color = mood
+	var tex := EndingCardMapScript.ending_card_texture(eid)
+	art_rect.texture = tex
+	card_frame.visible = tex != null
+	var beats: Array = Game.epilogue_beats()
+	# 引擎契约(B37 起):epilogue 4 拍 + methodBeat 插第 4 位 + 现世回响末拍 = 6 拍
+	var beats_ok: bool = beats.size() >= 6 and not certificate_view
+	method_lbl.visible = beats_ok
+	echo_lbl.visible = beats_ok
+	if beats_ok:
+		method_lbl.text = "✦ " + str(beats[3])
+		echo_lbl.text = str(beats[beats.size() - 1])
+		method_lbl.add_theme_color_override("font_color", mood.darkened(0.35))
 	# art 场景行（web ART_MAP 同款 emoji 表）
 	var art_arr: Array = e.art if e.art is Array else []
 	var art_parts: Array = []
@@ -3097,6 +3231,8 @@ func _methods_refresh(layer: Control) -> void:
 
 
 ## 习惯 chip（对齐池子 chips 样式；正向绿/负向红，悬停出描述）
+## V13 批 4:已点亮正向习惯挂豪华版徽章图(档位=引擎 habit_lv_of 1-3,萌芽→成型→本能);
+## 缺图/未注册族回退 emoji 默认框(旧链),不因缺图断流程
 func _habit_chip(id: String, positive: bool) -> Control:
 	var F = Game.F
 	var d: Dictionary = (F.HABITS if positive else F.NEG_HABITS).get(id, {})
@@ -3111,12 +3247,34 @@ func _habit_chip(id: String, positive: bool) -> Control:
 	sb.content_margin_top = 2
 	sb.content_margin_bottom = 2
 	chip.add_theme_stylebox_override("panel", sb)
-	_label(chip, "%s %s" % [str(d.get("icon", "")), str(d.get("name", id))], 12,
-		Color("1e5b3f") if positive else Color("8c2a24"))
+	var tex: Texture2D = null
+	var lv := 0
+	if positive:
+		lv = F.habit_lv_of(Game.state, id)
+		tex = HabitBadgeMapScript.badge_texture(id, lv)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	chip.add_child(row)
+	if tex != null:
+		var icon := TextureRect.new()
+		icon.texture = tex
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size = Vector2(20, 20)
+		row.add_child(icon)
+		_label(row, str(d.get("name", id)), 12, Color("1e5b3f"))
+	else:
+		_label(row, "%s %s" % [str(d.get("icon", "")), str(d.get("name", id))], 12,
+			Color("1e5b3f") if positive else Color("8c2a24"))
 	var tip := str(d.get("desc", ""))
 	var exam := str(d.get("examDesc", ""))
 	if exam != "":
 		tip += "　期末：" + exam
+	if tex != null:
+		# 档位行:档名读映射表,档位文案读 habits.json tierDescs(引擎数据,零写死)
+		var tds: Array = d.get("tierDescs") if d.get("tierDescs") is Array else []
+		var tier_txt := str(tds[clampi(lv, 1, tds.size()) - 1]) if not tds.is_empty() else ""
+		tip += "\n徽章 · %s(Lv%d)%s" % [HabitBadgeMapScript.lv_name(lv), lv, ("：" + tier_txt) if tier_txt != "" else ""]
 	chip.tooltip_text = tip
 	return chip
 

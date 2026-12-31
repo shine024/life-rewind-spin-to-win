@@ -32,7 +32,10 @@ func _initialize() -> void:
 	expect("burnoutDead", {"over": {"burnout": 4.0, "negativeHabits": ["chatter", "doubt"], "stats": {"stamina": 30.0, "brain": 70.0, "mood": 45.0, "stress": 70.0, "efficiency": 50.0}}}, "透支+普本（普通社畜版）——B15 平衡微调新增")
 	expect("zhuanke", {"over": {"makeupBail": true, "result": {"tier": {"id": "u_fail", "rank": 0.0, "name": "未过"}}}}, "高考补考不过保底专科")
 	expect("judge", {"over": {"meta": {"highUniRuns": 2.0}}, "result": {"tier": {"id": "u_top", "rank": 4.0, "name": "顶尖名校"}}}, "多世顶尖（判官好评）")
-	expect("perfect", {"over": {"habits": ["sleep", "notes", "morning", "listen", "homework", "handup"], "result": {"tier": {"id": "u_top", "rank": 4.0, "name": "顶尖名校"}}}}, "顶尖+高学力+6 习惯+稳定")
+	# 批 4 验收适配（基座 275f1bc 预存在挂,非本批引入）:PERFECT_ACAD_GATE 45→75（批 3 终态提取值）
+	# 后基底六科 A 档(700→idx5) academic=72<75 → 期望 perfect 得 ordinary。fixture 六科升 S 档
+	# (730→idx6,academic≈81.6)——链路语义不变,同批 3 验收脚本适配先例（E7 锚/training fixture 同类）
+	expect("perfect", {"over": {"habits": ["sleep", "notes", "morning", "listen", "homework", "handup"], "exp": {"chinese": 730.0, "math": 730.0, "english": 730.0, "physics": 730.0, "chemistry": 730.0, "biology": 730.0}, "result": {"tier": {"id": "u_top", "rank": 4.0, "name": "顶尖名校"}}}}, "顶尖+高学力+6 习惯+稳定")
 	expect("intl", {"over": {"exp": {"english": 730.0}}, "result": {"tier": {"id": "u_intl", "rank": 4.0, "name": "国际名校"}}}, "国际+英语 S+爱好")
 	expect("specialty", {"over": {"result": {"tier": {"id": "u_teyi", "rank": 2.0, "name": "艺术/体育院校"}}, "stats": {"stamina": 80.0, "brain": 70.0, "mood": 70.0, "stress": 30.0, "efficiency": 60.0}}}, "艺体校+体力 70")
 	expect("comeback", {"over": {"result": {"tier": {"id": "u_985", "rank": 3.0, "name": "985/211"}}, "meta": {"schoolJump": true}, "habits": ["sleep", "notes", "morning", "listen"]}}, "985+逆袭+4 习惯")
