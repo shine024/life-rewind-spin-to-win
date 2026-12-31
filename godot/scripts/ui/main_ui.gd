@@ -2943,15 +2943,17 @@ func _overlay_stack(layer: Control) -> VBoxContainer:
 	bg.color = Color(0.04, 0.035, 0.03, 0.94)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(bg)
-	# V13 修复批（视觉审计 V5）：冲动卡/联动选择/KeepLayer 卡此前固定 720×604——标题+tip+2-3 选项只占上
-	# 1/3，下半 ~60% 恒定空白。改 CenterContainer 居中 + 卡宽 720 固定、高随内容收紧（保底 360 防过扁）。
+	# V13 修复批（视觉审计 V5）：冲动卡/联动选择/KeepLayer 卡居中化（原固定锚位）。高度保 604：
+	# 首版自适应 360 保底曾把 KeepLayer 长菜单的「不选免修」挤出可视区——真人要点滚动、验收脚本
+	# 坐标点击直接落空（training 链 retrain 断言挂），已回退固定高度；自适应高度收空白的做法待
+	# 重做（clamp(内容 min 高, 360, 604) 于各 show() 填充后拟合），登记交接文档。
 	var center := CenterContainer.new()
 	center.name = "CardCenter"
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_PASS
 	layer.add_child(center)
 	var card := UiKit.panel(center, "Card", Vector2.ZERO, Vector2.ZERO, "ink")
-	card.custom_minimum_size = Vector2(720, 360)
+	card.custom_minimum_size = Vector2(720, 604)
 	var style := card.get_theme_stylebox("panel") as StyleBoxFlat
 	style.set_content_margin_all(26)
 	var stack := VBoxContainer.new()
