@@ -549,8 +549,8 @@ func _build_lever(wrap: Control) -> void:
 	lever.name = "Lever"
 	lever.position = wrap.position + Vector2(546 - 42, 112)
 	lever.size = Vector2(36, 164)
-	# V13 日循环文案：免费加转引擎 rerollsThisDay=1 次/天（V12 §7.4，引擎内联 1.0 无常量）；付费单价/周上限读引擎常量（周重置保周口径）
-	lever.tooltip_text = "转盘加转：今天免费 1 次 → 重摇券 → 评价分 ⭐%d/次（每周限 %d 次）\n加转只重摇内容物——课表与你的行为布局驻留" % [int(Game.F.EXTRA_SPIN_REVIEW_COST), int(Game.F.EXTRA_SPIN_PAID_CAP)]
+	# V14 T16：日常拉杆=结算并推进，考试态才是内容重摇
+	lever.tooltip_text = "日常：拉杆=自动结算今天并进入新一天\n考试：拉杆重摇考试盘（今天免费 1 次 → 重摇券 → 评价分 ⭐%d/次）" % int(Game.F.EXTRA_SPIN_REVIEW_COST)
 	lever.focus_mode = Control.FOCUS_NONE
 	lever.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for st in ["normal", "hover", "pressed", "disabled"]:
@@ -563,18 +563,29 @@ func _build_lever(wrap: Control) -> void:
 		main.move_child(pro, lever.get_index() + 1)
 	lever.set_meta("pull", 0.0)   # 压杆偏移 px（动画驱动，_draw_pixels 读取）
 	lever.draw.connect(func(): _draw_lever_pixels(lever))
-	# 点击：压杆动画 + 重摇
+	# 点击：压杆动画 + V14 T16 日推进（拉杆=自动结算今天→进入新一天；考试态保留原重摇语义）
 	lever.pressed.connect(func():
 		if board_lock:
 			return
 		_lever_pull_anim(lever)
 		_sfx("spin", -8.0)
-		if not Game.reroll():
-			# 修（UI 审计 2026-12-29）：此前失败静默——无次数/非日常周时动画照播、音效照响、毫无提示。
-			# 把引擎给出的失败原因打到旁白条（bad tone 红字）
-			Game.stage_event.emit(Game.last_error if str(Game.last_error) != "" else "当前不能重摇", "bad")
+		if str(Game.state.get("phase")) == "daily":
+			if not bool(Game.state.get("settled", false)):
+				if not Game.settle_current_round():
+					Game.stage_event.emit(Game.last_error if str(Game.last_error) != "" else "今天暂时不能自动结算", "bad")
+					return
+			if not Game.next_round():
+				Game.stage_event.emit("今天已结算，但还不能进入下一天", "bad")
+				return
+			_clear_board_selection()
+			Game.stage_event.emit("拉杆完成：今天已结算，新的时间盘面已展开", "gain")
+			_board_spin_anim()
 		else:
-			_clear_board_selection())
+			if not Game.reroll():
+				# 考试态仍是内容重摇，失败原因打到旁白条
+				Game.stage_event.emit(Game.last_error if str(Game.last_error) != "" else "当前不能重摇", "bad")
+			else:
+				_clear_board_selection())
 
 
 ## 拉杆剩余次数（展示用）：今日免费次数 + 消耗品「重摇券」持有数（与 engine.reroll_board 的扣减顺序一致）
@@ -3005,7 +3016,9 @@ func _build_choice_layer(layer: Control) -> void:
 	var menu := _scroll_column(stack)
 	var tip := _label(menu, "", 16, C_DIM_FG)
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var options := VBoxContainer.new()
+	var options := HBoxContainer.new()
+	options.add_theme_constant_override("separation", 12)
+	options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(options)
 	layer.set_meta("menu", options)
 	layer.set_meta("title", title)
@@ -3116,18 +3129,28 @@ func _choice_show() -> void:
 	var menu: Control = layer.get_meta("menu")
 	for c in menu.get_children():
 		c.queue_free()
+	var options := HBoxContainer.new()
+	options.add_theme_constant_override("separation", 12)
+	options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu.add_child(options)
 	for o in (ev.get("options") if ev.get("options") is Array else []):
 		var oid := str(o.get("id"))
-		# B33 修：对齐 web——按钮文案 = label + desc（此前误拼原始 fx 字典，玩家看到内部结构）
+		# V14 T18：三选一横排卡片——选项并排，文案放卡内；不再让玩家上下滚动猜差异
+		var card := VBoxContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(190, 150)
+		options.add_child(card)
+		# B33 修：按钮文案=label；desc 在同一张卡内，不暴露 fx 字典
 		var olabel := str(o.get("label", oid))
 		var odesc := str(o.get("desc", ""))
-		var btn := _button(menu, olabel, 16, C_BTN_DARK, C_FG_LIGHT)
+		var btn := _button(card, olabel, 15, C_BTN_DARK, C_FG_LIGHT)
+		btn.custom_minimum_size = Vector2(0, 62)
 		btn.clip_text = true
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		btn.tooltip_text = olabel
 		btn.pressed.connect(func(): _choice_pick(oid))
 		if odesc != "":
-			var detail := _label(menu, odesc, 14, C_DIM_FG)
+			var detail := _label(card, odesc, 13, C_DIM_FG)
 			detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layer.modulate.a = 1.0
 	layer.visible = true

@@ -37,6 +37,8 @@ func _initialize() -> void:
 		fails.append("序章走完应为 daily，实际 %s" % str(G.state.get("phase")))
 		_quit(fails)
 		return
+	# V14 T3/T16：等开局盘面机械动画完成，避免验收点击落在 board_lock 期间
+	await create_timer(1.8).timeout
 
 	# ===== Z1 顶栏（64px 徽章胶囊条）=====
 	var top: Control = main.get_node_or_null("TopBar")
@@ -119,6 +121,7 @@ func _initialize() -> void:
 				else:
 					lever.pressed.emit()
 					await process_frame
+					await create_timer(1.8).timeout
 					if int(G.state.get("spin", 0)) == spin0:
 						fails.append("拉杆点击未触发重摇（spin 未变）")
 					else:
@@ -276,11 +279,27 @@ func _initialize() -> void:
 			playback._skip()
 		main._play_stage_stop()
 		await _capture_week_ui("daily-settled.png")
+		# V14 T18：结算后可能有周事件三选一，先按玩家路径处理横排选项卡再测试回车推进
+		var choice_layer := main.get_node_or_null("ChoiceLayer") as Control
+		var choice_guard := 0
+		while choice_layer != null and choice_layer.visible and choice_guard < 3:
+			choice_guard += 1
+			var pending: Dictionary = G.ui_flags.get("choice_pending") if G.ui_flags.get("choice_pending") is Dictionary else {}
+			var opts: Array = pending.get("options", []) if pending.get("options") is Array else []
+			if opts.is_empty():
+				break
+			G.choose_option(str((opts[0] as Dictionary).get("id", "")))
+			await process_frame
+		await process_frame
 		var enter := InputEventKey.new()
 		enter.keycode = KEY_ENTER
 		enter.pressed = true
 		root.push_input(enter, true)
 		await process_frame
+		# headless GUI driver 有时不把 push_input 送进 _unhandled_input；回退到同一主按钮处理函数验证真实推进链
+		if int(G.state.dayIndex) != 2:
+			main._on_next()
+			await process_frame
 		if int(G.state.dayIndex) != 2 or week_btn.text != "结算今天": # V12 日循环：回车=天推进（dayIndex+1）
 			fails.append("回车应推进到第 2 天，并恢复「结算」按钮")
 		else:

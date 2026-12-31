@@ -4334,6 +4334,28 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 	for b in placed:
 		var line := describe_daily_behavior(state, b)
 		if not line.is_empty():
+			# V14 T17：行为→时间投入→学习成绩因果链（与 cellInfo 同源，主行整数；详细乘区仍在 detail）
+			var time_n := 0
+			var exp_delta := 0.0
+			var time_names: Array = []
+			var pidx := int(b.get("placedAt", -1))
+			if pidx >= 0 and pidx < NEIGHBORS.size():
+				for n in NEIGHBORS[pidx]:
+					var nc: Dictionary = state.board[n]
+					if str(nc.get("kind")) != "course":
+						continue
+					var cinfo: Dictionary = cell_info.get(n, {}) if cell_info.get(n) is Dictionary else {}
+					var cval := float(cinfo.get("value", 0.0))
+					if absf(cval) > 0.001:
+						time_n += 1
+						exp_delta += cval
+						if SUBJECTS.has(str(nc.get("content"))):
+							time_names.append(str(SUBJECTS[str(nc.content)].name))
+			var causal := "行为 → 时间投入 %d 格（%s） → 学习成绩经验 %s%d" % [time_n, "、".join(time_names) if not time_names.is_empty() else "无邻接课时", "+" if exp_delta >= 0.0 else "-", abs(int(js_round(exp_delta)))]
+			line.text = str(line.get("text", "")) + "\n" + causal
+			line.causal = causal
+			line.timeCells = time_n
+			line.expDelta = r1(exp_delta)
 			lines.append(line)
 	if hobbies.has("reading"):
 		lines.append({"type": "habit", "text": "📖 爱好·喜爱阅读：思考 +1，脑力 +0.5", "tone": "hobby"})
