@@ -2673,6 +2673,9 @@ func _build_ending(layer: Control) -> void:
 	var icon_title := UiKit.title_label(vb, "", 30)
 	var overview := _label(vb, "", 18, Color("79551d"))
 	overview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var gallery_hint := _label(vb, "", 13, C_NAVY)
+	gallery_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layer.set_meta("gallery_hint", gallery_hint)
 	var assessment := _label(vb, "", 15, C_INK)
 	assessment.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layer.set_meta("assessment", assessment)
@@ -2733,6 +2736,10 @@ func _build_ending(layer: Control) -> void:
 	var retrain := _button(actions, "保留资格，再练一轮", 15, C_PAPER, C_INK)
 	retrain.pressed.connect(_epilogue_start)
 	layer.set_meta("retrain", retrain)
+	var gallery_btn := _button(actions, "打开结局图鉴", 15, C_NAVY, Color("f7f2e6"))
+	gallery_btn.pressed.connect(func():
+		get_tree().change_scene_to_file("res://scenes/title.tscn"))
+	layer.set_meta("gallery_btn", gallery_btn)
 	var back := _button(actions, "返回标题", 15, C_PAPER, C_INK)
 	back.pressed.connect(_on_certificate_back)
 	layer.set_meta("back", back)
@@ -2784,6 +2791,13 @@ func _ending_refresh(layer: Control, certificate_view: bool = false) -> void:
 	var round_no := int(e.get("trainingRound", cert.get("round", 1) if certificate_view else endings_list.size()))
 	(layer.get_meta("icon_title") as Label).text = str(story.title) + " · 第 %d 轮" % round_no
 	(layer.get_meta("overview") as Label).text = "人生评分 %d/100　｜　录取：%s" % [int(e.lifeScore), str(e.uniName)]
+	var gallery_ids: Dictionary = {}
+	for history in endings_list:
+		if history is Dictionary:
+			gallery_ids[str(history.get("id", ""))] = true
+	var gallery_hint: Label = layer.get_meta("gallery_hint", null)
+	if gallery_hint != null:
+		gallery_hint.text = "结局图鉴：%d/%d　·　回到标题页可查看已解锁卡面与历史最高分" % [gallery_ids.size(), Game.F.ENDINGS.size()]
 	var qualified: bool = Game.training_passed(e)
 	var assessed := _training_assessment(e, qualified, cert)
 	var assessment: Label = layer.get_meta("assessment")
