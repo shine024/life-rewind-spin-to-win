@@ -444,6 +444,8 @@ func handle_events(events: Array) -> void:
 			last_choice = e
 			ui_flags.choice_pending = e
 			state_changed.emit()
+		elif t == "psychProfile":
+			_queue_stage(str(e.get("text", "")), "hobby") # V14 T8：周结心理侧写卡（剧场带逐条演出）
 		elif t == "weekEvent":
 			pass  # 盘面渲染已表达
 		if state.get("stats") is Dictionary:

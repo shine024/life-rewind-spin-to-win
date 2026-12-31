@@ -5793,6 +5793,57 @@ func settle_day(state: Dictionary, rng: Callable) -> Dictionary:
 
 ## 周结算（每周 1 次，周五天结后由 advance 并入推进——不单独停顿，§15.10.5 达标杠杆）：
 ## 习惯点亮/负面固化/配方评估/任务/评价分（读 weekAccum）/周薪/burnout 周线/回池——公式逐位照 V11（D13）
+# ============ V14 T8：周结心理侧写卡（纯读零 rng——变体按整周状态哈希确定性抽样，不扰动下游 rng 流） ============
+func psych_profile_lines(state: Dictionary) -> Array:
+	var vals: Dictionary = state.get("values") if state.get("values") is Dictionary else {"achievement": 50.0, "freedom": 50.0, "connection": 50.0}
+	var ach := float(vals.get("achievement", 50.0))
+	var free := float(vals.get("freedom", 50.0))
+	var conn := float(vals.get("connection", 50.0))
+	var hap := float(state.get("happiness", 50.0))
+	var stress := float(state.stats.get("stress", 0.0))
+	var pers: Array = get_personalities(state)
+	var pers_ids: Array = []
+	for p in pers:
+		pers_ids.append(str(p.get("id", "")))
+	# 变体抽样：确定性状态哈希（同 seed 同周同状态 → 同文案；跨周随数值变化 → 换文案）
+	var pick := func(pool: Array) -> String:
+		var h := int(js_round(float(state.get("round", 0.0)) * 7.0 + hap * 3.0 + ach + free * 2.0 + conn + stress * 0.5))
+		return str(pool[absi(h) % pool.size()])
+	var finds: Array = []
+	if stress >= 70.0:
+		var tip: String = pick.call(["连轴转的弦绷得太紧——下周至少留两格空白给自己喘口气。", "身体在报警：把一节复习换成体育或玩耍，效率反而回来。"])
+		if pers_ids.has("sunny"):
+			tip = pick.call(["约同学操场打一局，笑完再回来学。", "压力快见顶——阳光少年的回血方式：动起来。"])
+		elif pers_ids.has("nerd"):
+			tip = pick.call(["高压周：把「必须全对」换成「错题本 +2 条」。", "弦太紧——用番茄钟切开休息，别硬撑。"])
+		finds.append("🌡️ 压力 %d——%s" % [int(stress), tip])
+	if hap < 40.0:
+		finds.append("💔 幸福感 %d——%s" % [int(hap), str(pick.call([
+			"这周笑得有点少：留一格给爱好活动，别把日子全卖给课表。",
+			"心情低水位：下周把玩耍格摆在课表旁，邻接也能回血。"]))])
+	if ach >= 65.0 and free <= 40.0:
+		finds.append("🎯 成就 %d / 自由 %d——%s" % [int(ach), int(free), str(pick.call([
+			"成绩在涨，但你是被课表推着走的：给自己留一格「想干什么就干什么」。",
+			"目标感很强，自由感在掉——下周的空白格，留一张给兴趣。"]))])
+	if conn <= 35.0:
+		finds.append("👥 联结 %d——%s" % [int(conn), str(pick.call([
+			"和同学的联结有点淡：举手发言或一起值日，比想象中回血。",
+			"一个人扛久了——约同学打个球、借个笔记，羁绊也是资源。"]))])
+	if free >= 65.0 and ach <= 45.0:
+		finds.append("🎈 自由 %d / 成就 %d——%s" % [int(free), int(ach), str(pick.call([
+			"过得轻松，但方向感在流失：下周给一个小目标（比如弱科 +5）。",
+			"舒服的日子要有锚：挑一科想赢的，认真摆一周。"]))])
+	if finds.is_empty():
+		finds.append("😊 幸福感 %d——%s" % [int(hap), str(pick.call([
+			"这周节奏不错：保持住，把好状态攒成习惯。",
+			"状态在线：可以试着冲一档更高的目标。"]))])
+	var out: Array = []
+	out.append({"type": "psych", "text": "🪞 心理侧写 · 「%s」" % str(state.get("selfId", "")), "tone": "hobby"})
+	for i in range(mini(2, finds.size())):
+		out.append({"type": "psych", "text": str(finds[i]), "tone": "hobby"})
+	return out
+
+
 func settle_week(state: Dictionary, rng: Callable) -> Array:
 	var events: Array = []
 	var pseudo := _week_summary_of(state)
@@ -5832,6 +5883,11 @@ func settle_week(state: Dictionary, rng: Callable) -> Array:
 		state.nextWeekStamina = 0.0
 	state.eyedropUsed = false
 	state.milkUsed = false
+	# V14 T8：周结心理侧写卡——2-3 条「状态结论+建议」入 roundNotes（存档留痕）+ psychProfile 事件（剧场带演出）
+	var psych_lines := psych_profile_lines(state)
+	for pl in psych_lines:
+		state.roundNotes.append(pl)
+		events.append({"type": "psychProfile", "text": str(pl.get("text", ""))})
 	return events
 
 

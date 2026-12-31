@@ -258,9 +258,20 @@ func _initialize() -> void:
 		# （批 3 登记：678e4e3 组合态预存在回归的测试面修复，零引擎改动）
 		var impulse_layer := main.get_node_or_null("ImpulseLayer") as Control
 		var impulse_guard := 0
-		while impulse_layer != null and impulse_layer.visible and impulse_guard < 3:
+		while impulse_layer != null and impulse_layer.visible and impulse_guard < 5:
 			impulse_guard += 1
 			G.choose_impulse(0)
+			await process_frame
+		# V14 T9 rng 流位移后周事件/联动选择层更常与冲动卡连环出现——同按玩家路径先选掉再结算
+		var ch_layer := main.get_node_or_null("ChoiceLayer") as Control
+		var ch_guard := 0
+		while ch_layer != null and ch_layer.visible and ch_guard < 5:
+			ch_guard += 1
+			var pend_c: Dictionary = G.ui_flags.get("choice_pending") if G.ui_flags.get("choice_pending") is Dictionary else {}
+			var opts_c: Array = pend_c.get("options", []) if pend_c.get("options") is Array else []
+			if opts_c.is_empty():
+				break
+			G.choose_option(str((opts_c[0] as Dictionary).get("id", "")))
 			await process_frame
 		week_btn.pressed.emit()
 		if picked != null and picked.get("selected"):

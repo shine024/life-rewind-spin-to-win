@@ -254,13 +254,15 @@ func _initialize() -> void:
 		fails.append("epilogue 数据不完整 %d/8" % ep_bad)
 	else:
 		print("PASS  epilogue 数据 8 结局 × 4 拍（末拍含 %d）")
-	# 9b 桥：塞 lastEnding 后 epilogue_beats 返回 4 拍且 %d 已替换为下一世代号
+	# 9b 桥：塞 lastEnding 后 epilogue_beats 末拍「现世回响」已拼上；
+	# 拍数 5=4 拍+回响 / 6=4 拍+methodBeat+回响（B37 E1 契约：meta.lastMethod 非空时插第 4 位——
+	# V14 T9 luck 移动 rng 流后测试流程会走到带方法数据的结局路径，两态均合法；main_ui beats_ok >= 6 同口径）
 	G.meta.lastEnding = {"id": "perfect", "epilogue": G.F.D.endings.endings.perfect.epilogue}
 	var beats: Array = G.epilogue_beats()
-	if beats.size() != 5:
-		fails.append("epilogue beats = %d，应为 5（R12-4 现世回响第 5 拍）" % beats.size())
+	if beats.size() != 5 and beats.size() != 6:
+		fails.append("epilogue beats = %d，应为 5 或 6（4 拍+回响[+methodBeat]）" % beats.size())
 	else:
-		print("PASS  epilogue beats 5 拍（含现世回响）")
+		print("PASS  epilogue beats %d 拍（含现世回响%s）" % [beats.size(), "+方法回扣" if beats.size() == 6 else ""])
 	var beat_str := ""
 	for b in beats:
 		if String(b).contains("%d"):
