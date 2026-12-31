@@ -1,0 +1,936 @@
+diff --git a/godot/scripts/game.gd b/godot/scripts/game.gd
+index b1372d6..51a669b 100644
+--- a/godot/scripts/game.gd
++++ b/godot/scripts/game.gd
+@@ -30,6 +30,7 @@ var ui_flags := {
+ var _stage_queue: Array = []   # 演出带队列（R3）：[{text, tone}]
+ var _stage_busy := false
+ var main_ui = null   # R9：main_ui._ready 注册——play_stage 桥（headless verify 经 Game 直驱演出带）
++var last_error: String = ""   # UI 审计 2026-12-29：最近一次失败桥接（返回 bool 的 reroll 等）的引擎原因，供 UI 层提示；成功即清空
+ 
+ 
+ func _ready() -> void:
+@@ -245,7 +246,9 @@ func complete_draw_replace(uid) -> Dictionary:
+ func reroll() -> bool:
+ 	var r: Dictionary = F.reroll_board(state, rng)
+ 	if not r.ok:
++		last_error = str(r.get("error", ""))   # 供 UI 提示（此前失败原因在此被吞，玩家点拉杆毫无反馈）
+ 		return false
++	last_error = ""
+ 	handle_events(r.events)
+ 	SV.save_run(state)
+ 	state_changed.emit()
+diff --git a/godot/scripts/ui/main_ui.gd b/godot/scripts/ui/main_ui.gd
+index f0eca4b..dd41fee 100644
+--- a/godot/scripts/ui/main_ui.gd
++++ b/godot/scripts/ui/main_ui.gd
+@@ -121,7 +121,7 @@ func _build_static_ui() -> void:
+ 	bag_layer.visible = false
+ 	var methods_layer := _panel("MethodsLayer", Vector2(180, 100), Vector2(920, 520), "bare")
+ 	methods_layer.visible = false
+-	var subject_layer := _panel("SubjectPickLayer", Vector2(420, 260), Vector2(440, 200), "bare")
++	var subject_layer := _panel("SubjectPickLayer", Vector2(360, 240), Vector2(560, 240), "bare")   # 审计：原 440×200 放不下 9 科按钮
+ 	subject_layer.visible = false
+ 	_build_school(school_layer)
+ 	_build_track(track_layer)
+@@ -161,6 +161,35 @@ func _build_static_ui() -> void:
+ 		else:
+ 			story_timer.stop())
+ 	add_child(story_timer)
++	# 修（UI 审计 2026-12-29）：弹层模态背景——此前商城/背包/方法/规则/报告/选校/选科弹层背后主界面全亮且仍可点
++	#（旁白条「结算本周」「下一周」、顶栏按钮在弹层打开时照样触发）。暗化背景 + 拦截输入；_process 按弹层可见性自动显隐。
++	# 层序：主界面之上、全部弹层之下（紧贴 SchoolLayer 之前）
++	var modal_dim := ColorRect.new()
++	modal_dim.name = "ModalDim"
++	modal_dim.color = Color(0.07, 0.06, 0.05, 0.52)
++	modal_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
++	modal_dim.mouse_filter = Control.MOUSE_FILTER_STOP
++	modal_dim.visible = false
++	add_child(modal_dim)
++	move_child(modal_dim, school_layer.get_index())
++
++
++## 触发模态背景的弹层（任一可见即暗化）
++const MODAL_LAYERS := ["SchoolLayer", "TrackLayer", "ResultLayer", "ShopLayer", "BagLayer", "MethodsLayer", "SubjectPickLayer", "RulesLayer"]
++
++
++func _process(_delta: float) -> void:
++	var dim: Node = get_node_or_null("ModalDim")
++	if dim == null:
++		return
++	var any := false
++	for n in MODAL_LAYERS:
++		var ln: Node = get_node_or_null(NodePath(n))
++		if ln != null and (ln as CanvasItem).visible:
++			any = true
++			break
++	if (dim as CanvasItem).visible != any:
++		(dim as CanvasItem).visible = any
+ 
+ 
+ ## B29 UI 质感批：variant = "card"（纸白卡）| "ink"（墨底框架）| "bare"（裸 Control——覆盖层自绘底/卡，容器不铺排子节点）
+@@ -264,6 +293,11 @@ func _build_top(top: Control) -> void:
+ 	var sys_btn := _button(hb, "🔍 系统", 13, C_BTN_DARK, C_FG_LIGHT)
+ 	sys_btn.pressed.connect(func():
+ 		$RulesLayer.visible = not $RulesLayer.visible)   # B33：规则与系统说明（原死占位）
++	# 修（UI 审计 2026-12-29）：商城入口自 12-29 12:33 V14 五区重构（4ace8a4，底栏退役）起消失——
++	# 全工程无任何按钮调用 shop_toggle(true)，商城/扩容/装备/消耗品/重摇券在真实游玩中不可达（各处提示却让玩家「去商城」）。
++	var shop_btn := _button(hb, "🏪 商城", 13, C_BTN_DARK, C_FG_LIGHT)
++	shop_btn.name = "ShopBtn"
++	shop_btn.pressed.connect(_open_shop)
+ 	var bag_btn := _button(hb, "🎒 背包", 13, C_BTN_DARK, C_FG_LIGHT)
+ 	bag_btn.pressed.connect(func():
+ 		Game.ui_flags.bag_open = true
+@@ -273,6 +307,16 @@ func _build_top(top: Control) -> void:
+ 	top.set_meta("stat_lbls", stat_lbls)
+ 	top.set_meta("res_lbl", sub_lbls[3])
+ 	top.set_meta("sub_lbls", sub_lbls)
++	top.set_meta("shop_btn", shop_btn)
++	top.set_meta("sys_btn", sys_btn)
++	top.set_meta("bag_btn", bag_btn)
++
++
++## 打开商城（顶栏入口）：引擎 buy_item 要求 state.shop.open——必须先走 Game.shop_toggle(true) 再显层刷新
++func _open_shop() -> void:
++	Game.shop_toggle(true)
++	$ShopLayer.visible = true
++	_shop_refresh($ShopLayer)
+ 
+ 
+ # ---- 左盘（V14 机械转盘试稿：木壳机器身 + 读数窗 + 5 列 reel 卷轴 + 右侧拉杆）----
+@@ -376,7 +420,11 @@ func _build_board_grid(col: VBoxContainer) -> void:
+ 	var row := HBoxContainer.new()
+ 	row.add_theme_constant_override("separation", 4)
+ 	drum.add_child(row)
+-	# 5 列 reel（竖列卷轴：每列独立容器装 5 格，行优先顺序 append 保持 board_cells[i]↔state.board[i]）
++	# 5 列 reel（竖列卷轴：每列独立容器装 5 格）
++	# 修（UI 审计 2026-12-29）：此前按列 append（c 外层/r 内层）→ board_cells 为列优先序，而 _refresh 按行优先
++	# board_cells[i].setup(i, board[i]) 重编号：盘面实际是引擎盘面的转置，且悬停 lambda 捕获的建盘下标 ≠ 当前格 idx，
++	# 悬停说明指向对角镜像格。改为按盘面下标定位写入：board_cells[i] ↔ 物理格 (i/5, i%5) ↔ state.board[i]
++	board_cells.resize(25)
+ 	for c in range(5):
+ 		var reel := VBoxContainer.new()
+ 		reel.name = "Reel%d" % c
+@@ -396,13 +444,13 @@ func _build_board_grid(col: VBoxContainer) -> void:
+ 			var cell = BoardCellScript.new()
+ 			cell.setup(i, {})
+ 			cell.cell_clicked.connect(_on_cell_clicked)
+-			# B26 PC hover：悬停即出格说明（复用点击 tooltip 路径；lambda 按值捕获 i）
++			# B26 PC hover：悬停即出格说明——取悬停时刻的 cell.idx（不依赖建盘下标）
+ 			cell.mouse_entered.connect(func():
+-				var d: Dictionary = _cell_data_now(i)
++				var d: Dictionary = _cell_data_now(cell.idx)
+ 				if not d.is_empty():
+-					_show_cell_tooltip(i, d))
++					_show_cell_tooltip(cell.idx, d))
+ 			reel.add_child(cell)
+-			board_cells.append(cell)
++			board_cells[i] = cell
+ 
+ 
+ ## 拉杆（v4 改8 像素化重绘：方槽+矩形杆+块面球+墨牌金字「重摇」——评审 P2#8 弃光滑渐变圆球）
+@@ -417,21 +465,41 @@ func _build_lever(wrap: Control) -> void:
+ 	lever.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+ 	for st in ["normal", "hover", "pressed", "disabled"]:
+ 		lever.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+-	wrap.get_parent().add_child(lever)
++	var main := wrap.get_parent()
++	main.add_child(lever)
++	# 修（UI 审计 2026-12-29）：序章层先建、拉杆后加 → 拉杆曾画在序章正文之上（三幕文字被红球杆横穿）。把序章层抬到拉杆之上
++	var pro: Node = main.get_node_or_null("PrologueLayer")
++	if pro != null and pro.get_index() < lever.get_index():
++		main.move_child(pro, lever.get_index() + 1)
+ 	lever.set_meta("pull", 0.0)   # 压杆偏移 px（动画驱动，_draw_pixels 读取）
+ 	lever.draw.connect(func(): _draw_lever_pixels(lever))
+ 	# 点击：压杆动画 + 重摇
+ 	lever.pressed.connect(func():
++		if board_lock:
++			return
+ 		_lever_pull_anim(lever)
+ 		_sfx("spin", -8.0)
+-		Game.reroll())
++		if not Game.reroll():
++			# 修（UI 审计 2026-12-29）：此前失败静默——无次数/非日常周时动画照播、音效照响、毫无提示。
++			# 把引擎给出的失败原因打到旁白条（bad tone 红字）
++			Game.stage_event.emit(Game.last_error if str(Game.last_error) != "" else "当前不能重摇", "bad"))
+ 
+ 
+-## 拉杆像素件绘制（draw_rect 块面叠：槽道/杆身/六段红球/重摇墨牌）
++## 拉杆剩余次数（展示用）：本周免费次数 + 消耗品「重摇券」持有数（与 engine.reroll_board 的扣减顺序一致）
++func _reroll_left() -> int:
++	var s: Dictionary = Game.state
++	var cons: Dictionary = s.get("consumables") if s.get("consumables") is Dictionary else {}
++	return int(float(s.get("rerollsThisWeek", 0.0))) + int(float(cons.get("reroll", 0.0)))
++
++
++## 拉杆像素件绘制（draw_rect 块面叠：槽道/杆身/六段红球/重摇墨牌；墨牌带剩余次数）
+ func _draw_lever_pixels(lever: Button) -> void:
+ 	var x := lever.size.x * 0.5
+ 	var pull := float(lever.get_meta("pull", 0.0))
+ 	var y := 22.0 + pull + (16.0 if board_lock else 0.0)
++	var left := _reroll_left()
++	var ball_col := Color("b84d38") if left > 0 else Color("6b4a40")   # 无次数：球面变暗
++	var plate_fg := Color("e8c96a") if left > 0 else Color("9c8f78")
+ 	# 方槽（墨壳 + 深膛）
+ 	lever.draw_rect(Rect2(x - 7, 34, 14, 58), Color("191410"))
+ 	lever.draw_rect(Rect2(x - 5, 36, 10, 54), Color("352619"))
+@@ -443,12 +511,14 @@ func _draw_lever_pixels(lever: Button) -> void:
+ 	for r in rows:
+ 		lever.draw_rect(Rect2(x - r[0] / 2 - 2, y - 2 + r[1], r[0] + 4, 5), Color("53251c"))
+ 	for r in rows:
+-		lever.draw_rect(Rect2(x - r[0] / 2, y - 2 + r[1], r[0], 5), Color("b84d38"))
+-	lever.draw_rect(Rect2(x - 5, y + 1, 4, 3), Color("e18961"))
+-	# 「重摇」墨牌金字（评审：文字不得裸放无装饰框）
+-	lever.draw_rect(Rect2(x - 17, 118, 34, 22), Color("191410"))
+-	lever.draw_rect(Rect2(x - 15, 120, 30, 18), C_BADGE_BG)
+-	lever.draw_string(get_theme_default_font(), Vector2(x - 15, 133), "重摇", HORIZONTAL_ALIGNMENT_CENTER, 30, 13, Color("e8c96a"))
++		lever.draw_rect(Rect2(x - r[0] / 2, y - 2 + r[1], r[0], 5), ball_col)
++	if left > 0:
++		lever.draw_rect(Rect2(x - 5, y + 1, 4, 3), Color("e18961"))
++	# 「重摇 ×N」墨牌（评审：文字不得裸放无装饰框；审计：补剩余次数——玩家此前无从知道还能摇几次）
++	var plate_txt := "重摇 ×%d" % left
++	lever.draw_rect(Rect2(x - 24, 118, 48, 22), Color("191410"))
++	lever.draw_rect(Rect2(x - 22, 120, 44, 18), C_BADGE_BG)
++	lever.draw_string(get_theme_default_font(), Vector2(x - 22, 133), plate_txt, HORIZONTAL_ALIGNMENT_CENTER, 44, 12, plate_fg)
+ 
+ 
+ ## 拉杆压下回弹（pull 偏移 0→16→0，逐帧重绘像素件）
+@@ -659,10 +729,28 @@ func _build_right(right: Control) -> void:
+ 	var consume_hb := HBoxContainer.new()
+ 	consume_hb.add_theme_constant_override("separation", 5)
+ 	p_body.add_child(consume_hb)
+-	var bubble := _panel("SysBubble", Vector2.ZERO, Vector2.ZERO, "ink")
++	# 修（UI 审计 2026-12-29）：督导仪毒舌气泡——此前建成 0×0 且 visible=false 的根级面板，_show_sys_bubble 只改文字从不显示，
++	# 全部 13 处 sys_line 台词（接单/结算/买道具/留级/高分/换课…）在游戏里从未露出过。改挂进周事件卡正文：
++	# 常驻显示最近一句（墨底浅字），既补回人格化反馈，也用掉该卡下方的大片空白；mouse_filter 全 IGNORE 不挡点击
++	var bubble := PanelContainer.new()
++	bubble.name = "SysBubble"
++	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
++	var bub_sb := StyleBoxFlat.new()
++	bub_sb.bg_color = C_INK_BG
++	bub_sb.set_corner_radius_all(8)
++	bub_sb.set_border_width_all(2)
++	bub_sb.border_color = Color("e8c96a")
++	bub_sb.content_margin_left = 10
++	bub_sb.content_margin_right = 10
++	bub_sb.content_margin_top = 5
++	bub_sb.content_margin_bottom = 6
++	bubble.add_theme_stylebox_override("panel", bub_sb)
+ 	bubble.visible = false
+-	var bubble_lbl := _label(bubble, "", 13, C_FG_LIGHT)
++	var bubble_lbl := _label(bubble, "", 12, C_FG_LIGHT)
++	bubble_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
++	bubble_lbl.custom_minimum_size = Vector2(0, 0)
+ 	bubble.set_meta("lbl", bubble_lbl)
++	ev_body.add_child(bubble)
+ 	right.set_meta("event_lbl", event_lbl)
+ 	right.set_meta("quest_lbl", quest_lbl)
+ 	right.set_meta("quest_title", quest_title)
+@@ -869,7 +957,7 @@ func _itemrow_refresh(right: Control) -> void:
+ 	draw_card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+ 	draw_card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+ 	draw_card.disabled = true if (s.get("settled") or draw_armed) else false
+-	draw_card.tooltip_text = "定向抽取：抽 1 张行为入池（每周 1 次免费，之后 %d 积分/次）；池满 12 张时点池中一张替换完成抽取" % int(Game.F.DRAW_PRICE)   # P1-1：tooltip 改 V10 真语义（原「重摇行为落位」为 V9 语义残留）
++	draw_card.tooltip_text = "定向抽取：抽 1 张行为入池（每周 %d 次免费，之后 %d 积分/次）；池满 12 张时点池中一张替换完成抽取" % [int(Game.F.DRAW_FREE_PER_WEEK), int(Game.F.DRAW_PRICE)]   # P1-1：tooltip 改 V10 真语义；审计：免费次数改读引擎常量（原写死「1 次」，引擎为每周 3 次）
+ 	draw_card.custom_minimum_size = Vector2(104, 60)   # v4 改6：核心行动点扩尺寸
+ 	draw_card.pressed.connect(_on_draw_pressed)
+ 	row.add_child(draw_card)
+@@ -897,7 +985,7 @@ func _itemrow_refresh(right: Control) -> void:
+ 	for uid in shown:
+ 		var d: Dictionary = F.BAG_EQUIPS.get(str(uid), {})
+ 		var it := _chip_btn("%s %s" % [str(d.get("icon", "📦")), str(d.get("name", uid))],
+-			Color("e8f0e4"), C_GREEN, Color("1e5b3f"), "%s（点开背包查看/摆放）" % str(d.get("desc", "")))
++			Color("e8f0e4"), C_GREEN, Color("1e5b3f"), "%s（点开背包查看/摆放）" % _equip_desc(d))
+ 		it.disabled = false
+ 		it.pressed.connect(func():
+ 			Game.ui_flags.bag_open = true
+@@ -1136,12 +1224,20 @@ func _build_narrbar(bar: Control) -> void:
+ 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+ 	hb.add_theme_constant_override("separation", 8)
+ 	bar.add_child(hb)
++	# 修（UI 审计 2026-12-29）：旁白条改单行——此前自动换行，考试周的结算公式一行 200+ 字被折成三行挤出 44px 的条外。
++	# 现单行 + 末尾省略号，全文挂 tooltip；颜色由 _show_stage_event 按提示类型切换
+ 	var text := _label(hb, "阳光洒进教室……", 13, C_PAPER)
+-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
++	text.autowrap_mode = TextServer.AUTOWRAP_OFF
++	text.clip_text = true
++	text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+ 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ 	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
++	text.custom_minimum_size = Vector2(0, 0)
++	# 修：「点击跳过」此前常驻——空闲态没有任何可跳过的演出。改为仅在小剧场演出进行中显示（_play_stage/_play_stage_stop 切换）
+ 	var tip := _label(hb, "点击跳过", 11, Color("e8c96a"))
+ 	tip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
++	tip.visible = false
++	bar.set_meta("skip_tip", tip)
+ 	# V11 R11-1/B6：高一换课按钮（系统建议：最多课时科 → 最少科平衡化）
+ 	var swap_btn := _button(hb, "🗓 换课", 12, C_GREEN, Color("f7fff9"))
+ 	swap_btn.visible = false
+@@ -1264,9 +1360,18 @@ func _on_next() -> void:
+ 	if not Game.next_round():
+ 		Game.stage_event.emit("请先结算本周", "info")
+ 	else:
++		# 审计：进入新周时换上本周操作提示（此前旁白条会一直停留在上一周的旧提示，如「本周已结算，请进入下一周」）
++		Game.stage_event.emit("第 %d 周 · 盘面已重新落位：可点行为格调整位置、拉杆重摇，然后「结算本周」" % int(Game.state.get("round", 0)), "info")
+ 		_board_spin_anim()
+ 
+ 
++## 旁白条「点击跳过」显隐（仅小剧场演出进行中显示）
++func _set_skip_tip(on: bool) -> void:
++	var bar: Node = get_node_or_null("NarrBar")
++	if bar != null and bar.has_meta("skip_tip"):
++		(bar.get_meta("skip_tip") as Label).visible = on
++
++
+ # ---- 摇盘动画（R3 → B26 PC 版轮盘三段式）----
+ var board_lock := false
+ 
+@@ -1378,12 +1483,15 @@ func _build_theater(box: Control) -> void:
+ 		tm.wait_time = 2.5   # 复位（play_stage 曾为整场演出加长）
+ 		stage_band.set_meta("playing", false)
+ 		(stage_band.get_meta("text") as Label).text = ""
++		_set_skip_tip(false)   # 审计：演出自然超时结束也要收「点击跳过」（此前只在手动跳过 _play_stage_stop 里收）
++		_settled_hint()   # 审计：结算演出收尾后旁白条空着——已结算周补「下一周」指引
+ 		Game.stage_done())   # R3 演出队列：弹下一条（若有）
+ 	box.add_child(t)
+ 	# 点击跳过（web stage-skip）：剧场带整块可点
+ 	box.gui_input.connect(func(ev):
+ 		if ev is InputEventMouseButton and ev.pressed:
+-			_play_stage_stop())
++			_play_stage_stop()
++			_settled_hint())
+ 	stage_band = box
+ 
+ 
+@@ -1422,7 +1530,24 @@ func _spawn_stage_banner(l: Dictionary, body: Control) -> void:
+ 
+ 
+ func _show_stage_event(text: String, tone: String) -> void:
+-	($NarrBar.get_meta("text") as Label).text = text   # V14：旁白条（原演出带内文本区）
++	# 修（UI 审计 2026-12-29）：此前 tone 被直接丢弃——剧情旁白、格子说明、操作指引、错误提示（「本周已经结算过了」
++	# 「积分不足」）全是同一种白字。现在按类型着色：bad=错误/警告 浅红+❗｜item=物品/操作指引 金｜habit/hobby=习惯 绿｜info=旁白 米白
++	var lbl: Label = $NarrBar.get_meta("text")
++	var col := C_PAPER
++	var prefix := ""
++	match tone:
++		"bad":
++			col = Color("ff9d8f")
++			prefix = "❗ "
++		"item":
++			col = Color("e8c96a")
++		"habit", "hobby":
++			col = Color("a9e3a0")
++		_:
++			col = C_PAPER
++	lbl.add_theme_color_override("font_color", col)
++	lbl.text = prefix + text
++	lbl.tooltip_text = text   # 单行省略后悬停看全文
+ 
+ 
+ # ---- R9 playStage（对齐 web app.js playStage L928-985）----
+@@ -1459,6 +1584,7 @@ func _play_stage(lines: Array) -> void:
+ 	_stage_play_id += 1
+ 	var sid := _stage_play_id
+ 	band.set_meta("playing", true)
++	_set_skip_tip(true)   # 审计：「点击跳过」仅演出中显示
+ 	# 逐条 220ms 节拍生成（web i*220ms setTimeout）
+ 	for i in range(capped.size()):
+ 		var l: Dictionary = capped[i]
+@@ -1488,6 +1614,7 @@ func _play_stage_stop() -> void:
+ 	_stage_play_id += 1   # 本会话所有 pending 拍全部作废
+ 	var band := stage_band
+ 	band.set_meta("playing", false)
++	_set_skip_tip(false)
+ 	var body: Control = band.get_meta("body")
+ 	for c in body.get_children():
+ 		c.queue_free()
+@@ -1598,7 +1725,8 @@ func _stage_head_refresh(s: Dictionary) -> void:
+ 	var readout: Label = $BoardWrap.get_meta("readout")
+ 	var head_left := ""
+ 	if str(s.get("phase")) == "exam":
+-		head_left = "📝 期末作答"
++		# 修（UI 审计 2026-12-29）：此前不分考试类型一律写「期末作答」（期中/中考/高考都叫期末）
++		head_left = "📝 %s" % _exam_type_name(str(s.get("examType", "")))
+ 		if s.get("exam") is Dictionary:
+ 			var ex0: Dictionary = s.exam
+ 			head_left += " · 已答 %s 题 · 总分 %d/%d" % [str(int(ex0.get("answered", 0))), int(ex0.total), int(s.get("examFull", 0))]
+@@ -1618,11 +1746,77 @@ func _stage_head_refresh(s: Dictionary) -> void:
+ 	if not we.is_empty():
+ 		head_right = "%s %s" % [str(we.get("icon", "")), str(we.get("name", ""))]
+ 	if s.get("settled") and s.get("lastSummary") is Dictionary:
+-		var ls: Dictionary = s.lastSummary
+-		head_left = "✅ 本周已结算" + ("　%s" % str(ls.get("spDelta", "")) if ls.get("spDelta") != null else "")
++		# 修（UI 审计 2026-12-29）：结算后读数窗只剩「✅ 本周已结算」——收益数字与考试进度同时消失。现在保留本周收益
++		#（经验/积分）并在考试周保留「已答/总分」进度
++		var gains := _settled_gains_text(s)
++		if str(s.get("phase")) == "exam" and s.get("exam") is Dictionary:
++			var ex1: Dictionary = s.exam
++			head_left = "✅ 本周已结算 · 已答 %s 题 · 总分 %d/%d%s" % [str(int(ex1.get("answered", 0))), int(ex1.total), int(s.get("examFull", 0)), gains]
++		else:
++			head_left = "✅ 本周已结算" + gains
+ 	readout.text = head_left + ("　｜　" + head_right if head_right != "" else "")
+ 
+ 
++## 已结算周的本周收益串（" · 经验 +35.7 · 积分 +71.4"；未结算/无摘要返回 ""）——读数窗与结算收尾指引共用
++func _settled_gains_text(s: Dictionary) -> String:
++	if not s.get("lastSummary") is Dictionary:
++		return ""
++	var ls: Dictionary = s.lastSummary
++	var gains := ""
++	if ls.get("totalExp") != null:
++		gains += " · 经验 +%s" % _n1(ls.get("totalExp"))
++	if ls.get("spGain") != null:
++		gains += " · 积分 +%s" % _n1(ls.get("spGain"))
++	elif ls.get("spDelta") != null:
++		gains += " · %s" % str(ls.get("spDelta"))
++	return gains
++
++
++## 审计：结算演出收尾（自然超时 / 点击跳过）后旁白条空着、也不告诉玩家下一步——已结算的日常/考试周补一句「下一周」指引
++func _settled_hint() -> void:
++	var s: Dictionary = Game.state
++	var ph := str(s.get("phase"))
++	if not bool(s.get("settled", false)) or (ph != "daily" and ph != "exam"):
++		return
++	(stage_band.get_meta("text") as Label).text = "本周已结算%s —— 点「下一周 ▸」继续" % _settled_gains_text(s)
++
++
++## 结算流水演出启动后的分流：有演出 → 指引由剧场 Timer 收尾回调给；无可演条目（_play_stage 直接返回）→ 当场给
++func _after_settle_stage() -> void:
++	if not bool(stage_band.get_meta("playing", false)):
++		_settled_hint()
++
++
++## 考试类型 id → 中文（修：报告标题/读数窗此前直接显示内部 id「zhongkao · 稳步向上」「gaokao · 985/211」）
++const EXAM_TYPE_NAMES := {"midterm": "期中考", "final": "期末考", "mock": "模拟考", "zhongkao": "中考", "gaokao": "高考", "makeup": "补考", "placement": "入学摸底考"}
++
++
++func _exam_type_name(t: String) -> String:
++	if t == "":
++		return "学段报告"
++	return str(EXAM_TYPE_NAMES.get(t, "学段考试"))
++
++
++## 装备描述（显示层）：data/items.json 的 11 件背包装备 desc 仍以 web 旧机制前缀「触出口：」开头（数据与 web 字节同源，不在数据侧改），
++## 而 godot 引擎 V14 v2 起装备摆放即常驻生效——同一屏里规则页写「无出口行门槛」、商城每行却写「触出口：」。显示时剥掉前缀
++func _equip_desc(def: Dictionary) -> String:
++	var t := str(def.get("desc", ""))
++	for p in ["触出口：", "触出口:", "触底边出口行："]:
++		if t.begins_with(p):
++			return t.substr(p.length()).strip_edges()
++	return t
++
++
++## 数字显示：去掉无意义的 .0（引擎数值多为 float：20.0 → "20"，44.9 → "44.9"）
++func _n1(v) -> String:
++	var f := 0.0
++	if v is float or v is int:
++		f = float(v)
++	if is_equal_approx(f, roundf(f)):
++		return str(int(roundf(f)))
++	return "%.1f" % f
++
++
+ # ---- 序章覆盖层 ----
+ func _build_prologue(layer: Control) -> void:
+ 	var dim := ColorRect.new()
+@@ -1647,6 +1841,9 @@ func _build_prologue(layer: Control) -> void:
+ 	var vb := VBoxContainer.new()
+ 	vb.add_theme_constant_override("separation", 10)
+ 	card.add_child(vb)
++	var pad_top := Control.new()   # 修（UI 审计 2026-12-29）：正文块垂直居中（原顶部对齐——首拍只有一行时卡片下方 80% 空白）
++	pad_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
++	vb.add_child(pad_top)
+ 	var overline := _label(vb, "· 序　章 ·", 13, C_GOLD_TX)
+ 	overline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+ 	var title := _label(vb, "", 24)
+@@ -1659,12 +1856,15 @@ func _build_prologue(layer: Control) -> void:
+ 	vb.add_child(rule)
+ 	var beats := RichTextLabel.new()
+ 	beats.bbcode_enabled = true
+-	beats.fit_content = false
+-	beats.scroll_active = true
+-	beats.custom_minimum_size = Vector2(0, 340)
++	beats.fit_content = true   # 审计：高度随正文（配合上下弹性垫居中；原固定 340px 顶对齐）
++	beats.scroll_active = false
++	beats.custom_minimum_size = Vector2(0, 0)
+ 	beats.add_theme_font_size_override("normal_font_size", 15)
+ 	beats.add_theme_color_override("default_color", Color("3a352c"))
+ 	vb.add_child(beats)
++	var pad_mid := Control.new()
++	pad_mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
++	vb.add_child(pad_mid)
+ 	var hb := HBoxContainer.new()
+ 	hb.alignment = BoxContainer.ALIGNMENT_END
+ 	vb.add_child(hb)
+@@ -1718,12 +1918,14 @@ func _build_school(layer: Control) -> void:
+ 			Game.stage_event.emit("已选定学校，进入下一学段", "item"))
+ 
+ ## B26：选校行 bonus 字典 → 可读校风串（如「 · 校风：压力 -5」「 · 校风：科目经验 数学课×1.12、物理课×1.12」）
++## 修（UI 审计 2026-12-29）：statMult 子键（stamina/mood…）此前走 subject_name 查不到 → 原样露出内部字段名「属性 stamina×1.1、mood×1.1」
+ func _bonus_readable(b: Dictionary) -> String:
+ 	if b.is_empty():
+ 		return ""
+ 	var names := {
+ 		"stress": "压力", "brain": "脑力", "mood": "心情", "stamina": "体力", "efficiency": "效率",
+ 		"expMult": "经验", "spMult": "积分", "subjectExp": "科目经验", "statMult": "属性",
++		"thinkMult": "思考", "moodRecover": "心情恢复",
+ 		"thinking": "思考", "global": "全局", "language": "语言", "special": "特长"}
+ 	var parts: Array = []
+ 	for k in b:
+@@ -1731,13 +1933,93 @@ func _bonus_readable(b: Dictionary) -> String:
+ 		if v is Dictionary:
+ 			var sub: Array = []
+ 			for kk in v:
+-				sub.append("%s×%s" % [BoardCellScript.subject_name(str(kk)), str(v[kk])])
++				var sub_name := str(names.get(str(kk), ""))
++				if sub_name == "":
++					sub_name = BoardCellScript.subject_name(str(kk))
++				sub.append("%s×%s" % [sub_name, _n1(v[kk])])
+ 			parts.append("%s %s" % [str(names.get(k, str(k))), "、".join(sub)])
+ 		else:
+-			parts.append("%s %s" % [str(names.get(k, str(k))), str(v)])
++			# 倍率键（*Mult / subjectExp / moodRecover）显式带「×」，加值键（stress/mood…每周直接加减）带正负号——
++			# 原先「经验 1.08」「心情 5」分不清倍率还是加值
++			var key := str(k)
++			var is_mult: bool = key.ends_with("Mult") or key.ends_with("Recover") or key == "subjectExp"
++			var num := _n1(v)
++			var shown := ("×" + num) if is_mult else (("+" + num) if float(v) >= 0.0 else num)
++			parts.append("%s %s" % [str(names.get(k, str(k))), shown])
+ 	return " · 校风：" + "，".join(parts)
+ 
+ 
++## 选校门槛可读串（修（UI 审计 2026-12-29）：此前不论总分是否过线都写「✗ 未达（需 750 分 / 总分 965）」——
++## 分数已过线却显示未达、自相矛盾，而真正卡住的单科/属性/思考门槛从不展示。按 tiers.json 的 req 逐条翻译并标注当前值）
++func _school_req_text(o: Dictionary) -> String:
++	var tier := {}
++	for t in Game.F.SENIOR_TIERS:
++		if str(t.get("id")) == str(o.get("id")):
++			tier = t
++			break
++	var req: Dictionary = tier.get("req") if tier.get("req") is Dictionary else {}
++	var st: Dictionary = Game.state
++	var know_idx := {}
++	for x in Game.F.get_knowledge(st):
++		know_idx[str(x.subject)] = int(x.idx)
++	var lvk := func(i: int) -> String:
++		var arr: Array = Game.F.LEVELS
++		if arr.is_empty():
++			return str(i)
++		return str(arr[clampi(i, 0, arr.size() - 1)].key)
++	var stat_names := {"stress": "压力", "brain": "脑力", "mood": "心情", "stamina": "体力", "efficiency": "效率"}
++	var gaps: Array = []
++	if req.get("subjects") is Array:
++		for r in req.subjects:
++			gaps.append("%s需 %s 级（当前 %s 级）" % [BoardCellScript.subject_name(str(r.subject)), lvk.call(int(r.get("levelIdx", 0))), lvk.call(int(know_idx.get(str(r.subject), 0)))])
++	if req.get("subjectsOne") is Array and not (req.subjectsOne as Array).is_empty():
++		var any_ok := false
++		var alts: Array = []
++		for r in req.subjectsOne:
++			alts.append("%s %s 级" % ["任一科" if str(r.subject) == "any" else BoardCellScript.subject_name(str(r.subject)), lvk.call(int(r.get("levelIdx", 0)))])
++			if str(r.subject) == "any":
++				for sid in Game.F.SUBJECT_IDS:
++					if int(know_idx.get(str(sid), 0)) >= int(r.get("levelIdx", 0)):
++						any_ok = true
++			elif int(know_idx.get(str(r.subject), 0)) >= int(r.get("levelIdx", 0)):
++				any_ok = true
++		if not any_ok:
++			gaps.append("需 " + " 或 ".join(alts))
++	if req.get("subjectsCount") is Dictionary:
++		var sc: Dictionary = req.subjectsCount
++		var n := 0
++		for sid in Game.F.SUBJECT_IDS:
++			if int(know_idx.get(str(sid), 0)) >= int(sc.get("levelIdx", 0)):
++				n += 1
++		if n < int(sc.get("count", 1)):
++			gaps.append("需 %s 科达 %s 级（当前 %d 科）" % [str(int(sc.get("count", 1))), lvk.call(int(sc.get("levelIdx", 0))), n])
++	var stats: Dictionary = st.get("stats") if st.get("stats") is Dictionary else {}
++	if req.get("thinking") != null and float(st.get("thinking", 0.0)) < float(req.thinking):
++		gaps.append("思考需 ≥%s（当前 %s）" % [_n1(req.thinking), _n1(st.get("thinking", 0.0))])
++	if req.get("stats") is Dictionary:
++		for k in req.stats:
++			if float(stats.get(k, 0.0)) < float(req.stats[k]):
++				gaps.append("%s需 ≥%s（当前 %s）" % [str(stat_names.get(str(k), str(k))), _n1(req.stats[k]), _n1(stats.get(k, 0.0))])
++	if req.get("statsAny") is Array:
++		var any2 := false
++		var alts2: Array = []
++		for cond in req.statsAny:
++			var ok := true
++			var names2: Array = []
++			for k in cond:
++				names2.append("%s ≥%s" % [str(stat_names.get(str(k), str(k))), _n1(cond[k])])
++				if float(stats.get(k, 0.0)) < float(cond[k]):
++					ok = false
++			alts2.append("、".join(names2))
++			if ok:
++				any2 = true
++		if not any2:
++			gaps.append("需 " + " 或 ".join(alts2))
++	if req.get("hobby") and (st.get("hobbies", []) as Array).is_empty():
++		gaps.append("需已觉醒爱好")
++	return "；".join(gaps)
++
++
+ func _school_refresh(layer: Control) -> void:
+ 	var list: VBoxContainer = layer.get_meta("list")
+ 	for c in list.get_children():
+@@ -1752,11 +2034,22 @@ func _school_refresh(layer: Control) -> void:
+ 		list.add_child(row)
+ 		var bailed: bool = bool(o.get("bailed", false))   # B26：中考补考保底徽章镜像
+ 		var bail_txt: String = "🛟 保底录取 · " if bailed else ""
+-		var tag := "✓ 达标" if o.eligible else "✗ 未达"
+-		var col := C_GREEN if o.eligible else C_RED
++		# 修（UI 审计 2026-12-29）：达标/未达标签按真实原因分流（见 _school_req_text）
++		var tag := ""
++		var col := C_INK
++		if o.eligible:
++			tag = "✓ 达标（需 %d 分 / 总分 %d）" % [int(o.need), int(o.total)]
++			col = C_GREEN
++		elif not bool(o.get("meetScore", false)):
++			tag = "✗ 总分未达（需 %d 分 / 当前 %d）" % [int(o.need), int(o.total)]
++			col = C_RED
++		else:
++			var why := _school_req_text(o)
++			tag = "✗ 分数已过线（%d ≥ %d），但门槛未达：%s" % [int(o.total), int(o.need), (" " + why) if why != "" else " 单科/属性条件"]
++			col = Color("b5561f")
+ 		var bonus: Dictionary = o.get("bonus") if o.get("bonus") is Dictionary else {}
+-		var info := _label(row, "%s%s %s %s（需 %s 分 / 总分 %s）· %s%s" % [
+-			bail_txt, str(o.icon), str(o.name), tag, str(int(o.need)), str(int(o.total)), str(o.feature), _bonus_readable(bonus)], 13, col)
++		var info := _label(row, "%s%s %s %s · %s%s" % [
++			bail_txt, str(o.icon), str(o.name), tag, str(o.feature), _bonus_readable(bonus)], 13, col)
+ 		info.custom_minimum_size = Vector2(880, 0)
+ 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ 		var btn_t: String = "🛟 保底报考" if bailed else "报考"
+@@ -1799,7 +2092,7 @@ func _build_track(layer: Control) -> void:
+ 	grid.columns = 3
+ 	grid.add_theme_constant_override("h_separation", 10)
+ 	grid.add_theme_constant_override("v_separation", 10)
+-	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
++	grid.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN   # 审计：原 SHRINK_CENTER——标题/副标/预览行左对齐而按钮居中，同卡混排
+ 	vb.add_child(grid)
+ 	var icons := {"physics": "🧲 物理", "history": "🏛️ 历史", "chemistry": "⚗️ 化学", "politics": "⚖️ 政治", "biology": "🧬 生物", "geography": "🗺️ 地理"}
+ 	var sel_store: Array = []
+@@ -1876,6 +2169,7 @@ func _build_ending(layer: Control) -> void:
+ 	sb.set_corner_radius_all(16)
+ 	sb.set_border_width_all(3)
+ 	sb.border_color = C_GOLD
++	sb.set_content_margin_all(30)   # 修（UI 审计 2026-12-29）：此前零内边距，正文贴着卡片左边框
+ 	card.add_theme_stylebox_override("panel", sb)
+ 	layer.add_child(card)
+ 	var vb := VBoxContainer.new()
+@@ -2258,6 +2552,7 @@ func _build_result(layer: Control) -> void:
+ 	sb.set_corner_radius_all(16)
+ 	sb.set_border_width_all(3)
+ 	sb.border_color = C_INK
++	sb.set_content_margin_all(28)   # 修（UI 审计 2026-12-29）：此前零内边距，标题/正文贴着卡片左边框被裁
+ 	card.add_theme_stylebox_override("panel", sb)
+ 	layer.add_child(card)
+ 	var vb := VBoxContainer.new()
+@@ -2303,20 +2598,27 @@ func _result_refresh(layer: Control) -> void:
+ 	var r: Dictionary = s.get("result") if s.get("result") is Dictionary else {}
+ 	if r.is_empty():
+ 		return
+-	(layer.get_meta("title") as Label).text = "%s · %s" % [str(r.get("examType", "学段")), str(r.tier.name)]
++	(layer.get_meta("title") as Label).text = "%s · %s" % [_exam_type_name(str(r.get("examType", ""))), str(r.tier.name)]
+ 	var lines: Array = []
+ 	if r.get("scores") is Dictionary:
+ 		var parts: Array = []
+ 		for k in r.scores:
+ 			parts.append("%s %d" % [BoardCellScript.subject_name(str(k)).substr(0, 1), int(r.scores[k])])
+-		lines.append("总分 %s / %s（%s）" % [str(r.get("total")), str(int(r.get("full"))), " · ".join(parts)])
++		# 修（UI 审计 2026-12-29）：此前显示「总分 3000.0 / 1500」——带小数且总分超出「满分」令人困惑。
++		# full 是引擎按考试周数缩放的基准分（examFull），各科加成后可超出；改为整数并标明口径
++		var tot := float(r.get("total", 0.0))
++		var ful := float(r.get("full", 0.0))
++		var total_txt := "总分 %d / 基准 %d" % [int(roundf(tot)), int(roundf(ful))]
++		if tot > ful:
++			total_txt += "（含加成，超出基准）"
++		lines.append("%s（%s）" % [total_txt, " · ".join(parts)])
+ 	if r.get("knowledge") is Dictionary:
+ 		var lv_parts: Array = []
+ 		for k in r.knowledge:
+ 			lv_parts.append("%s%s" % [BoardCellScript.subject_name(str(k)).substr(0, 1), str(r.knowledge[k].key)])
+ 		lines.append("知识等级：" + " ".join(lv_parts))
+ 	var habits_n: int = (r.get("habits") as Array).size() if r.get("habits") is Array else 0
+-	lines.append("思考 %s · 逻辑 %s · 习惯 %d 项" % [str(r.get("thinking", 0)), str(r.get("logic", 0)), habits_n])
++	lines.append("思考 %s · 逻辑 %s · 习惯 %d 项" % [_n1(r.get("thinking", 0)), _n1(r.get("logic", 0)), habits_n])
+ 	var nt = r.get("nextTier")
+ 	if nt is Dictionary and nt.get("tier") is Dictionary:
+ 		lines.append("距「%s」：%s" % [str(nt.tier.name), "；".join(nt.gaps)])
+@@ -2644,16 +2946,24 @@ func _build_subject_pick(layer: Control) -> void:
+ 	sb.set_corner_radius_all(14)
+ 	sb.set_border_width_all(3)
+ 	sb.border_color = C_INK
++	sb.set_content_margin_all(16)   # 修（UI 审计 2026-12-29）：此前零内边距，标题贴边
+ 	card.add_theme_stylebox_override("panel", sb)
+ 	layer.add_child(card)
+ 	var vb := VBoxContainer.new()
+ 	vb.add_theme_constant_override("separation", 10)
+ 	card.add_child(vb)
+ 	var title := _label(vb, "", 15)
+-	var row := HBoxContainer.new()
+-	row.add_theme_constant_override("separation", 10)
++	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
++	# 修（UI 审计 2026-12-29）：此前 9 个 110px 按钮塞在一行 HBox（总宽 >1000px）横向溢出 440px 的弹层；
++	# 改 5 列 Grid（5+4 两行）居中排布
++	var row := GridContainer.new()
++	row.columns = 5
++	row.add_theme_constant_override("h_separation", 8)
++	row.add_theme_constant_override("v_separation", 8)
++	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+ 	vb.add_child(row)
+ 	var cancel := _button(vb, "取消", 12, C_DIM_FG, C_INK)
++	cancel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+ 	cancel.pressed.connect(func(): layer.visible = false)
+ 	layer.set_meta("title", title)
+ 	layer.set_meta("row", row)
+@@ -2664,14 +2974,15 @@ func _subject_pick_open(mode: String, title: String) -> void:
+ 	var layer := $SubjectPickLayer
+ 	layer.set_meta("mode", mode)
+ 	(layer.get_meta("title") as Label).text = title
+-	var row: HBoxContainer = layer.get_meta("row")
++	var row: GridContainer = layer.get_meta("row")
+ 	for c in row.get_children():
+ 		c.queue_free()
+ 	for s in Game.F.SUBJECT_IDS:
+ 		var sid := str(s)
+ 		var sub: Dictionary = Game.F.SUBJECTS.get(sid, {})
+-		var b := _button(row, "%s 冲刺" % str(sub.get("icon", "")), 13, C_NAVY, Color("f7f2e6"))
+-		b.custom_minimum_size = Vector2(110, 40)
++		# 修（UI 审计 2026-12-29）：按钮此前只写「冲刺」×9，全靠 14px 小图标区分科目——现在带科目名
++		var b := _button(row, "%s %s" % [str(sub.get("icon", "")), str(sub.get("name", sid))], 13, C_NAVY, Color("f7f2e6"))
++		b.custom_minimum_size = Vector2(92, 40)
+ 		var subject := sid
+ 		b.pressed.connect(func():
+ 			layer.visible = false
+@@ -2848,7 +3159,7 @@ func _shop_card_row(layer: Control, id: String) -> Control:
+ 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ 	hb.add_child(mid)
+ 	_label(mid, "%s（%d 积分）" % [str(def.get("name", id)), int(price)], 15)
+-	var desc_lbl := _label(mid, str(def.get("desc", "")), 12, Color("4b463c"))
++	var desc_lbl := _label(mid, _equip_desc(def), 12, Color("4b463c"))
+ 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+ 	desc_lbl.custom_minimum_size = Vector2(520, 0)
+ 	var btn := _button(hb, "", 12, C_NAVY, Color("f7f2e6"))
+@@ -2967,7 +3278,7 @@ func _shop_sell_row(layer: Control, id: String) -> Control:
+ 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ 	hb.add_child(mid)
+ 	_label(mid, "%s（已拥有）" % str(def.get("name", id)), 15)
+-	_label(mid, str(def.get("desc", "")), 12, Color("4b463c"))
++	_label(mid, _equip_desc(def), 12, Color("4b463c"))
+ 	var btn := _button(hb, "卖出 · 返还 %d 积分" % refund, 12, C_GOLD_TX, Color("fffdf8"))
+ 	btn.custom_minimum_size = Vector2(150, 36)
+ 	var sell_id := id
+@@ -2990,6 +3301,7 @@ func _build_bag(layer: Control) -> void:
+ 	sb.set_corner_radius_all(16)
+ 	sb.set_border_width_all(3)
+ 	sb.border_color = C_INK
++	sb.set_content_margin_all(22)   # 修（UI 审计 2026-12-29）：此前零内边距——标题/网格贴着卡片左上角
+ 	card.add_theme_stylebox_override("panel", sb)
+ 	layer.add_child(card)
+ 	var vb := VBoxContainer.new()
+@@ -2998,22 +3310,29 @@ func _build_bag(layer: Control) -> void:
+ 	var pad_top := Control.new()   # v5/v6：内容垂直居中（空包时下半不再整块空白）
+ 	pad_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ 	vb.add_child(pad_top)
++	# 修（UI 审计 2026-12-29）：整列内容改为水平居中（原全部左对齐挤在 920px 弹层的左上角，右下 80% 空白）
+ 	var head := HBoxContainer.new()
+ 	head.add_theme_constant_override("separation", 16)
++	head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+ 	vb.add_child(head)
+ 	_label(head, "🎒 背包", 22)
+ 	var bag_lbl := _label(head, "", 13, C_GRAY)
+ 	var grid_holder := VBoxContainer.new()
++	grid_holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+ 	vb.add_child(grid_holder)
+-	_label(vb, "装备摆放进背包即常驻生效；双击装备任一格取回", 11, C_GRAY)
++	var hint := _label(vb, "装备摆放进背包即常驻生效；双击装备任一格取回", 12, C_GRAY)
++	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
++	hint.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+ 	var stash_hb := HBoxContainer.new()
+ 	stash_hb.add_theme_constant_override("separation", 8)
++	stash_hb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+ 	vb.add_child(stash_hb)
+ 	var pad_mid := Control.new()
+ 	pad_mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+ 	vb.add_child(pad_mid)
+ 	var foot := HBoxContainer.new()
+ 	foot.add_theme_constant_override("separation", 12)
++	foot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+ 	vb.add_child(foot)
+ 	var rot_btn := _button(foot, "旋转", 13, C_DIM_FG, C_INK)
+ 	var close_btn := _button(foot, "关闭", 13, C_RED, Color("fffdf8"))
+@@ -3046,7 +3365,8 @@ func _bag_refresh(layer: Control) -> void:
+ 	(layer.get_meta("bag_lbl") as Label).text = "Lv%d · %d×%d" % [int(bag.get("level", 0.0)), w, h]
+ 	var placing: String = str(layer.get_meta("placing"))
+ 	var rot: int = int(layer.get_meta("rot"))
+-	(layer.get_meta("rot_btn") as Button).text = "旋转（%s）" % ("横放" if rot == 1 else "竖放") if placing != "" else "旋转"
++	# 审计：按钮文案改写「按下后的结果朝向」（原「旋转（竖放）」标注的是当前态，点一下却变成横放，读起来相反）
++	(layer.get_meta("rot_btn") as Button).text = ("旋转为%s" % ("竖放" if rot == 1 else "横放")) if placing != "" else "旋转"
+ 	# 占格映射（uid=装备 id；remove_bag_item 按 id 取第一件）
+ 	var occupied := {}
+ 	var anchor := {}
+@@ -3068,7 +3388,8 @@ func _bag_refresh(layer: Control) -> void:
+ 	# B31 合并托盘：一件物品 = 一整块（w×h 合并边框 + icon/名居中）；全网格空格可点放置
+ 	# P1-3 修复：撤除「出口行」视觉残留（发光绿凹槽/⬇ 底槽）——V10 起装备摆放即常驻生效，
+ 	# 出口行是死机制残留，玩家会误把装备刻意摆到底行；底行降级为普通空格（放置交互不变）
+-	var step := 48.0
++	# 修（UI 审计 2026-12-29）：步长按背包尺寸自适应（原固定 48px：2×2 背包只有 92px 见方，塞在 920×520 弹层角落）
++	var step := clampf(290.0 / float(maxi(w, h)), 48.0, 96.0)
+ 	var pad := 4.0
+ 	var board := Control.new()
+ 	board.custom_minimum_size = Vector2(w * step - pad, h * step - pad)
+@@ -3187,6 +3508,9 @@ func _on_bag_place(layer: Control, x: int, y: int) -> void:
+ 		layer.set_meta("placing", "")
+ 		layer.set_meta("rot", 0)
+ 		_bag_refresh(layer)
++		# 修（UI 审计 2026-12-29）：放置成功此前没有任何反馈，旁白条还停留在「已选中…点网格空格放置」
++		var pd: Dictionary = Game.F.BAG_EQUIPS.get(placing, {})
++		Game.stage_event.emit("已放置「%s」——摆放即常驻生效" % str(pd.get("name", placing)), "item")
+ 	else:
+ 		Game.stage_event.emit(str(r.get("error")), "bad")
+ 
+@@ -3251,7 +3575,8 @@ func _refresh() -> void:
+ 	if qo != null:
+ 		var q: Dictionary = Game.F.QUESTS.get(str(qo), {})
+ 		# v4 改4'：三级层级——章目标砖红 / 条件正文墨 / 奖励金加粗（玩家扫视 3 秒定位奖励）
+-		quest_title.text = "%s 章目标：%s" % [str(q.get("icon")), str(q.get("name", ""))]
++		# 修（UI 审计 2026-12-29）：数据里的 name 自带类别前缀（「章目标·邻接布局」），此前再拼「章目标：」→「章目标：章目标·邻接布局」
++		quest_title.text = "%s %s" % [str(q.get("icon")), _quest_title_text(str(q.get("name", "")))]
+ 		quest_lbl.text = str(q.get("desc", ""))
+ 		quest_reward.text = "◆ 奖励：%s" % str(q.get("rewardText"))
+ 	elif qst is Dictionary and qst.get("accepted"):
+@@ -3289,11 +3614,13 @@ func _refresh() -> void:
+ 					var cb := func():
+ 						if Game.state.get("settled"):
+ 							_play_stage(ls.lines)
++							_after_settle_stage()
+ 					# V14 v2：summary 第 4 参——收尾盘中央金色汇总飘字（totalExp/spGain）。
+ 					# 修：cab9b47 曾把「, ls)」错落进 lambda 体（parse 恰好平衡），summary 从未传入→飘字哑火
+ 					settle_playback.play(steps, board_cells, cb, ls)
+ 				else:
+ 					_play_stage(ls.lines)   # exam 或无数据时原行为不变
++					_after_settle_stage()
+ 	# 序章层
+ 	var prologue := $PrologueLayer
+ 	if s.get("phase") == "story":
+@@ -3309,7 +3636,7 @@ func _refresh() -> void:
+ 				beats_lbl.append_text("▸ %s\n\n" % str(act.beats[i].text))
+ 				if str(act.beats[i].get("art", "")) == "clock":
+ 					# LED 电子钟（story.json wake 幕；web 侧 .led-clock 红字黑底）
+-					beats_lbl.append_text("[color=#ff4136]  ▌ 2 0 0 1 - 0 9 - 0 3   0 6 : 5 8 ▐[/color]\n\n")
++					beats_lbl.append_text("[bgcolor=#140907][color=#ff5c4d]  ▌ 2 0 0 1 - 0 9 - 0 3   0 6 : 5 8 ▐[/color][/bgcolor]\n\n")   # 审计：红字改压黑底（LED 样式；原红字压米色纸对比不足）
+ 		var adv: Button = prologue.get_meta("adv")
+ 		var is_last: bool = Game.ui_flags.story_act >= acts.size() - 1 and Game.ui_flags.story_beat >= act.beats.size() - 1
+ 		adv.text = "醒来 · 开启新人生 →" if is_last else "继续 ▸"
+@@ -3346,6 +3673,10 @@ func _refresh() -> void:
+ 	var swap_b: Button = bottom_btn($NarrBar, "swap_btn")
+ 	swap_b.visible = sid_now == "senior_y1"
+ 	swap_b.disabled = (s.get("weekSwapUsed") == true) or (s.get("settled") == true)
++	# 审计：拉杆剩余次数/锁盘态随状态刷新（重摇、跨周后墨牌数字与球面明暗同步）
++	var lever_now: Node = get_node_or_null("Lever")
++	if lever_now != null:
++		lever_now.queue_redraw()
+ 	# R5：行为池 chips + 消耗品使用条（右督导台动态区）
+ 	_pool_refresh($Supervision)
+ 	_consume_refresh($Supervision)
+@@ -3364,6 +3695,14 @@ func _refresh() -> void:
+ 		$ChoiceLayer.visible = false
+ 
+ 
++## 工单标题归一：数据 name 自带类别前缀（「章目标·邻接布局」「周常·错题清零」）→「章目标：邻接布局」「周常：错题清零」，不重复类别词
++func _quest_title_text(name: String) -> String:
++	var sp := name.find("·")
++	if sp < 0:
++		return "章目标：%s" % name
++	return "%s：%s" % [name.substr(0, sp).strip_edges(), name.substr(sp + 1).strip_edges()]
++
++
+ func bottom_btn(bottom: Control, key: String) -> Button:
+ 	return bottom.get_meta(key)
+ 
+@@ -3373,6 +3712,14 @@ func _show_sys_bubble(text: String) -> void:
+ 	var bubble: Control = right.get_meta("bubble")
+ 	var lbl: Label = bubble.get_meta("lbl")
+ 	lbl.text = "督导仪：%s" % text
++	# 修（UI 审计 2026-12-29）：此前从不置显——气泡永久不可见。现在显示并做一次短促弹入，提示「换了一句」
++	if not bubble.is_inside_tree():
++		return
++	bubble.visible = true
++	bubble.pivot_offset = Vector2(bubble.size.x * 0.5, bubble.size.y)
++	bubble.scale = Vector2(0.94, 0.94)
++	var tw := create_tween()
++	tw.tween_property(bubble, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+ 
+ 
+ # ---- R3 背包网格格 / 待放置按钮（Godot Control 拖拽三件） ----
+diff --git a/godot/scripts/ui/rules_builder.gd b/godot/scripts/ui/rules_builder.gd
+index 0f9144a..39ae620 100644
+--- a/godot/scripts/ui/rules_builder.gd
++++ b/godot/scripts/ui/rules_builder.gd
+@@ -11,8 +11,9 @@ static func sections(F) -> Array:
+ 		"序章 → 5 学段（初一/初二三/高一/高二/高三）日常周 → 期中期末考试 → 升学选校 → 高考 → 结局（13 种）→ 尾声 → 下一世。每周：摇盘落位 → 经营（定向抽取/消耗品/背包/任务/商城）→ 结算本周。",
+ 	]})
+ 	# 二、周回合（v5 重写：V14 全随机盘语义——废中央 3×3/外圈/四角分区）
++	# 修（UI 审计 2026-12-29）：抽取次数/价格改读引擎常量（原写死「每周 1 次免费」，引擎 DRAW_FREE_PER_WEEK=3）
+ 	out.append({"title": "二、周回合与转盘", "rows": [
+-		"5×5 全随机盘：每周摇盘，前若干格落本周课时，其余格按盘外驱动随机落玩耍 / 一般行为 / 长期行为（负向也在其中）；右侧拉杆可整盘重摇（消耗本局重摇次数）。定向抽取每周 1 次免费、20 积分可再抽；周事件 35% 正面；系统任务每周 1 单（警告任务拒绝 → 效率 -10）。结算后盘面逐格连锁演出，旁白见底部旁白条。",
++		"5×5 全随机盘：每周摇盘，前若干格落本周课时，其余格按盘外驱动随机落玩耍 / 一般行为 / 长期行为（负向也在其中）；右侧拉杆可整盘重摇（消耗本周重摇次数，含消耗品；拉杆墨牌显示剩余次数）。定向抽取每周 %d 次免费、%d 积分可再抽；周事件 35%% 正面；系统任务每周 1 单（警告任务拒绝 → 效率 -10%%）。结算后盘面逐格连锁演出，旁白见底部旁白条。" % [int(F.DRAW_FREE_PER_WEEK), int(F.DRAW_PRICE)],
+ 	]})
+ 	# 三、结算
+ 	out.append({"title": "三、结算与阈值", "rows": [
+@@ -25,10 +26,16 @@ static func sections(F) -> Array:
+ 		brows.append(["%s %s" % [str(bd.get("icon", "")), str(bd.get("name", bid))], str(bd.get("desc", ""))])
+ 	out.append({"title": "四、行为（随机落位 · 邻接课时生效）", "rows": brows})
+ 	# 五、背包
++	# 修（UI 审计 2026-12-29）：items.json 的装备 desc 带 web 旧机制前缀「触出口：」，与本节「摆放即常驻生效（无出口行门槛）」同屏矛盾——显示层剥掉
+ 	var grous: Array = []
+ 	for gid in F.BAG_EQUIPS:
+ 		var gd: Dictionary = F.BAG_EQUIPS[gid]
+-		grous.append(["%s %s（%d×%d · %d 积分）" % [str(gd.get("icon", "")), str(gd.get("name", gid)), int(float(gd.get("w", 1))), int(float(gd.get("h", 1))), int(float(gd.get("price", 0)))], str(gd.get("desc", ""))])
++		var gdesc := str(gd.get("desc", ""))
++		for p in ["触出口：", "触出口:", "触底边出口行："]:
++			if gdesc.begins_with(p):
++				gdesc = gdesc.substr(p.length()).strip_edges()
++				break
++		grous.append(["%s %s（%d×%d · %d 积分）" % [str(gd.get("icon", "")), str(gd.get("name", gid)), int(float(gd.get("w", 1))), int(float(gd.get("h", 1))), int(float(gd.get("price", 0)))], gdesc])
+ 	out.append({"title": "五、背包（装备占格 · 摆放即生效）", "rows": [
+ 		"装备按形状占格（可旋转），摆放进背包即刻常驻生效（无出口行门槛）；同类最多 2 件；背包扩容在商城购买。",
+ 	]})
+diff --git a/godot/scripts/ui/title_ui.gd b/godot/scripts/ui/title_ui.gd
+index 9e12e71..c517f30 100644
+--- a/godot/scripts/ui/title_ui.gd
++++ b/godot/scripts/ui/title_ui.gd
+@@ -72,7 +72,9 @@ func _save_time_line() -> String:
+ 	var t := FileAccess.get_modified_time(Game.SV.RUN_PATH)
+ 	if t <= 0:
+ 		return ""
+-	var d := Time.get_datetime_dict_from_unix_time(t)
++	# 修（UI 审计 2026-12-29）：get_datetime_dict_from_unix_time 返回 UTC（实测 19:02 存档显示「11:02」），加本地时区偏移
++	var tz_min: int = int(Time.get_time_zone_from_system().get("bias", 0))   # 返回 {bias: 分钟, name}
++	var d := Time.get_datetime_dict_from_unix_time(t + tz_min * 60)
+ 	return "自动存档 %02d-%02d %02d:%02d" % [d.month, d.day, d.hour, d.minute]
+ 
+ 
+@@ -772,8 +774,8 @@ func _build_settings() -> void:
+ 	var u_vb := VBoxContainer.new()
+ 	u_vb.custom_minimum_size = Vector2(150, 0)
+ 	row_u.add_child(u_vb)
+-	UiKit.label(u_vb, "⏱ 系统入口", 16, UiKit.C_INK)
+-	UiKit.label(u_vb, "底栏功能第一世先藏一部分", 11, UiKit.C_GRAY)
++	UiKit.label(u_vb, "⏱ 功能显示", 16, UiKit.C_INK)   # 审计：原「系统入口」与右侧「渐进解锁/全部显示」开关文不对题
++	UiKit.label(u_vb, "第一世先隐藏部分高级功能（如抽取卡）", 12, UiKit.C_GRAY)
+ 	var usp = Control.new()
+ 	usp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ 	row_u.add_child(usp)
+@@ -861,7 +863,9 @@ func _build_guide() -> void:
+ 	UiKit.title_label(top, "玩法指南", 20, UiKit.C_FG_LIGHT).position = Vector2(120, 14)
+ 	# 纸卡 + 滚动正文（样式同局内：节标题 15 砖红 / 正文 12 / 表格行「k　v」）
+ 	var card := PanelContainer.new()
+-	card.set_anchors_preset(Control.PRESET_FULL_RECT)
++	# 修（UI 审计 2026-12-29）：原 FULL_RECT 锚点 + 手动 size——建卡时父层尺寸未就绪，offset 按零宽算，入场后卡片被撑成
++	# 2380×1426（滚动区 1295px 高、屏幕上只见 610px）→ 第七节以后永远滚不到、长行被屏幕右缘截断。改左上角锚点 + 绝对尺寸
++	card.set_anchors_preset(Control.PRESET_TOP_LEFT)
+ 	card.position = Vector2(90, 74)
+ 	card.size = Vector2(1100, 632)
+ 	var sb := StyleBoxFlat.new()
