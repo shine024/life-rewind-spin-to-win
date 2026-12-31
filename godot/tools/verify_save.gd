@@ -68,7 +68,7 @@ func _initialize() -> void:
 	var cr: Dictionary = F.create_run(meta, rng)
 	var state: Dictionary = cr.state
 	F.begin_life(state, rng)
-	# 走 3 周：接任务 + 结算 + 下一周
+	# 走 3 天：接任务 + 结算 + 下一天（V12 日循环）
 	for i in range(3):
 		if state.get("questOffer") != null:
 			F.accept_quest(state, state.questOffer)
@@ -102,7 +102,7 @@ func _initialize() -> void:
 		# 结算状态一致性抽查
 		if bool(s2.settled) != bool(state.settled):
 			fails.append("run settled 不一致")
-		# 续玩：从读档 state 直接推进下一周（引擎可用性）
+		# 续玩：从读档 state 直接推进下一天（引擎可用性）
 		var nr: Dictionary = F.next_round(s2, rng)
 		if not nr.ok:
 			fails.append("读档后 next_round 失败: %s" % str(nr.get("error")))

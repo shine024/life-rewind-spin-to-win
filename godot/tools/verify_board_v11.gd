@@ -150,11 +150,11 @@ func _v5_week_clear() -> void:
 		var b = s.board[i].get("behavior")
 		if b != null and str(b.uid).begins_with("s"):
 			sys_uids.append(str(b.uid))
-	check(not sys_uids.is_empty(), "V5 本周存在系统副本内容物（前置）")
+	check(not sys_uids.is_empty(), "V5 当天存在系统副本内容物（前置）")
 	var r: Dictionary = F.settle_round(s, func() -> float: return 0.5)
 	check(bool(r.get("ok")), "V5 结算成功")
 	var n: Dictionary = F.next_round(s, func() -> float: return 0.5)
-	check(bool(n.get("ok")), "V5 推进下一周成功")
+	check(bool(n.get("ok")), "V5 推进下一天成功")
 	var next_uids: Array = []
 	for i in range(25):
 		var b2 = s.board[i].get("behavior")

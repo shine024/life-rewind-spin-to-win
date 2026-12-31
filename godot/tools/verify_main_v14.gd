@@ -4,7 +4,7 @@ extends SceneTree
 ## 规格来源：原型/V14-主界面结构定稿.html（布局最终依据）+ V14-机械转盘试稿.html（转盘机械感）
 ##           + docs/主界面设计图.webp / 主界面设计精简.webp（视觉目标）
 ## 五区结构：Z1 顶栏(64) / Z2 左盘·机械转盘 / Z3 右栏·盘外驱动 / Z4 剧场带(独立区) / Z5 旁白条
-## 底栏 BottomDock 退役：结算/下一周/指南 → 旁白条；抽取 → 右栏物品档活动抽取卡；重摇 → 左盘拉杆
+## 底栏 BottomDock 退役：结算/下一天/指南 → 旁白条；抽取 → 右栏物品档活动抽取卡；重摇 → 左盘拉杆
 
 var G  # Game 单例（headless --script 模式无 autoload，运行时手动挂载）
 
@@ -202,10 +202,10 @@ func _initialize() -> void:
 		for b in _find_buttons(nb):
 			if b.text.contains("指南"):
 				has_guide = true
-			if b.text.contains("结算") or b.text.contains("下一周"):
+			if b.text.contains("结算") or b.text.contains("下一天"):
 				action_n += 1
-		if not has_guide or action_n != 1 or week_btn == null or week_btn.disabled or week_btn.text != "结算本周":
-			fails.append("未结算周应只有一个可用的回合按钮「结算本周」")
+		if not has_guide or action_n != 1 or week_btn == null or week_btn.disabled or week_btn.text != "结算今天":
+			fails.append("未结算天应只有一个可用的回合按钮「结算今天」")
 		else:
 			week_rect = week_btn.get_global_rect()
 			if not nb.get_global_rect().encloses(week_rect):
@@ -213,6 +213,24 @@ func _initialize() -> void:
 	if main.get_node_or_null("BottomDock") != null:
 		fails.append("BottomDock 应退役（V14 无独立底栏）")
 
+	# V13 批 2 遗留适配：冲动盲盒（35% rng，D1 seed 1234 命中）弹出 ImpulseLayer ∈ FLOW_LAYERS →
+	# _can_use_week_action 被弹层拦死、结算簇 5 FAIL——先按真实按钮路径应对冲动卡（选项 0）
+	var imp_layer: Control = main.get_node_or_null("ImpulseLayer")
+	if imp_layer != null and imp_layer.visible:
+		var imp_btn: Button = null
+		for c in (imp_layer.get_meta("menu") as Control).get_children():
+			if c is Button:
+				imp_btn = c
+				break
+		if imp_btn == null:
+			fails.append("冲动卡弹层无选项按钮")
+		else:
+			imp_btn.pressed.emit()
+			await process_frame
+			if imp_layer.visible:
+				fails.append("冲动卡应对后 ImpulseLayer 未关闭")
+			else:
+				print("PASS  冲动卡应对：ImpulseLayer 弹出 → 选项 0 处置（真实按钮路径）")
 	# 验证主按钮路径，而不是直接调用引擎。
 	var ro_label: Label = bw.get_meta("readout", null) if bw != null else null
 	_check_readout_width(ro_label, fails)
@@ -237,11 +255,11 @@ func _initialize() -> void:
 			fails.append("结算后行为格仍处于选中态")
 		await process_frame
 		if not G.state.settled:
-			fails.append("点击「结算本周」应完成结算")
-		if week_btn.disabled or week_btn.text != "下一周 →" or week_btn.get_global_rect() != week_rect:
-			fails.append("结算后应在原位显示可用的「下一周」")
-		if ro_label == null or not ro_label.text.begins_with("本周收益"):
-			fails.append("结算后的读数窗应显示本周收益")
+			fails.append("点击「结算今天」应完成结算")
+		if week_btn.disabled or week_btn.text != "下一天 →" or week_btn.get_global_rect() != week_rect:
+			fails.append("结算后应在原位显示可用的「下一天」")
+		if ro_label == null or not ro_label.text.begins_with("今日收益"):
+			fails.append("结算后的读数窗应显示今日收益")
 		_check_readout_width(ro_label, fails)
 		# 演出进行中会先消费回车来快进；这里验收演出结束后的主按钮。
 		var playback = main.get("settle_playback")
@@ -254,7 +272,7 @@ func _initialize() -> void:
 		enter.pressed = true
 		root.push_input(enter, true)
 		await process_frame
-		if int(G.state.dayIndex) != 2 or week_btn.text != "结算本周": # V12 日循环：回车=天推进（dayIndex+1）
+		if int(G.state.dayIndex) != 2 or week_btn.text != "结算今天": # V12 日循环：回车=天推进（dayIndex+1）
 			fails.append("回车应推进到第 2 天，并恢复「结算」按钮")
 		else:
 			print("PASS  日流程：主按钮同位切换，点击结算，回车推进到下一天")

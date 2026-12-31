@@ -2,8 +2,8 @@ extends Control
 ## Main — 主场景根（V14 结构定稿布局）
 ## 五区：Z1 TopBar(64 徽章胶囊条) / Z2 BoardWrap(546×378 机械转盘：木壳+读数窗+5列reel+拉杆)
 ##       / Z3 Supervision(694×378 盘外驱动单面板：方法习惯槽+物品档+事件工单) / Z4 TheaterBox(1248×204 宽幅教室剧场带·独立区)
-##       / Z5 NarrBar(1248×44 旁白条+指南/结算/下一周)
-## 退役：BottomDock（结算/下一周/指南→旁白条；抽取→右栏物品档活动抽取卡；重摇→左盘拉杆）
+##       / Z5 NarrBar(1248×44 旁白条+指南/结算/下一天)
+## 退役：BottomDock（结算/下一天/指南→旁白条；抽取→右栏物品档活动抽取卡；重摇→左盘拉杆）
 ##       + 序章 PrologueLayer（覆盖层） + 毒舌气泡 SysBubble（右栏浮出）
 
 const BoardCellScript := preload("res://scripts/ui/board_cell.gd")
@@ -180,7 +180,7 @@ func _build_static_ui() -> void:
 			story_timer.stop())
 	add_child(story_timer)
 	# 修（UI 审计 2026-12-29）：弹层模态背景——此前商城/背包/方法/规则/报告/选校/选科弹层背后主界面全亮且仍可点
-	#（旁白条「结算本周」「下一周」、顶栏按钮在弹层打开时照样触发）。暗化背景 + 拦截输入；_process 按弹层可见性自动显隐。
+	#（旁白条「结算今天」「下一天」、顶栏按钮在弹层打开时照样触发）。暗化背景 + 拦截输入；_process 按弹层可见性自动显隐。
 	# 层序：主界面之上、全部弹层之下（紧贴 SchoolLayer 之前）
 	var modal_dim := ColorRect.new()
 	modal_dim.name = "ModalDim"
@@ -318,7 +318,7 @@ func _build_top(top: Control) -> void:
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hb.add_theme_constant_override("separation", 6)
 	top.add_child(hb)
-	var stage_lbl := _label(hb, "初一·七年级\n第1周/12 · 第1轮", 15, C_FG_LIGHT)
+	var stage_lbl := _label(hb, "初一·七年级\n第1天/共%d · 第1轮" % int(Game.F.DAYS_PER_SEMESTER), 15, C_FG_LIGHT) # V13 日循环：初始串天口径（真值由 _refresh 按 era_unit_day_of/_unit_days 动态刷）
 	stage_lbl.custom_minimum_size = Vector2(150, 0)
 	stage_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# 五属性胶囊（stats 像素贴图 v9；越阈数值砖红见 _refresh）
@@ -531,7 +531,8 @@ func _build_lever(wrap: Control) -> void:
 	lever.name = "Lever"
 	lever.position = wrap.position + Vector2(546 - 42, 112)
 	lever.size = Vector2(36, 164)
-	lever.tooltip_text = "转盘加转：本周免费 1 次 → 重摇券 → 评价分 ⭐8/次（每周限 2）\n加转只重摇内容物——课表与你的行为布局驻留"
+	# V13 日循环文案：免费加转引擎 rerollsThisDay=1 次/天（V12 §7.4，引擎内联 1.0 无常量）；付费单价/周上限读引擎常量（周重置保周口径）
+	lever.tooltip_text = "转盘加转：今天免费 1 次 → 重摇券 → 评价分 ⭐%d/次（每周限 %d 次）\n加转只重摇内容物——课表与你的行为布局驻留" % [int(Game.F.EXTRA_SPIN_REVIEW_COST), int(Game.F.EXTRA_SPIN_PAID_CAP)]
 	lever.focus_mode = Control.FOCUS_NONE
 	lever.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for st in ["normal", "hover", "pressed", "disabled"]:
@@ -558,7 +559,7 @@ func _build_lever(wrap: Control) -> void:
 			_clear_board_selection())
 
 
-## 拉杆剩余次数（展示用）：本周免费次数 + 消耗品「重摇券」持有数（与 engine.reroll_board 的扣减顺序一致）
+## 拉杆剩余次数（展示用）：今日免费次数 + 消耗品「重摇券」持有数（与 engine.reroll_board 的扣减顺序一致）
 func _reroll_left() -> int:
 	var s: Dictionary = Game.state
 	var cons: Dictionary = s.get("consumables") if s.get("consumables") is Dictionary else {}
@@ -620,7 +621,7 @@ func _on_cell_clicked(idx: int) -> void:
 	var s: Dictionary = Game.state
 	# B27 随机落位制：手牌放置分支已删（hand_sel 全项目无设置点，分支不可达——V11 手牌 UI 退役遗留）
 	if s.get("settled"):
-		Game.stage_event.emit("本周已结算，请进入下一周", "info")
+		Game.stage_event.emit("本周最后一天已结算——点「下一天」并入周结、进入下周" if _is_week_end(s) else "今天已结算，请点「下一天」", "info")
 		return
 	var board: Array = s.get("board", [])
 	var data: Dictionary = board[idx] if idx < board.size() else {}
@@ -1288,7 +1289,7 @@ func _consume_refresh(right: Control) -> void:
 				Game.stage_event.emit("💬 家长会谈心：压力 -5，心情 +5", "item"))
 
 
-# ---- 旁白条（V14 Z5：旁白文本 + 点击跳过 + 换课/指南/结算/下一周——原 BottomDock 并流）----
+# ---- 旁白条（V14 Z5：旁白文本 + 点击跳过 + 换课/指南/结算/下一天——原 BottomDock 并流）----
 func _build_narrbar(bar: Control) -> void:
 	# v4 改5：深褐半透明旁白条（评审 P1#6：浅米底淹没文字→深底米白字对比 7:1+，地府黑色幽默氛围）
 	var nb_sb := StyleBoxFlat.new()
@@ -1328,7 +1329,7 @@ func _build_narrbar(bar: Control) -> void:
 	var guide_btn := _nav_button(hb, "指南", "subjects", "self")
 	guide_btn.pressed.connect(func():
 		$RulesLayer.visible = true)
-	var week_btn := _button(hb, "结算本周", 17, C_RED, UiKit.C_CARD)
+	var week_btn := _button(hb, "结算今天", 17, C_RED, UiKit.C_CARD)
 	week_btn.name = "WeekAction"
 	week_btn.custom_minimum_size.x = 144
 	week_btn.disabled = true
@@ -1356,7 +1357,7 @@ func _hand_refresh(_bottom: Control) -> void:
 func _on_draw_pressed() -> void:
 	var s: Dictionary = Game.state
 	if s.get("settled"):
-		Game.stage_event.emit("本周已结算，请进入下一周", "info")
+		Game.stage_event.emit("本周最后一天已结算——点「下一天」并入周结、进入下周" if _is_week_end(s) else "今天已结算，请点「下一天」", "info")
 		return
 	var free_left := int(float(s.get("weeklyDraws", 0)))
 	if free_left > 0:
@@ -1458,6 +1459,13 @@ func _on_autoplay() -> void:
 		Game.stage_event.emit("▶▶ 托管完成：推进 %s 天" % str(int(r.get("moved", 0))), "info")
 
 
+## V13 日循环：当天是否本周最后一天（天结后推进=并入周结进入下周；exam 局轮即天，dayIndex 不适用→false）
+func _is_week_end(s: Dictionary) -> bool:
+	if str(s.get("phase")) != "daily":
+		return false
+	return int(float(s.get("dayIndex", 1.0))) >= int(Game.F.week_days_of(s))
+
+
 func _on_week_action() -> void:
 	if not _can_use_week_action():
 		return
@@ -1472,16 +1480,19 @@ func _on_settle() -> void:
 		_sfx("chime")   # B33：结算钟音
 		_clear_board_selection()
 	else:
-		Game.stage_event.emit("本周已经结算过了", "info")
+		Game.stage_event.emit("今天已经结算过了", "info")
 
 
 func _on_next() -> void:
 	if not Game.next_round():
-		Game.stage_event.emit("请先结算本周", "info")
+		Game.stage_event.emit("请先结算今天", "info")
 	else:
-		# 审计：进入新周时换上本周操作提示（此前旁白条会一直停留在上一周的旧提示，如「本周已结算，请进入下一周」）
+		# 审计：进入新天时换上当日操作提示（此前旁白条会一直停留在上一天的旧提示，如「今天已结算，请点『下一天』」）
 		_clear_board_selection()
-		Game.stage_event.emit("第 %d 周 · 盘面已重新落位：可点行为格调整位置、拉杆重摇，然后「结算本周」" % int(Game.state.get("round", 0)), "info")
+		if str(Game.state.get("phase")) == "exam":
+			Game.stage_event.emit("考试第 %d 天 · 盘面已重新落位：可点行为格调整位置、拉杆重摇，然后「结算今天」" % int(Game.state.get("round", 0)), "info")
+		else:
+			Game.stage_event.emit("第 %d 周 第 %d 天 · 盘面已重新落位：可点行为格调整位置、拉杆重摇，然后「结算今天」" % [int(Game.state.get("round", 0)), int(Game.state.get("dayIndex", 1))], "info")
 		_board_spin_anim()
 
 
@@ -1495,7 +1506,7 @@ func _set_skip_tip(on: bool) -> void:
 # ---- 摇盘动画（R3 → B26 PC 版轮盘三段式）----
 var board_lock := false
 
-## 抽取/下一周成功后：B26 轮盘演出——第一段乱序快闪+微缩（~0.64s 高速轮转感），间隙 0.1s，
+## 抽取/下一天成功后：B26 轮盘演出——第一段乱序快闪+微缩（~0.64s 高速轮转感），间隙 0.1s，
 ## 第二段按序波浪弹回（减速定格感，末格 ~1.49s 收），锁至二段启（~0.74s）。
 ## 格子 icon 为 setup() 时动态重建的 Label（无稳定引用），故取工单授权的纯闪烁+弹跳方案。
 func _board_spin_anim() -> void:
@@ -1573,7 +1584,7 @@ func _build_theater(box: Control) -> void:
 		stage_band.set_meta("playing", false)
 		(stage_band.get_meta("text") as Label).text = ""
 		_set_skip_tip(false)   # 审计：演出自然超时结束也要收「点击跳过」（此前只在手动跳过 _play_stage_stop 里收）
-		_settled_hint()   # 审计：结算演出收尾后旁白条空着——已结算周补「下一周」指引
+		_settled_hint()   # 审计：结算演出收尾后旁白条空着——已结算天补「下一天」指引
 		Game.stage_done())   # R3 演出队列：弹下一条（若有）
 	box.add_child(t)
 	# 点击跳过（web stage-skip）：剧场带整块可点
@@ -1619,7 +1630,7 @@ func _spawn_stage_banner(l: Dictionary, body: Control) -> void:
 
 
 func _show_stage_event(text: String, tone: String) -> void:
-	# 修（UI 审计 2026-12-29）：此前 tone 被直接丢弃——剧情旁白、格子说明、操作指引、错误提示（「本周已经结算过了」
+	# 修（UI 审计 2026-12-29）：此前 tone 被直接丢弃——剧情旁白、格子说明、操作指引、错误提示（「今天已经结算过了」
 	# 「积分不足」）全是同一种白字。现在按类型着色：bad=错误/警告 浅红+❗｜item=物品/操作指引 金｜habit/hobby=习惯 绿｜info=旁白 米白
 	var lbl: Label = $NarrBar.get_meta("text")
 	var col := C_PAPER
@@ -1866,7 +1877,8 @@ func _stage_head_refresh(s: Dictionary) -> void:
 			var ex1: Dictionary = s.exam
 			head_left = "已答 %d 题 · 总分 %d/%d%s" % [int(ex1.get("answered", 0)), int(ex1.total), int(s.get("examFull", 0)), gains]
 		else:
-			head_left = "本周收益" + gains if gains != "" else "本周已结算"
+			# V13 日循环：settled 态 lastSummary 恒为当天天结摘要（周结在 advance 内并入，不驻留展示位）→ 恒「今日」口径
+			head_left = "今日收益" + gains if gains != "" else "今天已结算"
 	var plate: StyleBoxFlat = readout.get_parent().get_theme_stylebox("panel")
 	plate.border_color = UiKit.C_GOLD_HI if settled else Color("9b7848")
 	readout.text = head_left
@@ -1874,7 +1886,7 @@ func _stage_head_refresh(s: Dictionary) -> void:
 	readout.tooltip_text = head_left
 
 
-## 已结算周的本周收益串（" · 经验 +35.7 · 积分 +71.4"；未结算/无摘要返回 ""）——读数窗与结算收尾指引共用
+## 已结算天的当日收益串（" · 经验 +35.7 · 积分 +71.4"；未结算/无摘要返回 ""）——读数窗与结算收尾指引共用
 func _settled_gains_text(s: Dictionary) -> String:
 	if not s.get("lastSummary") is Dictionary:
 		return ""
@@ -1889,13 +1901,14 @@ func _settled_gains_text(s: Dictionary) -> String:
 	return gains
 
 
-## 审计：结算演出收尾（自然超时 / 点击跳过）后旁白条空着、也不告诉玩家下一步——已结算的日常/考试周补一句「下一周」指引
+## 审计：结算演出收尾（自然超时 / 点击跳过）后旁白条空着、也不告诉玩家下一步——已结算的日常/考试天补一句「下一天」指引
 func _settled_hint() -> void:
 	var s: Dictionary = Game.state
 	var ph := str(s.get("phase"))
 	if not bool(s.get("settled", false)) or (ph != "daily" and ph != "exam"):
 		return
-	(stage_band.get_meta("text") as Label).text = "本周已结算%s —— 点「下一周 ▸」继续" % _settled_gains_text(s)
+	# V13 日循环：区分天结/周结落点——周末那天（最后一天）天结后，推进即并入周结进入下周（保「本周」字样）
+	(stage_band.get_meta("text") as Label).text = ("本周最后一天已结算%s —— 点「下一天 ▸」并入周结、进入下周" if _is_week_end(s) else "今天已结算%s —— 点「下一天 ▸」继续") % _settled_gains_text(s)
 
 
 ## 结算流水演出启动后的分流：有演出 → 指引由剧场 Timer 收尾回调给；无可演条目（_play_stage 直接返回）→ 当场给
@@ -4020,7 +4033,7 @@ func _refresh() -> void:
 				band.set_meta("played", pkey)
 				var steps = s.get("lastSteps")
 				if steps is Array and not (steps as Array).is_empty():
-					# B28：逐格连锁演出跑完再接演算带流水；若期间已进未结算新周（headless verify 快进路径），
+					# B28：逐格连锁演出跑完再接演算带流水；若期间已进未结算新天（headless verify 快进路径），
 					# 保持演出带稳态不补播旧流水（真实游玩中演出层挡输入，结算态不可能被推进）
 					var cb := func():
 						if Game.state.get("settled"):
@@ -4094,9 +4107,10 @@ func _refresh() -> void:
 	var settled := bool(s.get("settled", false))
 	var active_week := str(s.get("phase")) in ["daily", "exam"]
 	var neg_lock: bool = active_week and not settled and Game.F.has_unplaced_negative(s)
-	week_btn.text = "下一周 →" if settled else "结算本周"
+	week_btn.text = "下一天 →" if settled else "结算今天"
 	week_btn.disabled = not active_week or neg_lock
-	week_btn.tooltip_text = "还有未落位的负面习惯" if neg_lock else ""
+	# V13 日循环：tooltip 区分天结/周结落点（周末那天推进=并入周结进入下周）
+	week_btn.tooltip_text = "还有未落位的负面习惯" if neg_lock else ("今天已结算——本周最后一天：点「下一天」并入周结、进入下周" if settled and _is_week_end(s) else ("今天已结算——点「下一天」进入明天" if settled else ""))
 	# V12 批 2：托管按钮随结算态刷新（未结算可托管=先天结再推进；决策弹层出现时引擎自动停）
 	var auto_b: Button = bottom_btn($NarrBar, "auto_btn")
 	auto_b.disabled = not active_week
@@ -4106,7 +4120,7 @@ func _refresh() -> void:
 	var swap_b: Button = bottom_btn($NarrBar, "swap_btn")
 	swap_b.visible = sid_now == "senior_y1"
 	swap_b.disabled = (s.get("weekSwapUsed") == true) or (s.get("settled") == true)
-	# 审计：拉杆剩余次数/锁盘态随状态刷新（重摇、跨周后墨牌数字与球面明暗同步）
+	# 审计：拉杆剩余次数/锁盘态随状态刷新（重摇、跨天后墨牌数字与球面明暗同步）
 	var lever_now: Node = get_node_or_null("Lever")
 	if lever_now != null:
 		lever_now.queue_redraw()
