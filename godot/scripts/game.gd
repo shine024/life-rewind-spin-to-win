@@ -7,6 +7,8 @@ signal sys_line_shown(text: String)  # 毒舌台词气泡
 signal stage_event(text: String, tone: String)  # 小剧场/演出带事件
 signal learn_card(card: Dictionary)  # V14 批2：首获弹卡——方法首解锁/习惯首点亮「你学会了什么」卡片
 
+var _seen_unit := -1   # V14 批3：unitIndex 变更跟踪——学期切换此前零提示（天计数归 1 无开学演出），handle_events 检测弹开学卡
+
 const ConfigLoaderScript := preload("res://scripts/config_loader.gd")
 const SaveScript := preload("res://scripts/save_manager.gd")
 const RngScript := preload("res://scripts/rng.gd")
@@ -452,6 +454,13 @@ func play_stage(lines: Array) -> void:
 func handle_events(events: Array) -> void:
 	var last_choice: Dictionary = {}
 	var trait_added := false
+	# V14 批3：开学演出——unitIndex 变更（含开局首入 daily）弹「新学期开学」卡；story/考试相位不弹。
+	# events 到达时 state 已切换，比较 _seen_unit 即可（首拍 -1→0 也弹 = 初一开学第一课，正好补开局仪式感）
+	if str(state.get("phase")) == "daily" and state.get("unitIndex") != null:
+		var ui_now := int(state.unitIndex)
+		if ui_now != _seen_unit:
+			_seen_unit = ui_now
+			learn_card.emit({"kind": "semester"})
 	for e in events:
 		var t: String = str(e.get("type", ""))
 		if t == "questOffer":

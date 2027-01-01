@@ -156,6 +156,11 @@ func _build_static_ui() -> void:
 	var exam_review_layer := _panel("ExamReviewLayer", Vector2(140, 40), Vector2(1000, 640), "bare")
 	exam_review_layer.visible = false
 	_build_exam_review(exam_review_layer)
+	# V14 批3：Boss 预告页——进考试局（中考/高考）先看每日科目/满分口径/黑天鹅/紧张提示再开考
+	#（报告#8/Slice&Dice 意图透明：Boss perDay 数据层已定，缺的只是开局展示）
+	var boss_preview := _panel("BossPreviewLayer", Vector2(290, 90), Vector2(700, 540), "bare")
+	boss_preview.visible = false
+	_build_boss_preview(boss_preview)
 	_build_school(school_layer)
 	_build_track(track_layer)
 	_build_ending(ending_layer)
@@ -218,7 +223,7 @@ func _build_static_ui() -> void:
 
 
 ## 触发模态背景的弹层（任一可见即暗化）
-const MODAL_LAYERS := ["SchoolLayer", "TrackLayer", "ResultLayer", "ShopLayer", "BagLayer", "MethodsLayer", "SubjectPickLayer", "RulesLayer", "ExamReviewLayer", "KnowledgeLayer"]
+const MODAL_LAYERS := ["SchoolLayer", "TrackLayer", "ResultLayer", "ShopLayer", "BagLayer", "MethodsLayer", "SubjectPickLayer", "RulesLayer", "ExamReviewLayer", "KnowledgeLayer", "BossPreviewLayer"]
 const FLOW_LAYERS := ["PrologueLayer", "EndingLayer", "EpilogueLayer", "KeepLayer", "ChoiceLayer", "ImpulseLayer"]
 var _modal_returns: Dictionary = {}
 
@@ -956,6 +961,9 @@ func _build_right(right: Control) -> void:
 		val.custom_minimum_size = Vector2(30, 0)
 		ex_bar_meta.append({"track": track, "fill": fill, "val": val, "nm": nm})
 	right.set_meta("exam_bars", ex_bar_meta)
+	# V14 批3：九科格图例——报告#14 实证「3×3 网格无标签」的配套说明（金框=主科/数字口径）
+	var ex_legend := _label(ex_panel, "金框=主科（语数英） · 数字=知识快照 0-100", 10, C_GRAY)
+	right.set_meta("exam_legend", ex_legend)
 	# 九科知识快照格（3×3 Grid：icon+数值，主科语数英金框突出）——数据=bars.k 快照
 	var ex_grid := GridContainer.new()
 	ex_grid.columns = 3
@@ -1536,11 +1544,12 @@ func _exam_panel_refresh(s: Dictionary) -> void:
 		var hbc := HBoxContainer.new()
 		hbc.add_theme_constant_override("separation", 3)
 		cellp.add_child(hbc)
+		var sub_name := str(sub.get("name", sid))
 		_label(hbc, str(sub.get("icon", "")), 12, ink_col)
+		_label(hbc, sub_name.substr(0, 2), 11, ink_col)   # V14 批3：格内科名标签——报告#14 实证「3×3 网格无标签=全屏可读性最差区」
 		var num := _label(hbc, str(int(round(kv_now))), 13, ink_col)
 		num.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		var sub_name := str(sub.get("name", sid))
 		cellp.tooltip_text = "%s知识快照 %d/100%s" % [sub_name, int(round(kv_now)), "（主科）" if core else "（每考试日按 exp/7.3 重快照）"]
 		grid.add_child(cellp)
 		grid_tip.append("%s%s%d" % [str(sub.get("icon", "")), sub_name.substr(0, 1), int(round(kv_now))])
@@ -2279,7 +2288,7 @@ func _stage_head_refresh(s: Dictionary) -> void:
 		head_left = "📝 %s" % _exam_type_name(str(s.get("examType", "")))
 		if s.get("exam") is Dictionary:
 			var ex0: Dictionary = s.exam
-			head_left += " · 已答 %s 题 · 总分 %d/%d" % [str(int(ex0.get("answered", 0))), int(ex0.total), int(s.get("examFull", 0))]
+			head_left += " · 已答 %s 题 · 得分 %d / 满分 %d" % [str(int(ex0.get("answered", 0))), int(ex0.total), int(s.get("examFull", 0))]
 	else:
 		var counts := {}
 		var wc = s.get("weekCourses")
@@ -2310,7 +2319,7 @@ func _stage_head_refresh(s: Dictionary) -> void:
 	elif settled and s.get("lastSummary") is Dictionary:
 		if str(s.get("phase")) == "exam" and s.get("exam") is Dictionary:
 			var ex1: Dictionary = s.exam
-			head_left = "已答 %d 题 · 总分 %d/%d%s" % [int(ex1.get("answered", 0)), int(ex1.total), int(s.get("examFull", 0)), _settled_gains_text(s)]
+			head_left = "已答 %d 题 · 得分 %d / 满分 %d%s" % [int(ex1.get("answered", 0)), int(ex1.total), int(s.get("examFull", 0)), _settled_gains_text(s)]
 		elif str(s.get("phase")) == "daily" and s.lastSummary.has("knowledgeGains"):
 			head_left = _knowledge_text(s.lastSummary)
 		else:
@@ -5114,6 +5123,24 @@ func _refresh() -> void:
 	_pool_refresh($Supervision)
 	_consume_refresh($Supervision)
 	_daylog_refresh($Supervision)   # V14 批2：今日流水折叠卡（计数随结算刷新）
+	# V14 批3：考试族日开场播报——日 key 首见时旁白一条（仪式化补强；盘头徽标/剧场角标/考试底图常驻已有）
+	if str(s.get("phase")) == "daily" and not s.get("settled"):
+		var dk_a := str(Game.F.day_kind_of(s))
+		if dk_a == "monthly" or dk_a == "final" or dk_a == "placement":
+			var dkey := "W%dD%d" % [int(s.get("round", 1)), int(s.get("dayIndex", 1))]
+			if _exam_day_key != dkey:
+				_exam_day_key = dkey
+				var nm_a: String = {"monthly": "月考日", "final": "期末考试日", "placement": "分班考日"}.get(dk_a, "")
+				_show_stage_event("📝 今天是%s——盘上 📝 格=考题，今天结出成绩" % nm_a, "item")
+	# V14 批3：Boss 预告页——真 Boss 大考（中考/高考）开局先看日程（每日科目/满分口径/紧张提示），点「开考」继续；
+	# 仅 examType∈{zhongkao,gaokao} 触发——phase=exam 的非 Boss 夹具/模考不误弹（不抢顶层弹层、不拦结算主按钮）；
+	# 读档进考试局再看一遍无害；非考试相位复位标记（下一场 Boss 重新预告）
+	if str(s.get("phase")) == "exam" and (str(s.get("examType")) == "zhongkao" or str(s.get("examType")) == "gaokao"):
+		if not _boss_preview_done:
+			$BossPreviewLayer.visible = true
+			_boss_preview_refresh($BossPreviewLayer)
+	else:
+		_boss_preview_done = false
 	# R3 面板开着时同步刷新（state_changed 全量刷新链）
 	if $ShopLayer.visible:
 		_shop_refresh($ShopLayer)
@@ -5193,6 +5220,8 @@ class StashBtn extends Button:
 ## 首获弹卡队列——同一拍可能来多条（周结算解锁方法+点亮习惯），当前张淡出后弹下一张
 var _learn_queue: Array = []
 var _learn_showing := false
+var _exam_day_key := ""   # V14 批3：考试族日开场播报去重键（W{r}D{d}）
+var _boss_preview_done := false   # V14 批3：Boss 预告页本局已看标记（UI 本地量，不写 state——sim/parity 零涉）
 
 
 func _show_learn_card(card: Dictionary) -> void:
@@ -5227,6 +5256,15 @@ func _learn_pop_next() -> void:
 		if str(h.get("how", "")) != "":
 			body_txt += "\n点亮方式：%s" % str(h.get("how", ""))
 		foot = "其源行为已加入行为池——盘面落位累计可升档"
+	elif kind == "semester":
+		# V14 批3：开学演出——学期切换此前零提示（「玩很久一直初一」感知根因之一），弹学期卡补仪式感
+		var st0: Dictionary = Game.state
+		var unit0: Dictionary = Game.F.unit_of(st0)
+		var days_n := int(Game.F._unit_days(unit0, str(st0.get("stageId", ""))))
+		var sem0 := "上" if int(Game.F._or0(st0.get("unitIndex"))) == 0 else "下"
+		title = "📅 %s·%s学期开学" % [str(Game.F.stage_of(st0).get("name", "")), sem0]
+		body_txt = "新学期共 %d 个天回合——月考在第 3 周，期末在学期最后一周；天结出分看盘头读数窗" % days_n
+		foot = "顶栏日期常驻可查进度；学期末结算后升学"
 	else:
 		var e: Dictionary = Game.F.BAG_EQUIPS.get(id, {})
 		title = "🎒 装备入手：%s" % str(e.get("name", id))
@@ -5402,3 +5440,69 @@ func _note_icon(t: String) -> String:
 			return "🎓"
 		_:
 			return "·"
+
+
+## Boss 预告页（V14 批3：进考试局先看日程——报告#8/Slice&Dice 敌意透明；数据全读 state 纯展示零引擎）
+func _build_boss_preview(layer: Control) -> void:
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("1a140e")   # 大考墨底金字——仪式感
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(3)
+	sb.border_color = Color("c9a44a")
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 16
+	sb.content_margin_bottom = 16
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	card.add_child(vb)
+	var title := _label(vb, "", 22, Color("f5edd9"))
+	layer.set_meta("bp_title", title)
+	var body := _label(vb, "", 14, Color("e8dcc0"))
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layer.set_meta("bp_body", body)
+	var warn_lbl := _label(vb, "", 13, Color("ff9d8f"))
+	warn_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layer.set_meta("bp_warn", warn_lbl)
+	var tip_lbl := _label(vb, "答题池手牌每回合补充；「检查」提升已解题确认度，「思考」降难度档；📌 已解不可逆", 12, Color("b8ab90"))
+	tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var foot := HBoxContainer.new()
+	vb.add_child(foot)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(spacer)
+	var go_btn := _button(foot, "开考 ▸", 16, C_RED, Color("fffdf8"))
+	go_btn.pressed.connect(func():
+		layer.visible = false
+		_boss_preview_done = true)
+	layer.set_meta("bp_go", go_btn)
+
+
+func _boss_preview_refresh(layer: Control) -> void:
+	var s: Dictionary = Game.state
+	var F = Game.F
+	var et := str(s.get("examType", "final"))
+	(layer.get_meta("bp_title") as Label).text = "📝 %s · %d 天连打" % [_exam_type_name(et), int(s.get("maxRound", 6))]
+	var per: Array = s.get("examPerDay", []) if s.get("examPerDay") is Array else []
+	var day_rows: Array = []
+	for i in range(per.size()):
+		var pid := str(per[i])
+		if pid == "pe":
+			day_rows.append("第 %d 天：体育中考（体力判定，零解题）" % (i + 1))
+			continue
+		var nm: String = str(F.SUBJECTS.get(pid, {}).get("name", ""))
+		if nm == "":
+			nm = str(F.COURSES.get(pid, {}).get("name", pid))
+		day_rows.append("第 %d 天：%s" % [(i + 1), nm])
+	var body_txt := "每日科目安排：\n" + "\n".join(day_rows)
+	body_txt += "\n\n满分口径：%d 分（随科目数与天数缩放）；天结判卷出分" % int(s.get("examFull", 0))
+	(layer.get_meta("bp_body") as Label).text = body_txt
+	var warn := ""
+	var stress_now := float(s.get("stats", {}).get("stress", 0.0)) if s.get("stats") is Dictionary else 0.0
+	if stress_now > 70.0:
+		warn = "⚠ 压力 %d > 70：开局答题池正向卡全变「紧张」——先想办法降压力再进考场" % int(stress_now)
+	(layer.get_meta("bp_warn") as Label).text = warn
