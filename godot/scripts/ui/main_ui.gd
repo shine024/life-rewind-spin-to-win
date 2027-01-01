@@ -2724,11 +2724,23 @@ func _school_card(layer: Control, o: Dictionary, confirm_btn: Button) -> Control
 	var bonus: Dictionary = o.get("bonus") if o.get("bonus") is Dictionary else {}
 	var feat := _label(vb, "🌿 校风：%s%s" % [str(o.get("feature", "")), _bonus_readable(bonus)], 12, Color("4b463c"))
 	feat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# 可得物品行:tiers.json gives(物品名直列)
+	# 可得物品行:tiers.json gives(物品名直列)——V14 批5 图标化(报告#21④:名称反查 ITEMS/BAG_EQUIPS 的 icon,缺名回退 📦)
 	var gives: Array = o.get("gives") if o.get("gives") is Array else []
+	var gi_map := {}
+	for iid in Game.F.ITEMS.keys():
+		var idef: Dictionary = Game.F.ITEMS[iid]
+		var inm := str(idef.get("name", ""))
+		if inm != "":
+			gi_map[inm] = str(idef.get("icon", "📦"))
+	for eid in Game.F.BAG_EQUIPS.keys():
+		var edef: Dictionary = Game.F.BAG_EQUIPS[eid]
+		var enm := str(edef.get("name", ""))
+		if enm != "" and not gi_map.has(enm):
+			gi_map[enm] = str(edef.get("icon", "📦"))
 	var give_names: Array = []
 	for g in gives:
-		give_names.append(str(g))
+		var gn := str(g)
+		give_names.append("%s %s" % [str(gi_map.get(gn, "📦")), gn])
 	var gives_lbl := _label(vb, "🎒 可得物品：%s" % ("、".join(give_names) if not give_names.is_empty() else "—"), 12, Color("655745"))
 	gives_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# 报考按钮(右对齐;文字契约不变:报考 / 🛟 保底报考)
@@ -5292,6 +5304,11 @@ func _learn_pop_next() -> void:
 		title = "📅 %s·%s学期开学" % [str(Game.F.stage_of(st0).get("name", "")), sem0]
 		body_txt = "新学期共 %d 个天回合——月考在第 3 周，期末在学期最后一周；天结出分看盘头读数窗" % days_n
 		foot = "顶栏日期常驻可查进度；学期末结算后升学"
+	elif kind == "ach":
+		# V14 批5：成就解锁卡——结局首解（重复达成不弹），接 learn_card 弹出
+		title = "🏆 成就解锁：%s" % str(card.get("name", ""))
+		body_txt = str(card.get("desc", ""))
+		foot = "第 %s 世达成 · 已入结局图鉴" % str(card.get("life", 1))
 	else:
 		var e: Dictionary = Game.F.BAG_EQUIPS.get(id, {})
 		title = "🎒 装备入手：%s" % str(e.get("name", id))

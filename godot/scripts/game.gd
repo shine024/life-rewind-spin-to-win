@@ -13,6 +13,7 @@ const ConfigLoaderScript := preload("res://scripts/config_loader.gd")
 const SaveScript := preload("res://scripts/save_manager.gd")
 const RngScript := preload("res://scripts/rng.gd")
 const SettingsScript := preload("res://scripts/settings_store.gd")
+const AchievementsScript := preload("res://scripts/achievements.gd")
 
 class RunEngine extends "res://scripts/engine.gd":
 	func _init(files: Dictionary) -> void:
@@ -29,6 +30,7 @@ class RunEngine extends "res://scripts/engine.gd":
 
 var F  # 引擎
 var SV  # 存档
+var ACH   # V14 批5：成就层（achievements.gd stub 后端；进程内解锁记录）
 var SET  # B35 设置（音量/全屏；设备级，不动 meta 数值字段）
 var meta: Dictionary = {}
 var state: Dictionary = {}
@@ -59,6 +61,10 @@ func _ready() -> void:
 	# B35：设置实例（读盘 + 应用音量/全屏）
 	SET = SettingsScript.new()
 	SET.load_and_apply()
+	# V14 批5：成就层接线（achievements.gd 骨架批既定挂点——本进程内存态，Steamworks 实装批再换后端/持久化）。
+	# 注：achievements.gd 为 RefCounted(非 Node)，纯成员持有不进树——add_child 会在 headless 刷
+	# SCRIPT ERROR 并破坏同跑事件链用例状态（verify_event_chain 实证）
+	ACH = AchievementsScript.new()
 
 
 # ============ RNG ============
@@ -634,6 +640,12 @@ func finalize_stage() -> String:
 		if not meta.get("endings") is Array:
 			meta.endings = []
 		meta.endings.append({"life": training_round, "id": ending.id, "baseId": ending.baseId, "name": ending.name, "score": ending.lifeScore})
+		# V14 批5：成就接线（achievements.gd 头注释既定挂点「finalize 入图鉴处」）——首解弹成就卡；
+		# 重复达成不弹（ach_r.first 门），stub 后端进程内去重
+		var ach_r: Dictionary = ACH.notify_ending(str(ending.id), training_round)
+		if ach_r.get("ok") == true and ach_r.get("first") == true:
+			var adef: Dictionary = ACH.ENDING_ACH.get(str(ending.id), {})
+			learn_card.emit({"kind": "ach", "name": str(adef.get("name", "")), "desc": str(adef.get("desc", "")), "life": training_round})
 		ending.ultimateUnlocked = F.claim_ultimate_ending(meta, training_round, int(ending.lifeScore))
 		if training_passed(ending) and training_certificate().is_empty():
 			meta.trainingCertificate = {
