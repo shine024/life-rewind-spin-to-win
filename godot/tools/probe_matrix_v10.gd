@@ -30,7 +30,13 @@ func _initialize() -> void:
 	expect("burnoutDead", {"over": {"burnout": 4.0, "negativeHabits": ["chatter", "doubt"], "stats": {"stamina": 30.0, "brain": 70.0, "mood": 45.0, "stress": 70.0, "efficiency": 50.0}}}, "透支+普本（普通社畜版）——B15 平衡微调新增")
 	expect("zhuanke", {"over": {"makeupBail": true, "result": {"tier": {"id": "u_fail", "rank": 0.0, "name": "未过"}}}}, "高考补考不过保底专科")
 	expect("judge", {"over": {"meta": {"highUniRuns": 2.0}}, "result": {"tier": {"id": "u_top", "rank": 4.0, "name": "顶尖名校"}}}, "多世顶尖（判官好评）")
-	expect("perfect", {"over": {"habits": ["sleep", "notes", "morning", "listen", "homework", "handup"], "result": {"tier": {"id": "u_top", "rank": 4.0, "name": "顶尖名校"}}}}, "顶尖+高学力+6 习惯+稳定")
+	# 登记项修复组3（probe 校准，拍板=修即校准不退役）：perfect 用例按 V14 末真实平衡重校——
+	# 校准基准 commit=8c46484（V14 末 9f92824 + 组1/组2 修复，引擎平衡层与 9f92824 同值）。
+	# 口径：PERFECT_ACAD_GATE 批 3 提取后终值 75（B37 45→批 3 75，见 engine.gd 常量注释）；基底 exp 700=A 档
+	# （idx_sum 45×1.6=72）+ default_meta thinking/logic=0 → academic=72<75 门，perfect 落空→ordinary
+	#（V14 独立复核报告 §二登记的前置遗留红）。校准=9 科升 S 档 730（levelExp 顶档，idx_sum 54×1.6=86≥75），
+	# 其余门原样：6 习惯≥5 / stress 30<70 / mood 70≥50 / u_top；judge 门 90、lifeScore 86<90 不截胡（顶尖局单世豁免不变）。
+	expect("perfect", {"over": {"habits": ["sleep", "notes", "morning", "listen", "homework", "handup"], "exp": {"chinese": 730.0, "math": 730.0, "english": 730.0, "physics": 730.0, "chemistry": 730.0, "biology": 730.0, "politics": 730.0, "history": 730.0, "geography": 730.0}, "result": {"tier": {"id": "u_top", "rank": 4.0, "name": "顶尖名校"}}}}, "顶尖+高学力（S 档）+6 习惯+稳定")
 	expect("intl", {"over": {"exp": {"english": 730.0}}, "result": {"tier": {"id": "u_intl", "rank": 4.0, "name": "国际名校"}}}, "国际+英语 S+爱好")
 	expect("specialty", {"over": {"result": {"tier": {"id": "u_teyi", "rank": 2.0, "name": "艺术/体育院校"}}, "stats": {"stamina": 80.0, "brain": 70.0, "mood": 70.0, "stress": 30.0, "efficiency": 60.0}}}, "艺体校+体力 70")
 	expect("comeback", {"over": {"result": {"tier": {"id": "u_985", "rank": 3.0, "name": "985/211"}}, "meta": {"schoolJump": true}, "habits": ["sleep", "notes", "morning", "listen"]}}, "985+逆袭+4 习惯")
