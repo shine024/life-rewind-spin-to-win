@@ -561,6 +561,13 @@ func _build_board_grid(col: VBoxContainer) -> void:
 		reel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(reel)
 		reel_boxes.append(reel)
+		# V14 批4：列语义标签——第 2/4 列=时间列（课时/考题，engine ZONE_TIME_SLOTS 恒占 idx%5∈{1,3}），
+		# 其余=内容列（行为/玩耍/冲动/空白）。拍板 B 的「时间列每周轮换」踩组5 冻结红线
+		# （改 _zone_relayout=邻接/联动分布变=平衡面），登记组5 解冻后做——本批先把既有列语义标出来
+		#（报告#13：列条纹仅底纹，注意力不分层）
+		var reel_tag := _label(reel, "⏰ 时间" if c == 1 or c == 3 else "🎲 内容", 9, Color("d8c9a8"))
+		reel_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		reel_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for r in range(5):
 			var i := r * 5 + c
 			var cell = BoardCellScript.new()
@@ -1906,31 +1913,35 @@ func _board_spin_anim() -> void:
 	_lever_redraw()   # v4 改8：锁盘期拉杆像素件下垂态
 	_sfx("spin", -8.0)   # B33：轮盘棘轮音
 	for i in range(board_cells.size()):
-		var c: Control = board_cells[i]
-		c.pivot_offset = c.size / 2.0
-		c.modulate.a = 1.0
-	var tw := create_tween()
-	tw.set_parallel(true)
-	for i in range(board_cells.size()):
-		var c: Control = board_cells[i]
-		var delay := 0.04 * (i % 5) + 0.02 * float(i / 5)
-		tw.tween_property(c, "modulate:a", 0.55, 0.10).set_delay(delay)
-		tw.tween_property(c, "modulate:a", 1.0, 0.10).set_delay(delay + 0.10)
-		tw.tween_property(c, "scale", Vector2(0.94, 0.94), 0.20).set_delay(delay)
-		tw.tween_property(c, "scale", Vector2.ONE, 0.20).set_delay(delay + 0.20)
-	tw.chain().tween_interval(0.10)
-	tw.chain().tween_callback(func():
-		var tw2 := create_tween()
-		tw2.set_parallel(true)
-		for i in range(board_cells.size()):
-			var c: Control = board_cells[i]
-			var delay := 0.02 * i
-			tw2.tween_property(c, "scale", Vector2(1.06, 1.06), 0.15).from(Vector2(0.9, 0.9)) \
-				.set_delay(delay).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tw2.tween_property(c, "scale", Vector2.ONE, 0.12).set_delay(delay + 0.15))
-	tw.chain().tween_callback(func():
-		board_lock = false
-		_lever_redraw())
+		var c0: Control = board_cells[i]
+		c0.pivot_offset = c0.size / 2.0
+		c0.modulate.a = 1.0
+	# V14 批4：真「轮盘感」——旧版全盘乱序快闪被试玩反馈（「轮盘没轮盘感，要像幸运房东那样滚动」）与对标评审
+	# 双实锤为「假转盘」。改 5 列 reel 滚动：每列滚动期（纵向抖动+频闪=列在转的错觉）→按列逐列停格
+	#（列 1→5 间隔 0.09s，BACK 回弹定格）——LbL「逐列停轮」节奏。零 icon 引用（沿工单授权口径），纯 transform/alpha。
+	# board_cells 按行优先编号（i=r*5+c）——列 col 的 5 格=board_cells[r*5+col]。
+	for col in range(5):
+		var tw := create_tween()
+		tw.set_parallel(true)
+		var stop_t := 0.5 + 0.09 * col
+		for r in range(5):
+			var c: Control = board_cells[r * 5 + col]
+			var base_y := c.position.y
+			for j in range(3):
+				tw.tween_property(c, "position:y", base_y + 4.0, 0.045).set_delay(0.17 * j + 0.03 * r)
+				tw.tween_property(c, "position:y", base_y, 0.045).set_delay(0.17 * j + 0.085 + 0.03 * r)
+				tw.tween_property(c, "modulate:a", 0.5, 0.085).set_delay(0.17 * j + 0.03 * r)
+				tw.tween_property(c, "modulate:a", 1.0, 0.085).set_delay(0.17 * j + 0.085 + 0.03 * r)
+			tw.tween_property(c, "position:y", base_y, 0.05).set_delay(stop_t)
+			tw.tween_property(c, "modulate:a", 1.0, 0.05).set_delay(stop_t)
+			tw.tween_property(c, "scale", Vector2(1.05, 1.05), 0.12).set_delay(stop_t).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(c, "scale", Vector2.ONE, 0.10).set_delay(stop_t + 0.12)
+		if col == 4:
+			# 全列停格后解锁盘面（末列收尾拍）
+			tw.chain().tween_interval(0.12)
+			tw.chain().tween_callback(func():
+				board_lock = false
+				_lever_redraw())
 
 
 ## 拉杆像素件重绘（board_lock 状态切换时同步下垂/回位）
@@ -3500,7 +3511,7 @@ func _impulse_show() -> void:
 	var opts: Array = def.get("options", []) if def.get("options") is Array else []
 	var layer := $ImpulseLayer
 	(layer.get_meta("title") as Label).text = "⚡ 冲动卡：%s" % str(def.get("name", ""))
-	(layer.get_meta("tip") as Label).text = "今天冒出来的冲动——应对一次（不应对=压一天，心情 -1）"
+	(layer.get_meta("tip") as Label).text = "今天冒出来的冲动——应对一次；不应对：心情 -1、压力 +2（压一天）"   # V14 批4：口径对齐 M3a（IMPULSE_UNHANDLED_STRESS——旧文案漏压力 +2 与引擎不一致）
 	var menu: Control = layer.get_meta("menu")
 	for c in menu.get_children():
 		c.queue_free()
@@ -4123,6 +4134,22 @@ func _method_row(layer: Control, id: String, owned: Array, equipped: Array, slot
 			short_txt = desc_full.get_slice("\n", 0)
 		var description := _label(mid, short_txt, 14, Color("4b463c"))
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# V14 批4：方法卡四行化（报告#17/快赢#8）——「最擅长科目」行直读 METHOD_SUBJECT_MULT 顶二倍率；
+		# 「今天做什么」=short/desc 既有，「代价/时长」已含在 desc 全文（B37 口径）与详情层，不重复铺
+		var mults: Dictionary = F.METHOD_SUBJECT_MULT.get(id, {})
+		if not mults.is_empty():
+			var best: Array = []
+			for k in mults.keys():
+				best.append(str(k))
+			best.sort_custom(func(a, b): return float(mults[a]) > float(mults[b]))
+			var mp: Array = []
+			for bi in range(mini(2, best.size())):
+				var sid_b := str(best[bi])
+				var mv := str(mults[sid_b])
+				if mv.ends_with(".0"):
+					mv = mv.trim_suffix(".0")
+				mp.append("%s ×%s" % [str(F.SUBJECTS.get(sid_b, {}).get("name", sid_b)), mv])
+			_label(mid, "最擅长科目：" + " · ".join(mp), 12, Color("4b6a8a"))
 		var detail_lbl := _label(mid, desc_full, 12, C_GRAY)
 		detail_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		detail_lbl.visible = false
