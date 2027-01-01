@@ -340,8 +340,8 @@ func _begin_manual_day(main: Node, trigger: Callable, source: String, fails: Arr
 	layer.visibility_changed.connect(watch)
 	trigger.call()
 	var active := _pending_day_plan()
-	if not _is_same_settled_day(run) or active.get("options", []).size() != 3:
-		fails.append("%s 应立即只结算一次、抽三张安排卡，并停留在原日原盘" % source)
+	if not _is_same_settled_day(run) or active.get("options", []).size() != 4:
+		fails.append("%s 应立即只结算一次、抽三张安排卡+一张中性卡，并停留在原日原盘" % source)
 		layer.visibility_changed.disconnect(watch)
 		return {}
 	run.options = JSON.parse_string(JSON.stringify(active.options))
@@ -387,15 +387,15 @@ func _finish_manual_day(main: Node, run: Dictionary, readout: Label, fails: Arra
 		return []
 	_check_subject_summary(layer, readout, run.exp_before, fails)
 	var menu: Control = layer.get_meta("menu", null)
-	var row := menu.get_child(0) as HBoxContainer if menu != null and menu.get_child_count() == 1 else null
+	var row := _find_option_row(menu)
 	var cards := _find_buttons(row) if row != null else []
-	if cards.size() != 3:
-		fails.append("次日安排应只显示一组横排三张卡")
+	if cards.size() != 4:
+		fails.append("次日安排应横排显示抽取卡+中性卡共四张（实际 %d）" % cards.size())
 		return []
 	for i in range(cards.size()):
 		var card: Button = cards[i]
 		if not card.is_visible_in_tree() or card.disabled or card.text != str(run.options[i].label) or (i > 0 and cards[i - 1].global_position.x >= card.global_position.x):
-			fails.append("次日安排应按存档顺序横排显示三张可点击的卡")
+			fails.append("次日安排应按存档顺序横排显示四张可点击的卡")
 			return []
 	return cards
 
@@ -458,7 +458,38 @@ func _confirm_day_plan(card: Button, run: Dictionary, fails: Array[String]) -> v
 	elif not last_day and fx.has("stamina") and not is_equal_approx(float(G.state.stats.stamina), minf(before + float(fx.stamina), 100.0)):
 		fails.append("次日状态应该计入选卡的体力变动")
 	else:
-		print("PASS  %s：天结演出 → 同一组三选一 → 选卡恰好推进一天" % run.source)
+		print("PASS  %s：天结演出 → 同一组安排卡 → 选卡恰好推进一天" % run.source)
+
+
+## V14 快赢批 QW1：中性卡「按昨天节奏」（day_keep）——fx 恒空、零落地；推进口径与抽取卡一致。
+## stats/思考/幸福/羁绊不变断言只在非周末日做（周结有压力均值回归等自然变动，与中性卡无关）。
+func _confirm_day_keep(card: Button, run: Dictionary, fails: Array[String]) -> void:
+	var keep: Dictionary = {}
+	for o in run.options:
+		if str(o.get("id")) == "day_keep":
+			keep = o
+	if keep.is_empty() or str(card.text) != str(keep.get("label", "")):
+		fails.append("第 4 张中性卡应为 day_keep「%s」，实际「%s」" % [str(keep.get("label", "")), str(card.text)])
+		return
+	if not (keep.get("fx") is Dictionary) or not (keep.fx as Dictionary).is_empty():
+		fails.append("中性卡 day_keep 的 fx 应为空字典（零落地）")
+		return
+	var last_day := int(run.day) == int(G.F.week_days_of(G.state))
+	var before_stats: Dictionary = G.state.stats.duplicate()
+	var before_think := float(G.state.get("thinking", 0.0))
+	var before_happy := float(G.state.get("happiness", 0.0))
+	var before_bond := float(G.state.counters.get("classBond", 0.0))
+	card.pressed.emit()
+	await create_timer(1.8).timeout
+	var next_day := 1 if last_day else int(run.day) + 1
+	var next_week := int(run.round) + (1 if last_day else 0)
+	if int(G.state.dayIndex) != next_day or int(G.state.round) != next_week or int(G.state.spin) != int(run.spin) + 1 or G.state.settled or not _pending_day_plan().is_empty() or int(G.state.counters.daySettles) != int(run.settles) + 1:
+		fails.append("中性卡：选卡后应只推进一天、生成一次新盘")
+		return
+	if not last_day and (G.state.stats != before_stats or not is_equal_approx(float(G.state.get("thinking", 0.0)), before_think) or not is_equal_approx(float(G.state.get("happiness", 0.0)), before_happy) or not is_equal_approx(float(G.state.counters.get("classBond", 0.0)), before_bond)):
+		fails.append("中性卡：fx 为空，五维/思考/幸福/羁绊不应变动")
+		return
+	print("PASS  中性卡「按昨天节奏」：零 fx 落地，选卡恰好推进一天")
 
 
 func _pending_day_plan() -> Dictionary:
@@ -514,7 +545,8 @@ func _verify_manual_input_and_resume(main: Node, week_btn: Button, readout: Labe
 	cards = _finish_manual_day(main, run, readout, fails)
 	if cards.is_empty():
 		return
-	await _confirm_day_plan(cards[0], run, fails)
+	# V14 快赢批 QW1：第二轮改点第 4 张中性卡——抽取卡推进口径已由第一轮（回车链）覆盖
+	await _confirm_day_keep(cards[3], run, fails)
 
 	await _dismiss_daily_choices(main)
 	# 空盘没有邻接、课时和行为收益：仍须播放短小结，并能在播放时直接读同一份档。
@@ -621,6 +653,20 @@ func _find_buttons(c: Node) -> Array:
 	for ch in c.get_children():
 		out.append_array(_find_buttons(ch))
 	return out
+
+
+## V14 快赢批：安排卡层 menu 包 1 个内容 VBox（状态参照行/横排卡/明日预览，含 4 张卡按钮）；
+## 其余 choice（linkPick 等）仍是直挂 options HBox——递归找「按钮 ≥3 的横排」两种结构通吃
+func _find_option_row(c: Node) -> HBoxContainer:
+	if c == null:
+		return null
+	if c is HBoxContainer and _find_buttons(c).size() >= 3:
+		return c
+	for ch in c.get_children():
+		var inner := _find_option_row(ch)
+		if inner != null:
+			return inner
+	return null
 
 
 func _find_by_meta(c: Node, meta_key: String) -> Control:

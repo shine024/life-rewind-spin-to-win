@@ -6120,8 +6120,26 @@ func settle_day(state: Dictionary, rng: Callable) -> Dictionary:
 	summary.examKnowledgeGains = {}
 	if kind == "monthly" or kind == "final" or kind == "placement":
 		var before_judge: Dictionary = state.exp.duplicate()
+		var note0 := (state.roundNotes as Array).size()   # V14 快赢批 QW2：判卷前锚——判卷产物全在其后
 		_exam_day_judge(state, rng, events) # 考试日：判卷+学力快照+排名反馈+弱科标记（抽题走注入 rng）
 		summary.examKnowledgeGains = _knowledge_delta(before_judge, state.exp)
+		# V14 快赢批 QW2：放榜演出数据线。根因——判卷发生在 compute_daily 拷 lines 之后，逐科出分/学力快照
+		# 结构性进不了 summary.lines，剧场横幅永远被 setup 期滞留 event 线（如「📖 学期开学」）占用。
+		# 修法——纯展示追加（不回写 roundNotes、不动任何数值；sim 读 gains/knowledgeGains 字段，零平衡）：
+		# ① 逐科聚合线（examKnowledgeGains ≤9 条，净增科才进 band，不逐题轰炸）②判卷产物中的
+		# 📊 学力快照 / 🔖 弱科复盘 / 🎓 成绩收口（逐题行不进 band）。
+		if summary.get("lines") is Array:
+			var exam_name := str({"monthly": "月考", "final": "期末", "placement": "分班考"}.get(kind, kind))
+			for subject in summary.examKnowledgeGains:
+				var g_sub := str(subject)
+				summary.lines.append({"type": "exam", "subject": g_sub,
+					"text": "%s %s·%s：+%s 经验" % [str(SUBJECTS[g_sub].icon), exam_name, str(SUBJECTS[g_sub].name), to_fixed(float(summary.examKnowledgeGains[subject]), 0)],
+					"tone": "gain"})
+			for i in range(note0, (state.roundNotes as Array).size()):
+				var n: Dictionary = state.roundNotes[i]
+				var n_text := str(n.get("text", ""))
+				if str(n.get("type", "")) == "exam" and (n_text.begins_with("📊") or n_text.begins_with("🔖") or n_text.begins_with("🎓")):
+					summary.lines.append(n.duplicate())
 	if kind == "rest":
 		state.stats.stamina = clamp(r1(float(state.stats.stamina) + 5.0), 0.0, 100.0) # 周日喘息日恢复（§15.8.5）
 		state.stats.stress = clamp(r1(float(state.stats.stress) - 3.0), 0.0, 100.0)
@@ -6991,10 +7009,13 @@ func _check_link_pick(state: Dictionary, events: Array) -> void:
 	# B37 D0：本周已达成配方 → 第 4 候选「配方深化」（选了给配方 fx ×1.5 当周强化；不稀释三选一框架）
 	if state.get("recipeFx") is Dictionary and not (state.recipeFx as Dictionary).is_empty():
 		options.append({"id": "recipeDeepen", "label": "配方深化", "desc": "本周达成配方强化：配方效果 ×1.5（当周）"})
+	# V14 快赢批 QW4：尾部追加「明示放弃」——把「不选会怎样」从暗规变明牌（零收益，周 slot 照常消耗）。
+	# 结算静默默认仍是选项 0（settle_day 兜底，sim/parity 口径零改动——组5 暂停纪律）
+	options.append({"id": "linkSkip", "label": "放弃本次联动", "desc": "本次不取任何候选，记零收益"})
 	state.pendingChoiceOptions = {"id": "linkPick", "options": options}
 	state.linkPickWeekCount = _or0(state.get("linkPickWeekCount")) + 1.0 # 批 2：周 cap 计数
 	state.roundNotes.append({"type": "event", "text": "🔗 盘面联动：内容物组合产生了新机会，选择一项收获", "tone": "hobby"})
-	events.append({"type": "choice", "id": "linkPick", "title": "盘面联动", "text": "转盘内容物相互作用产生了持久物候选——选择一项（今天内选择；未选默认第一项）", "options": options}) # V13 日循环：兜底挪 settle_day（天结静默选 0），选择窗=今天
+	events.append({"type": "choice", "id": "linkPick", "title": "盘面联动", "text": "转盘内容物相互作用产生了持久物候选——选择一项，或明示放弃（今天内不选则默认第一项）", "options": options}) # V13 日循环：兜底挪 settle_day（天结静默选 0），选择窗=今天
 
 
 # ============ B37/V12 D0 联动配方评估器（数据驱动，RECIPES 36 条） ============
@@ -8168,6 +8189,9 @@ func apply_choice(state: Dictionary, choice_id: String) -> Dictionary:
 			if state.get("weekChoice") is Dictionary and str(state.weekChoice.get("evId")) == "linkPick":
 				state.weekChoice.chosen = choice_id
 			state.pendingChoiceOptions = null
+			if choice_id == "linkSkip":
+				# V14 快赢批 QW4：明示放弃——零收益落地（weekChoice 已记账=周 slot 照常消耗，pending 已清）
+				return {"ok": true, "applied": "放弃本次联动（记零收益）"}
 			if choice_id == "linkMethod":
 				var best_m = null
 				for m in state.methods:

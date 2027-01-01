@@ -11,6 +11,8 @@ extends SceneTree
 ##   §E 主题切换:日常态还原羊皮纸+月考日(daily 相位)不套主题但盘头有徽标+日历格强调色
 ##   §G 考试日剧场接线(登记项修复组4):真实链 settle→盘面回放→band——月考→exam_monthly/期末→exam_final/
 ##      分班考→exam_zhongkao/Boss 高考(exam)→exam_gaokao/teach 日教室底图防残留
+##   §H 放榜演出+横幅让位(V14 快赢批 QW2/QW3):判卷产物(逐科聚合线+📊 快照/🎓 成绩)进 summary.lines;
+##      分班考 W1D1(开学 note 滞留首周的确定性复现帧)横幅=放榜线,不再播「📖 学期开学」
 ##   §F P2 静态:rules 标题/title 版本口径/V17 空档卡/V2 剧场墨底垫层/V6 截 8 字/V12 Lv 整数/V11 换课禁用
 ## 边界:W1(高一开局分班考 W1D1 空盘空判)属引擎域——只登记不测(主控定夺,本批不修)。
 
@@ -62,6 +64,7 @@ func _initialize() -> void:
 	await _d_exam_dashboard("junior_y1", "junior")
 	await _e_theme_daily_restore()
 	await _g_exam_theater()
+	await _h_exam_release()
 	await _f_p2_statics()
 	watchdog.queue_free()
 	if is_instance_valid(current_scene):
@@ -434,6 +437,63 @@ func _g_settle_band_classroom(label: String) -> bool:
 	var classroom_ok := sid in ["classroom_spring", "classroom_summer", "classroom_autumn", "classroom_winter", "lesson_math", "lesson_english", "lab_science", "evening_selfstudy"]
 	_check(classroom_ok, "§G[%s] 底图换教室族(实际 %s,不再残留考试图)" % [label, sid])
 	return classroom_ok
+
+
+# ============ §H 放榜演出+横幅让位(V14 快赢批 QW2/QW3) ============
+## QW2 判卷产物追加进 summary.lines（逐科聚合线=examKnowledgeGains 科数、📊 快照线在列）；
+## QW3 分班考 W1D1 横幅让位——band.banner_text 必须是放榜线（🎓/📊），不再被「📖 学期开学」滞留线占用
+func _h_exam_release() -> void:
+	# 月考:junior_y1 W3D5——放榜线进 summary.lines
+	if not await _load_main("junior_y1"):
+		return
+	var s: Dictionary = G.state
+	s.round = 3.0
+	s.dayIndex = 5.0
+	G.F.setup_day(s, G.rng)
+	_check(str(G.F.day_kind_of(s)) == "monthly", "§H junior W3D5=月考日")
+	s.hand = []
+	main._on_daily_action()
+	if not _check(G.state.get("settled") == true, "§H[月考] settle_current_round 成功"):
+		return
+	var sum_h: Dictionary = G.state.get("lastSummary")
+	var lines_h: Array = sum_h.get("lines") if sum_h.get("lines") is Array else []
+	var snap_n := 0
+	var subj_n := 0
+	for l in lines_h:
+		if l is Dictionary and str(l.get("type", "")) == "exam":
+			var txt := str(l.get("text", ""))
+			if txt.begins_with("📊"):
+				snap_n += 1
+			elif txt.contains("月考·") and not txt.contains("答"):
+				subj_n += 1
+	_check(snap_n >= 1, "§H[月考] 放榜线进 summary.lines:📊 学力快照在列(实际 %d)" % snap_n)
+	var gains_h: Dictionary = sum_h.get("examKnowledgeGains", {})
+	_check(subj_n == gains_h.size(), "§H[月考] 逐科聚合放榜线=答题所得科数(%d==%d)" % [subj_n, gains_h.size()])
+	var playback = main.get("settle_playback")
+	if playback != null and playback.playing:
+		playback._skip()
+		await process_frame
+		await process_frame
+	await _shot("v14_exam_release_monthly.png")
+	# 分班考:senior_y1 W1D1——横幅让位(开学 note 滞留首周的确定性复现帧)
+	if not await _load_main("senior_y1"):
+		return
+	s = G.state
+	_check(str(G.F.day_kind_of(s)) == "placement", "§H senior W1D1=分班考日")
+	s.hand = []
+	main._on_daily_action()
+	if not _check(G.state.get("settled") == true, "§H[分班考] settle_current_round 成功"):
+		return
+	playback = main.get("settle_playback")
+	if playback != null and playback.playing:
+		playback._skip()
+		await process_frame
+		await process_frame
+	var banner_txt := str((main.get("stage_band") as Control).get_meta("banner_text", ""))
+	_check(not banner_txt.begins_with("📖 学期开学"), "§H[分班考] 横幅让位:不再播开学说明(实际「%s」)" % banner_txt)
+	_check(banner_txt.begins_with("🎓") or banner_txt.begins_with("📊") or banner_txt.contains("分班考·"),
+		"§H[分班考] 横幅=放榜线(🎓/📊/逐科聚合,实际「%s」)" % banner_txt)
+	await _shot("v14_exam_release_placement.png")
 func _d_exam_dashboard(stage_id: String, key: String) -> void:
 	if not await _load_main(stage_id):
 		return

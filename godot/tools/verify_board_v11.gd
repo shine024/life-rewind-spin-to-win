@@ -325,9 +325,9 @@ func _v12_link_pick() -> void:
 	var r: Dictionary = F.reroll_board(s, rng)
 	check(bool(r.get("ok")), "V12 加转成功")
 	var pco: Dictionary = s.get("pendingChoiceOptions") if s.get("pendingChoiceOptions") is Dictionary else {}
-	var opts_ok: bool = pco.get("options") is Array and (pco.options as Array).size() == 3
+	var opts_ok: bool = pco.get("options") is Array and (pco.options as Array).size() == 4
 	check(str(pco.get("id", "")) == "linkPick" and opts_ok,
-		"V12 联动窗口触发：弹 linkPick 候选（3 选 1）")
+		"V12 联动窗口触发：弹 linkPick 候选（三取一+明示放弃，V14 快赢批 QW4 扩 4）")
 	if not opts_ok:
 		return
 	# 三选项逐一落地
@@ -335,7 +335,7 @@ func _v12_link_pick() -> void:
 	var ids: Array = []
 	for o in pco.options:
 		ids.append(str(o.id))
-	check(ids.has("linkMethod") and ids.has("linkHabit") and ids.has("linkReview"), "V12 候选=方法/习惯/评价分三类")
+	check(ids.has("linkMethod") and ids.has("linkHabit") and ids.has("linkReview") and ids.has("linkSkip"), "V14 候选=方法/习惯/评价分三类+明示放弃 linkSkip")
 	# linkReview
 	var rv0 := float(s.get("review", 0.0))
 	var r1: Dictionary = F.apply_choice(s, "linkReview")
@@ -380,6 +380,29 @@ func _v12_link_pick() -> void:
 	for m in s_b.methods:
 		psum_b1 += float(m.get("progress", 0.0)) + float(m.get("lv", 1.0)) * 10.0
 	check(bool(rb.get("ok")) and psum_b1 - psum_b0 >= 1.0, "V12 未选兜底：settle 默认选项 0（方法进展落地，复合分）")
+	# V14 快赢批 QW4：明示放弃——apply "linkSkip" 零收益（评价分/习惯/方法复合分逐位不变）、清 pending；
+	# 结算静默默认仍是选项 0（sim/parity 口径零改动，组5 暂停纪律），玩家只在弹卡时明示放弃
+	var s_k := new_state()
+	s_k.pendingChoiceOptions = {"id": "linkPick", "options": pco.options}
+	var k_review0 := float(s_k.get("review", 0.0))
+	var k_hab0 := 0.0
+	var htrack_k0: Dictionary = s_k.get("habitTrack") if s_k.get("habitTrack") is Dictionary else {}
+	for k in htrack_k0:
+		k_hab0 += float(htrack_k0[k])
+	var k_p0 := 0.0
+	for m in s_k.methods:
+		k_p0 += float(m.get("progress", 0.0)) + float(m.get("lv", 1.0)) * 10.0
+	var rk: Dictionary = F.apply_choice(s_k, "linkSkip")
+	var k_hab1 := 0.0
+	var htrack_k1: Dictionary = s_k.get("habitTrack") if s_k.get("habitTrack") is Dictionary else {}
+	for k in htrack_k1:
+		k_hab1 += float(htrack_k1[k])
+	var k_p1 := 0.0
+	for m in s_k.methods:
+		k_p1 += float(m.get("progress", 0.0)) + float(m.get("lv", 1.0)) * 10.0
+	check(bool(rk.get("ok")) and absf(float(s_k.review) - k_review0) < 0.01 and absf(k_hab1 - k_hab0) < 0.01 and absf(k_p1 - k_p0) < 0.01,
+		"V14 linkSkip：明示放弃=零收益（评价分/习惯/方法复合分逐位不变）")
+	check(not (s_k.get("pendingChoiceOptions") is Dictionary), "V14 linkSkip：放弃后 pending 清空")
 
 
 # V13 spinCount

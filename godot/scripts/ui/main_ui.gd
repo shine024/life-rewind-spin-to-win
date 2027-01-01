@@ -48,8 +48,9 @@ var sfx_streams := {}   # B33 最简音效（godot/assets/sfx/ 程序生成 wav�
 
 ## B33 音效：一次性 player 播完自焚；流缺失（未导入/缺文件）静默跳过
 ## B35b：实现委托 UiKit.play_sfx（挂 root 播放，切场景瞬间安全；调用点零改动）
-func _sfx(key: String, vol_db: float = -6.0) -> void:
-	UiKit.play_sfx(sfx_streams, key, vol_db)
+## V14 快赢批 QW2：可选 pitch 透传（放榜逐科音调爬升），默认 1.0 行为不变
+func _sfx(key: String, vol_db: float = -6.0, pitch: float = 1.0) -> void:
+	UiKit.play_sfx(sfx_streams, key, vol_db, pitch)
 var cells_by_idx := {}
 var rng_ui := RandomNumberGenerator.new()
 var stage_band: Control   # R9.1 演出带常驻卡（Supervision 流内，非浮层）
@@ -2048,16 +2049,30 @@ func _play_stage(lines: Array) -> void:
 		var tm := get_tree().create_timer(0.22 * float(i))
 		tm.timeout.connect(_spawn_stage_actor.bind(sid, l, i, body))
 	# 横幅：事件优先，无则习惯（web 在原始 lines 里 find，非 capped）
+	# V14 快赢批 QW3：放榜线让位——判卷出分是考试日主事件，🎓 成绩 > 📊 学力快照 优先于
+	# setup 期滞留 event 线（月考帧实证「开学保底机制说明」错占横幅）；非考试日 lines 无
+	# 🎓/📊 型 exam 线，行为不变。banner_text meta 供验收/调试读取。
 	var banner_line = null
 	for l in lines:
-		if l is Dictionary and str(l.get("type", "")) == "event":
+		if l is Dictionary and str(l.get("type", "")) == "exam" and str(l.get("text", "")).begins_with("🎓"):
 			banner_line = l
 			break
+	if banner_line == null:
+		for l in lines:
+			if l is Dictionary and str(l.get("type", "")) == "exam" and str(l.get("text", "")).begins_with("📊"):
+				banner_line = l
+				break
+	if banner_line == null:
+		for l in lines:
+			if l is Dictionary and str(l.get("type", "")) == "event":
+				banner_line = l
+				break
 	if banner_line == null:
 		for l in lines:
 			if l is Dictionary and str(l.get("type", "")) == "habit":
 				banner_line = l
 				break
+	band.set_meta("banner_text", str(banner_line.get("text", "")) if banner_line is Dictionary else "")
 	if banner_line != null:
 		_spawn_stage_banner(banner_line, body)
 	# 收尾接管 R3 Timer：超时回调统一做 stage_done + 淡出（wait_time 加长盖过整场演出）
@@ -2124,6 +2139,10 @@ func _spawn_stage_actor(sid: int, l: Dictionary, i: int, body: Control) -> void:
 		icon = "🌱"
 	elif t == "stat":
 		icon = "📊"
+	elif t == "exam":
+		# V14 快赢批 QW2：放榜线徽标——🎓 成绩 / 📊 学力快照 / ✏️ 逐科聚合
+		var et := str(l.get("text", ""))
+		icon = "🎓" if et.begins_with("🎓") else ("📊" if et.begins_with("📊") else "✏️")
 	elif t == "event":
 		icon = "🎪"
 	elif t == "prep":
@@ -2162,6 +2181,8 @@ func _spawn_stage_actor(sid: int, l: Dictionary, i: int, body: Control) -> void:
 		m.position = Vector2(x + 14.0, body.size.y - 46.0)
 		_auto_free_after(m, 1.4)
 	# float 飘字（web：±值 / prep「1🎒」/ 其余「…」，bottom 44px 区，1.1s 上浮淡出）
+	if t == "exam":
+		_sfx("chime", -7.0, 1.0 + 0.12 * float(mini(i, 8)))   # V14 快赢批 QW2：放榜逐拍音调随序号爬升
 	var fnum := "…"
 	if v > 0.0:
 		fnum = "%.1f" % v
@@ -3272,18 +3293,28 @@ func _choice_show() -> void:
 	(layer.get_meta("title") as Label).text = str(ev.get("title", ""))
 	var tip := str(ev.get("text", ""))
 	var summary = Game.state.get("lastSummary")
-	if ev.get("id") == "dayPlan" and summary is Dictionary and summary.has("knowledgeGains"):
-		tip = _knowledge_text(summary) + "
-" + tip
+	var is_day_plan: bool = str(ev.get("id")) == "dayPlan"
+	if is_day_plan and summary is Dictionary and summary.has("knowledgeGains"):
+		tip = _knowledge_text(summary) + "\n" + tip
 	(layer.get_meta("tip") as Label).text = tip
 	var menu: Control = layer.get_meta("menu")
 	for c in menu.get_children():
 		menu.remove_child(c)
 		c.queue_free()
+	# V14 快赢批 QW1：日计划弹窗重做——menu 包装下挂单内容 VBox（状态参照行 / 横排卡 / 明日预览），
+	# menu.get_child_count()==1 口径不变；其余 choice（linkPick 等）保持原直挂 options 结构
+	var host: Control = menu
+	if is_day_plan:
+		var content := VBoxContainer.new()
+		content.add_theme_constant_override("separation", 12)
+		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		menu.add_child(content)
+		content.add_child(_day_plan_status_row())
+		host = content
 	var options := HBoxContainer.new()
 	options.add_theme_constant_override("separation", 12)
 	options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	menu.add_child(options)
+	host.add_child(options)
 	for o in (ev.get("options") if ev.get("options") is Array else []):
 		var oid := str(o.get("id"))
 		# V14 T18：三选一横排卡片——选项并排，文案放卡内；不再让玩家上下滚动猜差异
@@ -3301,10 +3332,68 @@ func _choice_show() -> void:
 		btn.tooltip_text = olabel
 		btn.pressed.connect(func(): _choice_pick(oid))
 		if odesc != "":
-			var detail := _label(card, odesc, 13, C_DIM_FG)
-			detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			if is_day_plan and odesc.contains("、"):
+				# V14 快赢批 QW1：效果数值行分条加图例（图例语义与顶栏胶囊同源）
+				for seg in odesc.split("、"):
+					_label(card, "%s %s" % [_plan_fx_icon(seg), seg.strip_edges()], 13, C_DIM_FG)
+			else:
+				var detail := _label(card, odesc, 13, C_DIM_FG)
+				detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if is_day_plan:
+		_day_plan_preview_panel(host)   # UiKit.panel 内部已挂 parent，外层不可再 add_child
 	layer.modulate.a = 1.0
 	layer.visible = true
+
+
+## V14 快赢批 QW1：日计划效果行图例（体力/心情/压力/效率/思考/羁绊/幸福感，与顶栏图标语义同源）
+const PLAN_FX_ICONS := {"体力": "🌙", "脑力": "🧠", "心情": "😊", "压力": "😰", "效率": "⚡", "思考": "🤔", "羁绊": "🤝", "幸福感": "💖"}
+
+
+func _plan_fx_icon(seg: String) -> String:
+	for kw in PLAN_FX_ICONS:
+		if seg.begins_with(str(kw)):
+			return str(PLAN_FX_ICONS[kw])
+	return "·"
+
+
+## V14 快赢批 QW1：选卡前状态参照行——五维当前值，越阈描红（阈值与顶栏 _refresh 同口径：体≤35/脑<30/情<30/压≥65）
+func _day_plan_status_row() -> Control:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	var s: Dictionary = Game.state.get("stats", {})
+	_label(hb, "当前", 13, C_DIM_FG)
+	var names := ["体力", "脑力", "心情", "压力", "效率"]
+	var keys := ["stamina", "brain", "mood", "stress", "efficiency"]
+	for i in range(5):
+		var v := int(s.get(keys[i], 0))
+		var warn: bool = (str(keys[i]) == "stamina" and v <= 35) or (str(keys[i]) == "brain" and v < 30) \
+				or (str(keys[i]) == "mood" and v < 30) or (str(keys[i]) == "stress" and v >= 65)
+		_label(hb, "%s %d" % [names[i], v], 13, C_RED if warn else C_INK)
+	return hb
+
+
+## V14 快赢批 QW1：空白区改放「明日预览」——本周进度位 + 本周课表计数（读数窗同拼法）。
+## 明日盘面尚未摇出（advance 后才 spin），不伪造数据；只摆已确定的事实。
+func _day_plan_preview_panel(parent: Control) -> Control:
+	var panel := UiKit.panel(parent, "DayPlanPreview", Vector2.ZERO, Vector2.ZERO, "ink")
+	var s: Dictionary = Game.state
+	var wd := int(Game.F.week_days_of(s))
+	var di := int(s.get("dayIndex", 1))
+	var head := "📅 明日预览：明天是本周第 %d/%d 天" % [mini(di + 1, wd), wd]
+	if di + 1 >= wd:
+		head += "（明晚周结）"
+	_label(panel, head, 13, C_FG_LIGHT)
+	var counts := {}
+	var wc = s.get("weekCourses")
+	if wc is Array:
+		for c in wc:
+			var k := str(c)
+			counts[k] = int(counts.get(k, 0)) + 1
+	var parts: Array = []
+	for k in counts:
+		parts.append("%s×%d" % [str(Game.F.COURSES.get(k, {}).get("name", k)), int(counts[k])])
+	_label(panel, "本周课表" + (" · " + " ".join(parts) if not parts.is_empty() else " · 无课"), 13, C_DIM_FG)
+	return panel
 
 
 func _choice_pick(oid: String) -> void:

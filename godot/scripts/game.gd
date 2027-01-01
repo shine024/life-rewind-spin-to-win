@@ -219,6 +219,10 @@ func open_day_plan() -> bool:
 	var ev: Dictionary = F.make_day_plan(state, rng)
 	if ev.is_empty():
 		return false
+	# V14 快赢批 QW1：第 4 张中性卡「按昨天节奏」（fx 空=零落地）。只在 UI 入口追加——
+	# sim/parity 不经此路径，三组抽取与 rng 流逐位不变（组5 WIP 基线零污染）。
+	# ev.options 与 state.pendingChoiceOptions.options 为同一 Array 引用（day_plan_event 直传），追加一次两侧同生效。
+	(ev.options as Array).append({"id": "day_keep", "label": "按昨天节奏", "desc": "不额外安排，跟着昨天的惯性走", "fx": {}})
 	ui_flags.choice_pending = ev
 	SV.save_run(state)
 	state_changed.emit()
