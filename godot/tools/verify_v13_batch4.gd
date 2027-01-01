@@ -394,7 +394,19 @@ func _e_badge_ui() -> void:
 	await process_frame
 	var habit_flow: FlowContainer = methods_layer.get_meta("habit_flow")
 	var chips := habit_flow.get_children()
-	_check(chips.size() == 5, "§E 习惯栏 chips=4 正向+1 负面(实际 %d)" % chips.size())
+	# V14 批1 校准：未点亮习惯现在也列出（🔒 + 解锁方式备注，habits.json how 字段接线）——
+	# 计数从「4 正向+1 负面」扩为「正向+负面+未点亮全列」；期望值按 fixture 实算（lit 里含不在 HABITS
+	# 的未注册族 ghost_family，交集=3）；修即校准不退役（沿 f0b9040 probe 校准先例）
+	var unlit_expect := 0
+	for k in G.F.HABITS.keys():
+		if not (G.state.habits as Array).has(str(k)):
+			unlit_expect += 1
+	_check(chips.size() == 5 + unlit_expect, "§E 习惯栏 chips=4 正向+1 负面+%d 未点亮(实际 %d)" % [unlit_expect, chips.size()])
+	var lock_cnt := 0
+	for c in chips:
+		if str((c as Control).tooltip_text).contains("未点亮——解锁方式："):
+			lock_cnt += 1
+	_check(lock_cnt == unlit_expect, "§E 未点亮 chip=%d 均带解锁方式备注(实际 %d)" % [unlit_expect, lock_cnt])
 	var want := {"listen": "listen_lv3.png", "eveningReview": "eveningreview_lv2.png", "digitalDetox": "digitaldetox_lv1.png"}
 	for c in chips:
 		var chip := c as PanelContainer

@@ -337,13 +337,15 @@ func _build_top(top: Control) -> void:
 	var stage_lbl := _label(hb, "初一·七年级\n第1天/共%d · 第1轮" % int(Game.F.DAYS_PER_SEMESTER), 15, C_FG_LIGHT) # V13 日循环：初始串天口径（真值由 _refresh 按 era_unit_day_of/_unit_days 动态刷）
 	stage_lbl.custom_minimum_size = Vector2(150, 0)
 	stage_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	stage_lbl.tooltip_text = "一学年=上·下两学期，各约 30 个天回合；学期末结算后升学\n「第 N 轮」=第 N 世（走到结局后可转生重来）"   # V14 批1：试玩反馈「顶栏没悬浮」
 	# 五属性胶囊（stats 像素贴图 v9；越阈数值砖红见 _refresh）
 	var stat_lbls: Array = []
-	var stat_names := ["体力", "脑力", "心情", "压力", "效率"]
+	# V14 批1：顶栏 tooltip 补足——原只写资源名两个字≈没标（试玩反馈「最上一行没标也没悬浮」），补含义与警戒线
+	var stat_tips := ["体力：行动与学习消耗；≤35 越阈（顶栏/三选一参照行同口径描红）", "脑力：学习与思考的核心资源，不足拖累效率", "心情：过低易触发负面事件；<30 越阈描红", "压力：≥65 越阈描红，长期高压走向 burnout", "效率：经验获取与行动结算倍率"]
 	var stat_icons := ["stamina", "brain", "mood", "stress", "efficiency"]
 	for i in range(5):
 		var pd := _pill(hb, ["🌙", "🧠", "😊", "😰", "⚡"][i], false, _icon_tex("stats", stat_icons[i]))
-		pd.panel.tooltip_text = stat_names[i]
+		pd.panel.tooltip_text = stat_tips[i]
 		stat_lbls.append(pd.num)
 	var vsep := ColorRect.new()
 	vsep.color = Color("4a4136")
@@ -354,12 +356,13 @@ func _build_top(top: Control) -> void:
 	var sub_lbls: Array = []
 	# 顶栏右侧留出弹性空间
 	var spacer := Control.new()
-	var sub_names := ["思考", "逻辑", "准备", "积分", "评价分"]
+	# V14 批1：货币胶囊语义写明——「积分 vs 评价分」双币口径是商城被骗感的另一半根因
+	var sub_tips := ["思考：方法解锁与顿悟的积累资源", "逻辑：理科引擎资源，解题与考试消耗", "准备：考试冲刺资源（x/20，答题卡与冲刺消耗）", "积分 💰：日常通用货币——转盘/周薪/周任务获得，商城大部分商品支付", "评价分 ⭐：周表现折算+单科溢出获得——装备/扩容/学霸笔记/春游等大件用它买（与积分是两种货币）"]
 	for i in range(5):
 		var cfg: Array = [["🤔", false], ["🧩", false], ["🎒", false], ["💰", true], ["⭐", true]][i]
 		var icon_ids := ["thinking", "logic", "prep", "sp", "prep"]
 		var sb := _pill(hb, str(cfg[0]), cfg[1], _icon_tex("stats", icon_ids[i]))
-		sb.panel.tooltip_text = sub_names[i]
+		sb.panel.tooltip_text = sub_tips[i]
 		sub_lbls.append(sb.num)
 	# V14 T9：幸运值独立胶囊（随机事件/考试黑马概率的可见状态）
 	var luck_pill := _pill(hb, "🍀", true, _icon_tex("stats", "luck"))
@@ -379,14 +382,17 @@ func _build_top(top: Control) -> void:
 	track_btn.pressed.connect(_open_track_change)
 	top.set_meta("track_btn", track_btn)
 	var sys_btn := _nav_button(hb, "系统", "consumables", "intel")
+	sys_btn.tooltip_text = "玩法说明与系统规则"   # V14 批1：导航按钮悬浮补足
 	sys_btn.pressed.connect(func():
 		$RulesLayer.visible = not $RulesLayer.visible)   # B33：规则与系统说明（原死占位）
 	# 修（UI 审计 2026-12-29）：商城入口自 12-29 12:33 V14 五区重构（4ace8a4，底栏退役）起消失——
 	# 全工程无任何按钮调用 shop_toggle(true)，商城/扩容/装备/消耗品/重摇券在真实游玩中不可达（各处提示却让玩家「去商城」）。
 	var shop_btn := _nav_button(hb, "商城", "stats", "sp")
 	shop_btn.name = "ShopBtn"
+	shop_btn.tooltip_text = "系统商城：💰 积分 / ⭐ 评价分双币——价签图标=支付币种，余额在商城头部"   # V14 批1
 	shop_btn.pressed.connect(_open_shop)
 	var bag_btn := _nav_button(hb, "背包", "equips", "bagpack")
+	bag_btn.tooltip_text = "背包：装备摆进格子才常驻生效；托盘「待放置区」的装备未生效"   # V14 批1
 	bag_btn.pressed.connect(func():
 		Game.ui_flags.bag_open = true
 		$BagLayer.visible = true
@@ -830,6 +836,9 @@ func _build_right(right: Control) -> void:
 	var p_body := _section_card(vb, "🎴 行为池")
 	var pool_lbl := _label(p_body, "", 11, C_GRAY)
 	pool_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# V14 批1：联动窗口/冲动风险可见化行（报告#16/快赢7）——SPIN_LINK_PERIOD=15 转一查全隐藏是「转盘相互不起作用」体感根因
+	var link_lbl := _label(p_body, "", 11, C_GRAY)
+	right.set_meta("link_lbl", link_lbl)
 	var pool_flow := FlowContainer.new()
 	pool_flow.add_theme_constant_override("h_separation", 4)
 	pool_flow.add_theme_constant_override("v_separation", 3)
@@ -1157,32 +1166,40 @@ func _itemrow_refresh(right: Control) -> void:
 	var unlocked_all: bool = float(Game.meta.get("runs", 0.0)) >= 1.0 or (Game.meta.get("uiPro") == true)
 	var sid_now: String = str(s.get("stageId", "junior_y1"))
 	draw_card.visible = unlocked_all or sid_now in ["junior_y2", "junior_y3", "senior_y1", "senior_y2", "senior_y3"] # V12：初二物理入场起（junior_y23 拆章）
-	# 常驻装备卡（placed + stash，最多 6 张 + 「+N」；点击开背包）
+	# V14 批1：placed/stash 视觉分态——「没放格子的东西外面看也在常驻档」误导根因=混排同色仅后缀区分。
+	# 现已摆放=绿「✔」常驻生效；待放置=灰「⬜」未生效（bag_effects 只读 placed），tooltip 写明
 	var F = Game.F
-	var shown: Array = []
-	var extra := 0
 	var placed: Array = s.get("bag", {}).get("placed", []) if s.get("bag") is Dictionary else []
 	var stash: Array = s.get("bagStash", []) if s.get("bagStash") is Array else []
-	var bag_ids: Array = []
+	var total := placed.size() + stash.size()
+	var ids: Array = []
 	for p in placed:
-		bag_ids.append(str(p.get("id")))
+		ids.append(str(p.get("id")))
 	for z in stash:
-		bag_ids.append(str(z))
-	for i in range(bag_ids.size()):
-		if shown.size() >= 6:
-			extra = bag_ids.size() - shown.size()
+		ids.append(str(z))
+	var shown := 0
+	var extra := 0
+	var open_bag := func():
+		Game.ui_flags.bag_open = true
+		$BagLayer.visible = true
+		_bag_refresh($BagLayer)
+	for i in range(ids.size()):
+		if shown >= 6:
+			extra = total - shown
 			break
-		shown.append(bag_ids[i])
-	for uid in shown:
-		var d: Dictionary = F.BAG_EQUIPS.get(str(uid), {})
-		var it := _chip_btn("%s %s" % [str(d.get("icon", "📦")), str(d.get("name", uid))],
-			Color("e8f0e4"), C_GREEN, Color("1e5b3f"), "%s（点开背包查看/摆放）" % _equip_desc(d))
+		var uid := str(ids[i])
+		var d: Dictionary = F.BAG_EQUIPS.get(uid, {})
+		var it: Button
+		if i < placed.size():
+			it = _chip_btn("✔ %s %s" % [str(d.get("icon", "📦")), str(d.get("name", uid))],
+				Color("e8f0e4"), C_GREEN, Color("1e5b3f"), "已摆放 · 常驻生效：%s" % _equip_desc(d))
+		else:
+			it = _chip_btn("⬜ %s %s" % [str(d.get("icon", "📦")), str(d.get("name", uid))],
+				Color("efe9d8"), Color("c9c0aa"), C_GRAY, "待放置 · 尚未摆放不生效——点开背包放进格子后生效：%s" % _equip_desc(d))
 		it.disabled = false
-		it.pressed.connect(func():
-			Game.ui_flags.bag_open = true
-			$BagLayer.visible = true
-			_bag_refresh($BagLayer))
+		it.pressed.connect(open_bag)
 		row.add_child(it)
+		shown += 1
 	if extra > 0:
 		var more := _chip_btn("…+%d" % extra, Color("efe9d8"), Color("c9c0aa"), C_GRAY, "更多装备在背包")
 		more.disabled = false
@@ -1191,7 +1208,7 @@ func _itemrow_refresh(right: Control) -> void:
 			$BagLayer.visible = true
 			_bag_refresh($BagLayer))
 		row.add_child(more)
-	if shown.is_empty():
+	if total == 0:
 		_label(row, "（背包空——商城购买装备后在此常驻）", 11, C_GRAY)
 
 
@@ -1246,10 +1263,28 @@ func _pool_refresh(right: Control) -> void:
 				var k_now := float(bars.k[ks]) + float(bars.get("kUse", {}).get(ks, 0.0))
 				k_parts.append("%s%s" % [str(Game.F.SUBJECTS[ks].icon), str(int(k_now))])
 			lbl.text = "📊 体力 %s · 逻辑 %s · 知识 %s" % [str(int(float(bars.get("s", 0.0)))), str(int(maxf(0.0, float(bars.get("l", 0.0)) + float(bars.get("lUse", 0.0))))), "、".join(k_parts)]
+	# V14 批1：命名统一——区块标题「🎴 行为池」vs 计数行「习惯池」两称谓并存（试玩反馈「到底叫什么」）；
+	# tooltip 写明池子语义（习惯点亮带来源行为 / 抽取规则）
+	lbl.tooltip_text = "行为池：可落进盘面空位的行为卡——习惯点亮会带来其源行为；每周 %d 次免费定向抽取，池满 %d 张时点池中一张替换" % [int(Game.F.DRAW_FREE_PER_WEEK), int(Game.F.OUTER_SLOTS)]
+	# V14 批1：联动窗口/冲动可见化（非考试态）——「再 N 转开查」倒计时给转盘节奏感 + 冲动风险档
+	if right.has_meta("link_lbl"):
+		var link_lbl: Label = right.get_meta("link_lbl")
+		if is_exam:
+			link_lbl.visible = false
+		else:
+			var spins := int(float(Game.F._or0(Game.state.counters.get("spinCount"))))
+			var to_win: int = int(Game.F.SPIN_LINK_PERIOD) - (spins % int(Game.F.SPIN_LINK_PERIOD))
+			var wk_cnt := int(float(Game.F._or0(Game.state.get("linkPickWeekCount"))))
+			var imp_txt := "中（约 35%/日）"
+			if float(Game.F._or0(Game.state.get("impulseStreak"))) >= 2.0:
+				imp_txt = "低（连出 2 天后冷却 ×0.3）"
+			link_lbl.visible = true
+			link_lbl.text = "🔗 联动窗口：再 %d 转开查（本周 %d/2）· ⚡ 冲动：%s" % [to_win, wk_cnt, imp_txt]
+			link_lbl.tooltip_text = "盘面内容物每 %d 转查一次联动——「课时旁正向行为 ≥2」的组合会弹 3 选 1 收获（每周至多 2 次）\n冲动=每日可能入手的盲盒事件卡；未应对：心情 -1、压力 +2" % int(Game.F.SPIN_LINK_PERIOD)
 	if pool.is_empty():
-		lbl.text = lbl.text if is_exam and lbl.text.begins_with("📊") else "%s：空" % ("答题池" if is_exam else "习惯池")
+		lbl.text = lbl.text if is_exam and lbl.text.begins_with("📊") else "%s：空" % ("答题池" if is_exam else "行为池")
 		return
-	lbl.text = lbl.text if is_exam and lbl.text.begins_with("📊") else "%s（%d/%d）%s" % ["答题池" if is_exam else "习惯池", pool.size(),
+	lbl.text = lbl.text if is_exam and lbl.text.begins_with("📊") else "%s（%d/%d）%s" % ["答题池" if is_exam else "行为池", pool.size(),
 		Game.F.OUTER_SLOTS, "——点击要替换掉的卡片，完成本次抽取" if picking == "draw_replace" else ("——点击要移除的负向行为 ✕" if picking != "" else "")]
 	# B29b 单屏纪律：普通态封顶 8 枚 + 「+N」尾标（全量构成见 count 标签，无需逐枚铺开）；
 	# 点选态（订正贴/吞噬卡）只列负向——保可点性同时天然收敛高度；
@@ -1900,6 +1935,16 @@ func _build_theater(box: Control) -> void:
 	var body: Control = stage_comp.build_into(box)   # 演出叠层（小人/飘字/感叹号/横幅挂这）——verify 依赖此 meta
 	box.set_meta("body", body)
 	box.set_meta("stage_comp", stage_comp)
+	# V14 批1：剧场角标——日期+日类型常驻（试玩反馈「左上角时间不对/剧场与盘面内容对不上」：
+	# 与盘头/顶栏同读一份 state，杜绝错位）；悬停=流水图标图例。挂 box（剧场根）而非 body——
+	# _play_stage_stop 会清空 body 全部子节点（verify 断言「点击跳过：body 清空」），挂 body 会被释放成死引用
+	var corner := _label(box, "", 11, Color("f5edd9"))
+	corner.position = Vector2(10, 6)
+	corner.mouse_filter = Control.MOUSE_FILTER_PASS
+	corner.add_theme_color_override("font_outline_color", Color("1a140e"))
+	corner.add_theme_constant_override("outline_size", 3)
+	corner.tooltip_text = "小剧场：按日类型换景演出\n小人/图标=当日结算流水：🎭 事件 · 🌱 习惯点亮 · 💢 负面 · 🧭 方法 · 🎓 成绩 · 📊 学力快照 · ✏️ 逐科聚合"
+	box.set_meta("theater_corner", corner)
 	box.set_meta("playing", false)
 	# text meta → 旁白条文本（_show_stage_event / Timer 回调写；V14 旁白独立 Z5）
 	# 共享 Timer：R3 队列条 / R9 整场演出的收尾节拍
@@ -2251,6 +2296,15 @@ func _stage_head_refresh(s: Dictionary) -> void:
 		plate.border_color = Color(str(ExamThemeScript.THEMES.get(ExamThemeScript.stage_key(str(s.get("stageId", ""))), ExamThemeScript.THEMES["junior"]).get("accent")))
 	else:
 		plate.border_color = UiKit.C_GOLD_HI if settled else Color("9b7848")
+	# V14 批1：剧场角标同步——日期+日类型与盘头同源同刷（含考试局相位），修「左上角时间不对」体感
+	if stage_band.has_meta("theater_corner"):
+		var corner_l: Label = stage_band.get_meta("theater_corner")
+		if str(s.get("phase")) == "exam":
+			corner_l.text = "📝 %s · 第 %d/%d 天" % [_exam_type_name(str(s.get("examType", ""))), int(s.get("round", 1)), int(s.get("maxRound", 1))]
+		else:
+			var dk0 := str(Game.F.day_kind_of(s))
+			var dk_name: String = {"monthly": "📝 月考日", "final": "📝 期末考试日", "placement": "📝 分班考日", "rest": "🌙 喘息日"}.get(dk0, "📖 上课日")
+			corner_l.text = "第 %d/%d 天 · %s" % [int(Game.F.era_unit_day_of(s)), int(Game.F._unit_days(Game.F.unit_of(s), str(s.get("stageId", "")))), dk_name]
 	readout.text = head_left
 	readout.tooltip_text = head_left # 多科和完整课表可悬停查看，盘头宽度保持不变。
 
@@ -3868,7 +3922,28 @@ func _methods_refresh(layer: Control) -> void:
 		c.queue_free()
 	var habits: Array = Game.state.get("habits", []) if Game.state.get("habits") is Array else []
 	var negs: Array = Game.state.get("negativeHabits", []) if Game.state.get("negativeHabits") is Array else []
-	habit_head.text = "💡 习惯栏（已点亮 %d · 负面固化 %d）" % [habits.size(), negs.size()]
+	# V14 批1：未点亮习惯也列出+解锁方式——habits.json 每条 how 字段（获得方式）此前全项目 0 行读取；
+	# 试玩反馈「没解锁的只写没解锁，应备注获得方式」落地（纯数据接线，零引擎零平衡）
+	var order: Array = []
+	for bid in F.HABIT_SOURCE_ORDER:
+		order.append(str(bid))
+	for k in F.HABITS.keys():
+		if not order.has(str(k)):
+			order.append(str(k))
+	var unlit := 0
+	for bid in order:
+		if habits.has(str(bid)):
+			continue
+		var hud: Dictionary = F.HABITS.get(str(bid), {})
+		if hud.is_empty():
+			continue
+		unlit += 1
+		var hchip := _chip_btn("🔒 %s %s" % [str(hud.get("icon", "💡")), str(hud.get("name", bid))],
+			Color("f2eee2"), Color("b3aa92"), Color("6b6350"),
+			"未点亮——解锁方式：%s\n%s" % [str(hud.get("how", "长期对应行为落盘累计")), str(hud.get("desc", ""))])
+		hchip.disabled = false   # disabled 不响应 hover（无 tooltip），保持可悬停
+		habit_flow.add_child(hchip)
+	habit_head.text = "💡 习惯栏（已点亮 %d · 负面固化 %d · 待点亮 %d）" % [habits.size(), negs.size(), unlit]
 	for hid in habits:
 		habit_flow.add_child(_habit_chip(str(hid), true))
 	for nid in negs:
@@ -4278,11 +4353,15 @@ func _shop_status(layer: Control, message: String, failed: bool = false) -> void
 func _shop_refresh(layer: Control) -> void:
 	var F = Game.F
 	var s: Dictionary = Game.state
-	(layer.get_meta("sp_lbl") as Label).text = "积分 %d" % int(s.get("sp", 0.0))
+	# V14 批1：商城头部双币并显——只显示「积分 30」而大件扣评价分，是「积分30买10的东西说评价分不足」被骗感根因
+	(layer.get_meta("sp_lbl") as Label).text = "💰 积分 %d · ⭐ 评价分 %d" % [int(s.get("sp", 0.0)), int(s.get("review", 0.0))]
 	var size: Dictionary = F.bag_size(s)
 	# P1-3 修复：shop-sub 放置指引回归 V10 引擎真语义（bag_effects v2：摆放即常驻生效，
 	# 「触底边出口行」门槛已废除——B24 按 web V9 出口行口径改的这句与 godot 引擎相反，改反了）
-	(layer.get_meta("sub_lbl") as Label).text = "背包 Lv%d（%d×%d）· 装备摆放进背包即常驻生效 · 购买后到「背包」托盘放置" % [
+	# V14 批1：货币口径写进商城副行——两种货币各自怎么获得/花在哪（价签 ⭐/💰 图标=支付币种）
+	var sub_l: Label = layer.get_meta("sub_lbl")
+	sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_l.text = "💰 积分=转盘/周薪/周任务 · ⭐ 评价分=周表现折算+单科溢出；价签图标=支付币种\n背包 Lv%d（%d×%d）· 装备摆放进背包即常驻生效 · 购买后到「背包」托盘放置" % [
 		int(s.get("bag", {}).get("level", 0)), int(size.w), int(size.h)]
 	# 分区按钮列
 	var secs: VBoxContainer = layer.get_meta("secs")
@@ -4805,8 +4884,10 @@ func _refresh() -> void:
 	BoardCellScript.exam_stage = th_key if ex_phase else ""
 	var thm: Dictionary = ExamThemeScript.THEMES.get(th_key, ExamThemeScript.THEMES["junior"])
 	var top := $TopBar
+	# V14 批1：stage 名补「上/下」学期位——「玩很久一直初一」体感根因之一=天计数按学期归 1 而无学期标识
+	var stage_nm := "%s·%s" % [str(Game.F.stage_of(s).get("name", "")), ("上" if int(Game.F._or0(s.get("unitIndex"))) == 0 else "下")]
 	(top.get_meta("stage_lbl") as Label).text = "序章\n· 第%s轮" % str(int(Game.meta.get("life", 1))) if str(s.get("phase")) == "story" else "%s\n第%s天/共%s · 第%s轮" % [
-		Game.F.stage_of(s).get("name", ""), str(int(Game.F.era_unit_day_of(s))), str(int(Game.F._unit_days(Game.F.unit_of(s), str(s.get("stageId", ""))))), str(int(Game.meta.get("life", 1)))] # V12 日循环：顶栏日粒度（一转=一天）
+		stage_nm, str(int(Game.F.era_unit_day_of(s))), str(int(Game.F._unit_days(Game.F.unit_of(s), str(s.get("stageId", ""))))), str(int(Game.meta.get("life", 1)))] # V12 日循环：顶栏日粒度（一转=一天）
 	# V14 T5：目标链常驻——短目标放按钮，完整目标+今日三步放 tooltip；图鉴进度给终极方向
 	var goal_chip: Button = top.get_meta("goal_chip", null)
 	if goal_chip != null:
