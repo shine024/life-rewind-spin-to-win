@@ -62,12 +62,12 @@
 
 ## 常规批次(P0→P1→P2,拍板不依赖)
 
-### 批 V15-P0:弹层体系修(评审 1.5-a/1.5-b+审计 V5 残留)
+### 批 V15-P0:弹层体系修(评审 1.5-a/1.5-b/1.5-j+审计 V5 残留)
 
-**问题:** ①冲动卡弹窗选项区布局崩坏(1 字宽竖排,三帧复现=核心交互不可用 P0);②learn_card 首获卡盖住周事件选项区(弹层互踩);③V5 弹层下半 60% 空白(自适应高度回退案待重做)。
+**问题:** ①冲动卡弹窗选项区布局崩坏(1 字宽竖排,三帧复现=核心交互不可用 P0);②learn_card 首获卡盖住周事件选项区(弹层互踩);③V5 弹层下半 60% 空白(自适应高度回退案待重做);④BossPreviewLayer 跨学段残留不关(中考预告页遮挡高一全程,「开考」按钮非考试相位可达)。
 
-- 问题→方向:ImpulseLayer 选项容器宽度塌陷修复;弹层互斥/排队规范统一。
-- 改法草案:**UI 层,`godot/scripts/ui/main_ui.gd`**。①定位 ImpulseLayer 选项按钮构建段(3519 行 impulseChoice 消费区),检查选项 HBox/按钮 custom_minimum_size——塌陷根因大概率是选项容器未设最小宽或 anchor 错配,修复时与 ChoiceLayer(3400 行 choice_pending 消费区,渲染正常)的布局代码对齐;②learn_card(批2 队列,2.2s 淡出)与 choice/impulse 层互斥:_process 弹层仲裁处加「choice_pending 或 impulseChoice 非空时 learn_card 队列挂起」,或 learn_card 显示位下移避开选项区;③V5 空白:弹层高度自适应重做(fixexamui 回退案教训:KeepLayer 不选免修被挤出——本次按内容行数 clamp(320, 640) 且底部按钮固定)。
+- 问题→方向:ImpulseLayer 选项容器宽度塌陷修复;弹层互斥/排队规范统一;预告页显隐单一来源化。
+- 改法草案:**UI 层,`godot/scripts/ui/main_ui.gd`**。①定位 ImpulseLayer 选项按钮构建段(3519 行 impulseChoice 消费区),检查选项 HBox/按钮 custom_minimum_size——塌陷根因大概率是选项容器未设最小宽或 anchor 错配,修复时与 ChoiceLayer(3400 行 choice_pending 消费区,渲染正常)的布局代码对齐;②learn_card(批2 队列,2.2s 淡出)与 choice/impulse 层互斥:_process 弹层仲裁处加「choice_pending 或 impulseChoice 非空时 learn_card 队列挂起」,或 learn_card 显示位下移避开选项区;③V5 空白:弹层高度自适应重做(fixexamui 回退案教训:KeepLayer 不选免修被挤出——本次按内容行数 clamp(320, 640) 且底部按钮固定);④BossPreview 显隐改由当前相位(dayKind/examType)单一来源驱动,`start_next_run`/`start_next_life`(game.gd 927/1006)后强制复位层可见性,「开考」按钮回调加 phase 门守卫。
 - 工作量:1-2 人日。
 - 验收门:①探针截图三冲动条目(libNews/gameTempt/comicTempt)选项可读(截图目检+verify_ui_flow 补一条 impulse 弹层按钮可见断言);②learn_card+choice 同拍场景帧目检不遮挡;③ui_flow/main_v14/secondary_ui 全绿。
 - 并行性:**独占 main_ui.gd 弹层区,与本文件其他批串行。**
