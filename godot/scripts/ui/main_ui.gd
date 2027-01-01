@@ -67,6 +67,7 @@ func _ready() -> void:
 	Game.state_changed.connect(_refresh)
 	Game.sys_line_shown.connect(_show_sys_bubble)
 	Game.stage_event.connect(_show_stage_event)
+	Game.learn_card.connect(_show_learn_card)   # V14 批2：首获弹卡——「学会了什么/得到了什么」卡片
 	Game.stage_event.connect(func(_t, _tone): (stage_band.get_node("Timer") as Timer).start())
 	_build_static_ui()
 	if Game.open_reincarnation:
@@ -146,6 +147,9 @@ func _build_static_ui() -> void:
 	bag_layer.visible = false
 	var methods_layer := _panel("MethodsLayer", Vector2(180, 100), Vector2(920, 520), "bare")
 	methods_layer.visible = false
+	# V14 批2：九科学力面板——「各科知识在哪看」反馈的常驻答案（档位/经验/进度条+今日到账）
+	var knowledge_layer := _panel("KnowledgeLayer", Vector2(240, 110), Vector2(800, 500), "bare")
+	knowledge_layer.visible = false
 	var subject_layer := _panel("SubjectPickLayer", Vector2(360, 240), Vector2(560, 240), "bare")   # 审计：原 440×200 放不下 9 科按钮
 	subject_layer.visible = false
 	# V14 T2：错题复盘层（考试日结算后弹——错题一行一句错因+应得分，点行展开完整公式；答对折叠「稳了」组）
@@ -159,6 +163,7 @@ func _build_static_ui() -> void:
 	_build_shop(shop_layer)
 	_build_bag(bag_layer)
 	_build_methods(methods_layer)
+	_build_knowledge(knowledge_layer)   # V14 批2：学力面板
 	_build_subject_pick(subject_layer)
 	# B33 上线收口：规则与系统说明层（⚙系统入口；此前 Godot 无任何玩法说明，web 规则页镜像精简版）
 	var rules_layer := _panel("RulesLayer", Vector2(90, 60), Vector2(1100, 600))
@@ -213,7 +218,7 @@ func _build_static_ui() -> void:
 
 
 ## 触发模态背景的弹层（任一可见即暗化）
-const MODAL_LAYERS := ["SchoolLayer", "TrackLayer", "ResultLayer", "ShopLayer", "BagLayer", "MethodsLayer", "SubjectPickLayer", "RulesLayer", "ExamReviewLayer"]
+const MODAL_LAYERS := ["SchoolLayer", "TrackLayer", "ResultLayer", "ShopLayer", "BagLayer", "MethodsLayer", "SubjectPickLayer", "RulesLayer", "ExamReviewLayer", "KnowledgeLayer"]
 const FLOW_LAYERS := ["PrologueLayer", "EndingLayer", "EpilogueLayer", "KeepLayer", "ChoiceLayer", "ImpulseLayer"]
 var _modal_returns: Dictionary = {}
 
@@ -370,6 +375,13 @@ func _build_top(top: Control) -> void:
 	top.set_meta("luck_lbl", luck_pill.num)
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(spacer)
+	# V14 批2：九科学力常驻入口——「各科知识在哪看」反馈；档位/经验/进度条/今日到账一屏
+	var know_btn := _button(hb, "📊 学力", 13, C_BTN_DARK, C_FG_LIGHT)
+	know_btn.name = "KnowBtn"
+	know_btn.tooltip_text = "九科当前档位与经验——分科知识从这里看（今日到账也在这）"
+	know_btn.pressed.connect(func():
+		$KnowledgeLayer.visible = true
+		_knowledge_layer_refresh($KnowledgeLayer))
 	# V14 T5：学段目标链胶囊——「现在为什么努力」常驻顶栏（点击看玩法说明；文案 _refresh 按学段刷）
 	var goal_chip := _button(hb, "🎯 目标", 13, C_BTN_DARK, C_FG_LIGHT)
 	goal_chip.name = "GoalChip"
@@ -847,6 +859,19 @@ func _build_right(right: Control) -> void:
 	var consume_hb := HBoxContainer.new()
 	consume_hb.add_theme_constant_override("separation", 5)
 	p_body.add_child(consume_hb)
+	# V14 批2：今日流水可折叠卡——「当天应有个日志可折叠放那里看」反馈；数据=lastSummary.lines
+	#（批0 放榜线/逐科聚合也在内）；默认收起防挤，头行动作钮带条数引导
+	var log_head := _seg_head(vb, "【今日流水】", "—")
+	var log_body := VBoxContainer.new()
+	log_body.add_theme_constant_override("separation", 2)
+	log_body.visible = false
+	vb.add_child(log_body)
+	right.set_meta("log_head", log_head)
+	right.set_meta("log_body", log_body)
+	log_head.pressed.connect(func():
+		var lb: VBoxContainer = right.get_meta("log_body")
+		lb.visible = not lb.visible
+		_daylog_refresh(right))
 	# 修（UI 审计 2026-12-29）：督导仪毒舌气泡——此前建成 0×0 且 visible=false 的根级面板，_show_sys_bubble 只改文字从不显示，
 	# 全部 13 处 sys_line 台词（接单/结算/买道具/留级/高分/换课…）在游戏里从未露出过。改挂进周事件卡正文：
 	# 常驻显示最近一句（墨底浅字），既补回人格化反馈，也用掉该卡下方的大片空白；mouse_filter 全 IGNORE 不挡点击
@@ -4558,6 +4583,9 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 			var r: Dictionary = Game.buy_item(item_id)
 			if r.get("ok"):
 				_shop_status(layer, str(r.get("message", "已购买「%s」" % str(def.get("name", item_id)))))
+				# V14 批2：装备入手弹卡——「得到了什么」卡片（消耗品低值高频不弹）
+				if Game.F.BAG_EQUIPS.has(item_id):
+					_show_learn_card({"kind": "equip", "id": item_id})
 			else:
 				_shop_status(layer, str(r.get("error", "购买失败")), true))
 	return row
@@ -5085,6 +5113,7 @@ func _refresh() -> void:
 	# R5：行为池 chips + 消耗品使用条（右督导台动态区）
 	_pool_refresh($Supervision)
 	_consume_refresh($Supervision)
+	_daylog_refresh($Supervision)   # V14 批2：今日流水折叠卡（计数随结算刷新）
 	# R3 面板开着时同步刷新（state_changed 全量刷新链）
 	if $ShopLayer.visible:
 		_shop_refresh($ShopLayer)
@@ -5157,3 +5186,219 @@ class StashBtn extends Button:
 		lb.modulate = Color(1.0, 1.0, 1.0, 0.6)
 		set_drag_preview(lb)
 		return {"bag_item": item_id}
+
+
+# ============ V14 批2：学会与看得到闭环（首获弹卡 / 学力面板 / 今日流水） ============
+
+## 首获弹卡队列——同一拍可能来多条（周结算解锁方法+点亮习惯），当前张淡出后弹下一张
+var _learn_queue: Array = []
+var _learn_showing := false
+
+
+func _show_learn_card(card: Dictionary) -> void:
+	_learn_queue.append(card)
+	if _learn_showing:
+		return
+	_learn_pop_next()
+
+
+func _learn_pop_next() -> void:
+	if _learn_queue.is_empty():
+		_learn_showing = false
+		return
+	_learn_showing = true
+	var card: Dictionary = _learn_queue.pop_front()
+	var kind: String = str(card.get("kind", ""))
+	var id := str(card.get("id", ""))
+	var title := ""
+	var body_txt := ""
+	var foot := ""
+	if kind == "method":
+		var m: Dictionary = Game.F.METHODS.get(id, {})
+		title = "🎓 方法解锁：%s" % str(m.get("name", id))
+		body_txt = str(m.get("desc", ""))
+		if m.get("unlock") is Dictionary and str(m.unlock.get("desc", "")) != "":
+			body_txt += "\n解锁方式：%s" % str(m.unlock.get("desc", ""))
+		foot = "已入方法库——到「方法」面板佩戴后全局生效"
+	elif kind == "habit":
+		var h: Dictionary = Game.F.HABITS.get(id, {})
+		title = "💡 习惯点亮：%s" % str(h.get("name", id))
+		body_txt = str(h.get("desc", ""))
+		if str(h.get("how", "")) != "":
+			body_txt += "\n点亮方式：%s" % str(h.get("how", ""))
+		foot = "其源行为已加入行为池——盘面落位累计可升档"
+	else:
+		var e: Dictionary = Game.F.BAG_EQUIPS.get(id, {})
+		title = "🎒 装备入手：%s" % str(e.get("name", id))
+		body_txt = _equip_desc(e)
+		foot = "到「背包」放进格子才常驻生效"
+	var panel := PanelContainer.new()
+	panel.name = "LearnCard%d" % (_learn_queue.size() + 1)
+	panel.custom_minimum_size = Vector2(360, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf3df")
+	sb.border_color = Color("c9a44a")
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(14)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
+	sb.shadow_color = Color(0.5, 0.4, 0.1, 0.35)
+	sb.shadow_size = 8
+	panel.add_theme_stylebox_override("panel", sb)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	panel.add_child(vb)
+	_label(vb, title, 17, Color("79551d"))
+	var bl := _label(vb, body_txt, 13, C_INK)
+	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label(vb, foot, 12, C_GRAY)
+	add_child(panel)
+	panel.position = Vector2((size.x - 380.0) * 0.5, 120.0)
+	panel.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(panel, "modulate:a", 1.0, 0.15)
+	tw.tween_interval(2.2)
+	tw.tween_property(panel, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(func():
+		panel.queue_free()
+		_learn_pop_next())
+	panel.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			tw.kill()
+			panel.queue_free()
+			_learn_pop_next())
+	_sfx("habit")
+
+
+## 九科学力面板（V14 批2：「各科知识在哪看」——顶栏 📊 学力按钮进）
+func _build_knowledge(layer: Control) -> void:
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("faf6ec")
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(3)
+	sb.border_color = C_INK
+	card.add_theme_stylebox_override("panel", sb)
+	layer.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	card.add_child(vb)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 24)
+	vb.add_child(head)
+	_label(head, "📊 九科学力", 22)
+	var head_sp := Control.new()
+	head_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(head_sp)
+	var close_btn := _button(head, "✕ 关闭", 14, C_RED, Color("fffdf8"))
+	close_btn.pressed.connect(func(): layer.visible = false)
+	var tip_lbl := _label(vb, "", 12, C_GRAY)
+	tip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 4)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.add_child(list)
+	vb.add_child(sc)
+	layer.set_meta("klist", list)
+	layer.set_meta("ktip", tip_lbl)
+
+
+func _knowledge_layer_refresh(layer: Control) -> void:
+	var F = Game.F
+	var s: Dictionary = Game.state
+	var list: VBoxContainer = layer.get_meta("klist")
+	for c in list.get_children():
+		c.queue_free()
+	var know: Array = F.get_knowledge(s)
+	for x in know:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var sub: Dictionary = F.SUBJECTS.get(str(x.subject), {})
+		_label(row, "%s %s" % [str(sub.get("icon", "")), str(sub.get("name", x.subject))], 14)
+		var lv_lbl := _label(row, str(x.key), 14, Color("8a6a1c"))
+		lv_lbl.custom_minimum_size = Vector2(28, 0)
+		var bar := ProgressBar.new()
+		bar.min_value = 0.0
+		bar.max_value = 1.0
+		bar.value = float(x.progress)
+		bar.custom_minimum_size = Vector2(150, 14)
+		bar.show_percentage = false
+		row.add_child(bar)
+		var next_txt := "满档" if x.nextExp == null else str(int(float(x.nextExp)))
+		var exp_lbl := _label(row, "%d / %s" % [int(float(x.exp)), next_txt], 12, C_GRAY)
+		exp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_child(row)
+	var tip: String = "档位=该科答题确认率基线；经验来自上课/自习/答题/复习落位——考试出分看盘头读数窗"
+	if str(s.get("phase")) == "daily" and s.get("lastSummary") is Dictionary and s.lastSummary.has("knowledgeGains"):
+		tip = _knowledge_text(s.lastSummary) + "\n" + tip
+	(layer.get_meta("ktip") as Label).text = tip
+
+
+## 今日流水折叠卡（V14 批2：「当天应有个日志可折叠」——结算后回看当日全部 lines）
+func _daylog_refresh(right: Control) -> void:
+	if not right.has_meta("log_body"):
+		return
+	var head: Button = right.get_meta("log_head")
+	var body: VBoxContainer = right.get_meta("log_body")
+	for c in body.get_children():
+		c.queue_free()
+	var s: Dictionary = Game.state
+	var lines: Array = []
+	if str(s.get("phase")) == "daily" and s.get("settled") and s.get("lastSummary") is Dictionary:
+		var ls: Dictionary = s.lastSummary
+		if ls.get("lines") is Array:
+			lines = ls.lines
+	if lines.is_empty():
+		head.text = "（今天还没结算）"
+		body.visible = false
+		return
+	head.text = "%d 条 · ▾ 收起" % lines.size() if body.visible else "%d 条 · ▸ 展开" % lines.size()
+	for l in lines:
+		if not l is Dictionary:
+			continue
+		var txt := str(l.get("text", ""))
+		if txt == "":
+			continue
+		var row_h := HBoxContainer.new()
+		row_h.add_theme_constant_override("separation", 4)
+		_label(row_h, _note_icon(str(l.get("type", "info"))), 11, C_GRAY)
+		var tl := _label(row_h, txt, 11, C_INK)
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body.add_child(row_h)
+
+
+## 流水行 type → 图标（与剧场小人 _spawn_stage_actor 的 icon 分支同源）
+func _note_icon(t: String) -> String:
+	match t:
+		"method":
+			return "🧭"
+		"replace":
+			return "🔄"
+		"negative":
+			return "💢"
+		"habit":
+			return "🌱"
+		"event":
+			return "🎪"
+		"stat":
+			return "📊"
+		"prep":
+			return "🎒"
+		"course":
+			return "📚"
+		"state":
+			return "✨"
+		"impulse":
+			return "⚡"
+		"absorb":
+			return "📖"
+		"exam":
+			return "🎓"
+		_:
+			return "·"

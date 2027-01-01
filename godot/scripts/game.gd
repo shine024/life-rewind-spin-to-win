@@ -5,6 +5,7 @@ extends Node
 signal state_changed          # 任何 state 变更后（UI 全量刷新用）
 signal sys_line_shown(text: String)  # 毒舌台词气泡
 signal stage_event(text: String, tone: String)  # 小剧场/演出带事件
+signal learn_card(card: Dictionary)  # V14 批2：首获弹卡——方法首解锁/习惯首点亮「你学会了什么」卡片
 
 const ConfigLoaderScript := preload("res://scripts/config_loader.gd")
 const SaveScript := preload("res://scripts/save_manager.gd")
@@ -458,10 +459,12 @@ func handle_events(events: Array) -> void:
 		elif t == "habitAwaken":
 			sys_line_shown.emit("💡 习惯点亮！")
 			_queue_stage("✨ " + habit_text(e), "hobby")
+			learn_card.emit({"kind": "habit", "id": str(e.get("id"))})   # V14 批2：首获弹卡（habitAwaken 仅首次点亮发，升档走 roundNotes 不走此）
 		elif t == "negHabit":
 			_queue_stage("💢 " + neg_text(e), "bad")
 		elif t == "methodUnlock":
 			_queue_stage("🔓 " + method_text(e), "item")
+			learn_card.emit({"kind": "method", "id": str(e.get("id"))})   # V14 批2：首获弹卡（check_method_unlocks 仅对未 owned 发=首解锁）
 		elif t == "methodUp":
 			_queue_stage("🔼 " + method_text(e), "item")
 		elif t == "shopHint":
