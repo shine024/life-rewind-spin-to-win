@@ -40,6 +40,8 @@ const C_NOTE_EDGE := UiKit.C_NOTE_EDGE
 
 var board_cells: Array = []   # 25 个 Panel
 var settle_playback = null   # B28 结算连锁演出层（棋盘区 overlay；SettlePlaybackScript 实例。注：--script 模式 class_name 不入全局缓存，勿用类名注解）
+var _day_replay_summary: Dictionary = {}
+var _day_skip_key := KEY_NONE
 var sfx_streams := {}   # B33 最简音效（godot/assets/sfx/ 程序生成 wav）
 
 
@@ -91,6 +93,7 @@ func _ensure_game() -> void:
 	# V12 批 2：习惯表（惯性卡吸收格渲染）+ 冲动盲盒池（冲动格/应对弹层）
 	BoardCellScript.habits_cache = Game.F.HABITS
 	BoardCellScript.impulse_cache = Game.F.IMPULSE_POOL
+	BoardCellScript.interest_cache = Game.F.INTEREST_CLASSES
 
 
 # ============ 静态骨架（v7 定案坐标） ============
@@ -555,7 +558,7 @@ func _build_lever(wrap: Control) -> void:
 	lever.position = wrap.position + Vector2(546 - 42, 112)
 	lever.size = Vector2(36, 164)
 	# V14 T16：日常拉杆=结算并推进，考试态才是内容重摇
-	lever.tooltip_text = "日常：拉杆=自动结算今天并进入新一天\n考试：拉杆重摇考试盘（今天免费 1 次 → 重摇券 → 评价分 ⭐%d/次）" % int(Game.F.EXTRA_SPIN_REVIEW_COST)
+	lever.tooltip_text = "日常：拉杆自动结算，选一张安排卡后进入新一天\n考试：拉杆重摇考试盘（今天免费 1 次 → 重摇券）"
 	lever.focus_mode = Control.FOCUS_NONE
 	lever.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for st in ["normal", "hover", "pressed", "disabled"]:
@@ -570,27 +573,16 @@ func _build_lever(wrap: Control) -> void:
 	lever.draw.connect(func(): _draw_lever_pixels(lever))
 	# 点击：压杆动画 + V14 T16 日推进（拉杆=自动结算今天→进入新一天；考试态保留原重摇语义）
 	lever.pressed.connect(func():
-		if board_lock:
+		if board_lock or not _day_replay_summary.is_empty() or _top_modal() != null:
 			return
 		_lever_pull_anim(lever)
 		_sfx("spin", -8.0)
 		if str(Game.state.get("phase")) == "daily":
-			if not bool(Game.state.get("settled", false)):
-				if not Game.settle_current_round():
-					Game.stage_event.emit(Game.last_error if str(Game.last_error) != "" else "今天暂时不能自动结算", "bad")
-					return
-			if not Game.next_round():
-				Game.stage_event.emit("今天已结算，但还不能进入下一天", "bad")
-				return
-			_clear_board_selection()
-			Game.stage_event.emit("拉杆完成：今天已结算，新的时间盘面已展开", "gain")
-			_board_spin_anim()
+			_on_daily_action()
+		elif not Game.reroll():
+			Game.stage_event.emit(Game.last_error if str(Game.last_error) != "" else "当前不能重摇", "bad")
 		else:
-			if not Game.reroll():
-				# 考试态仍是内容重摇，失败原因打到旁白条
-				Game.stage_event.emit(Game.last_error if str(Game.last_error) != "" else "当前不能重摇", "bad")
-			else:
-				_clear_board_selection())
+			_clear_board_selection())
 
 
 ## 拉杆剩余次数（展示用）：今日免费次数 + 消耗品「重摇券」持有数（与 engine.reroll_board 的扣减顺序一致）
@@ -605,7 +597,8 @@ func _draw_lever_pixels(lever: Button) -> void:
 	var x := lever.size.x * 0.5
 	var pull := float(lever.get_meta("pull", 0.0))
 	var y := 22.0 + pull + (16.0 if board_lock else 0.0)
-	var left := _reroll_left()
+	var daily: bool = Game.state.get("phase") == "daily"
+	var left := 1 if daily else _reroll_left()
 	var ball_col := Color("b84d38") if left > 0 else Color("6b4a40")   # 无次数：球面变暗
 	var plate_fg := Color("e8c96a") if left > 0 else Color("9c8f78")
 	# 方槽（墨壳 + 深膛）
@@ -626,8 +619,8 @@ func _draw_lever_pixels(lever: Button) -> void:
 	lever.draw_rect(Rect2(x - 24, 118, 48, 42), Color("191410"))
 	lever.draw_rect(Rect2(x - 22, 120, 44, 38), C_BADGE_BG)
 	var font := get_theme_default_font()
-	lever.draw_string(font, Vector2(x - 22, 135), "重摇", HORIZONTAL_ALIGNMENT_CENTER, 44, 14, plate_fg)
-	lever.draw_string(font, Vector2(x - 22, 153), "×%d" % left, HORIZONTAL_ALIGNMENT_CENTER, 44, 18, plate_fg)
+	lever.draw_string(font, Vector2(x - 22, 135), "过天" if daily else "重摇", HORIZONTAL_ALIGNMENT_CENTER, 44, 14, plate_fg)
+	lever.draw_string(font, Vector2(x - 22, 153), ("明天" if daily else "×%d" % left), HORIZONTAL_ALIGNMENT_CENTER, 44, 14 if daily else 18, plate_fg)
 
 
 ## 拉杆压下回弹（pull 偏移 0→16→0，逐帧重绘像素件）
@@ -718,6 +711,11 @@ func _show_cell_tooltip(idx: int, data: Dictionary) -> void:
 		txt = "%s：%s" % [BoardCellScript.subject_name(str(data.get("content", ""))), "与相邻行为卡产生加成（8 邻域）"]
 	elif data.kind == "play":
 		txt = "%s：%s" % [BoardCellScript.play_name(str(data.get("content", "play"))), "可被装备/爱好替换"]
+	elif data.kind == "interest":
+		var id := str(data.get("content", ""))
+		var lesson: Dictionary = Game.F.INTEREST_CLASSES.get(id, {})
+		var skills: Dictionary = Game.state.get("interestSkills", {})
+		txt = "%s · 熟练度 %d/%d · %s" % [str(lesson.get("name", "兴趣班")), int(skills.get(id, 0)), Game.F.INTEREST_SKILL_CAP, str(lesson.get("desc", ""))]
 	elif data.kind == "question":
 		var q: Dictionary = data.get("question", {})
 		txt = "%s · 基础 %s 分%s%s" % [str(q.get("name", "")), str(q.get("base", 0)), "（计算题）" if q.get("calc") else "", "（难题）" if q.get("hard") else ""]
@@ -1692,13 +1690,15 @@ func _on_draw_replace_pick(uid, replaced_id: String) -> void:
 
 func _can_use_week_action() -> bool:
 	var week_btn: Button = bottom_btn($NarrBar, "week_btn")
-	if week_btn.disabled:
+	if week_btn.disabled or not _day_replay_summary.is_empty():
 		return false
 	return _top_modal() == null
 
 
 ## V12 批 2：托管（普通日连跑 ≤5 天结+推进；决策日停下弹层——run_autoplay 引擎序列确定性）
 func _on_autoplay() -> void:
+	if not _day_replay_summary.is_empty():
+		return
 	var r: Dictionary = Game.run_autoplay(5)
 	var st := str(r.get("stopped", ""))
 	if st == "impulse":
@@ -1721,10 +1721,42 @@ func _is_week_end(s: Dictionary) -> bool:
 func _on_week_action() -> void:
 	if not _can_use_week_action():
 		return
-	if Game.state.get("settled"):
+	if Game.state.get("phase") == "daily":
+		_on_daily_action()
+	elif Game.state.get("settled"):
 		_on_next()
 	else:
 		_on_settle()
+
+
+func _on_daily_action() -> void:
+	if not _day_replay_summary.is_empty():
+		return
+	if Game.state.get("settled"):
+		Game.open_day_plan()
+		return
+	if not Game.settle_current_round():
+		Game.stage_event.emit("今天暂时不能自动结算，请先放置负向手牌", "bad")
+		return
+	_sfx("chime")
+	_clear_board_selection()
+	var summary: Dictionary = Game.state.lastSummary
+	_day_replay_summary = summary
+	var steps: Array = summary.get("dayPlayback", [])
+	var day_text := _knowledge_text(summary, true)
+	settle_playback.play(steps, board_cells, func(): _after_daily_replay.call_deferred(summary), {"dayText": day_text})
+	# 仍在结算后立即抽卡并存盘：回放只控制显隐，退出或快进不改变随机顺序。
+	_show_stage_event("盘面结算中 · 点击棋盘或按回车跳过", "info")
+	if not Game.open_day_plan():
+		_refresh()
+
+
+func _after_daily_replay(summary: Dictionary) -> void:
+	if not is_same(summary, _day_replay_summary) or not is_same(Game.state.get("lastSummary"), summary):
+		return
+	_day_replay_summary = {}
+	_settled_hint()
+	_refresh()
 
 
 func _on_settle() -> void:
@@ -1739,6 +1771,9 @@ func _on_settle() -> void:
 
 
 func _on_next() -> void:
+	if Game.state.get("phase") == "daily":
+		Game.open_day_plan()
+		return
 	if not Game.next_round():
 		Game.stage_event.emit("请先结算今天", "info")
 	else:
@@ -2149,14 +2184,16 @@ func _stage_head_refresh(s: Dictionary) -> void:
 			head_left = "🌙 周日喘息日 · 无课（惯性卡主场，冲动 ×2）"
 	# 周事件在督导台显示，给盘面读数留出整行。
 	var settled := bool(s.get("settled", false))
-	if settled and s.get("lastSummary") is Dictionary:
-		var gains := _settled_gains_text(s)
+	if not _day_replay_summary.is_empty():
+		head_left = "盘面结算中 · 点击棋盘或按回车跳过"
+	elif settled and s.get("lastSummary") is Dictionary:
 		if str(s.get("phase")) == "exam" and s.get("exam") is Dictionary:
 			var ex1: Dictionary = s.exam
-			head_left = "已答 %d 题 · 总分 %d/%d%s" % [int(ex1.get("answered", 0)), int(ex1.total), int(s.get("examFull", 0)), gains]
+			head_left = "已答 %d 题 · 总分 %d/%d%s" % [int(ex1.get("answered", 0)), int(ex1.total), int(s.get("examFull", 0)), _settled_gains_text(s)]
+		elif str(s.get("phase")) == "daily" and s.lastSummary.has("knowledgeGains"):
+			head_left = _knowledge_text(s.lastSummary)
 		else:
-			# V13 日循环：settled 态 lastSummary 恒为当天天结摘要（周结在 advance 内并入，不驻留展示位）→ 恒「今日」口径
-			head_left = "今日收益" + gains if gains != "" else "今天已结算"
+			head_left = "今天已结算" + _settled_gains_text(s)
 	var plate: StyleBoxFlat = readout.get_parent().get_theme_stylebox("panel")
 	# V13 修复批 C 项⑤：考试局读数窗描边随主题（金=已结算高亮仅日常态）；日常还原棕/金
 	if str(s.get("phase")) == "exam":
@@ -2164,8 +2201,34 @@ func _stage_head_refresh(s: Dictionary) -> void:
 	else:
 		plate.border_color = UiKit.C_GOLD_HI if settled else Color("9b7848")
 	readout.text = head_left
-	readout.tooltip_text = head_left # B36/V11：V11 课表可达 7 格（加转改变 rng 流），超窗时省略号截断+悬停看全文
-	readout.tooltip_text = head_left
+	readout.tooltip_text = head_left # 多科和完整课表可悬停查看，盘头宽度保持不变。
+
+
+func _knowledge_parts(gains: Dictionary) -> PackedStringArray:
+	var parts := PackedStringArray()
+	for subject in Game.F.SUBJECT_IDS:
+		if gains.has(subject):
+			var delta := float(gains[subject])
+			parts.append("%s知识 %s%s" % [_subj_name(subject), "+" if delta > 0.0 else "", _n1(delta)])
+	return parts
+
+
+func _knowledge_text(summary: Dictionary, stacked: bool = false) -> String:
+	var parts := _knowledge_parts(summary.get("knowledgeGains", {}))
+	var exam_parts := _knowledge_parts(summary.get("examKnowledgeGains", {}))
+	var exam_text := "（含答题所得：%s）" % " · ".join(exam_parts) if not exam_parts.is_empty() else ""
+	if parts.is_empty():
+		return "今日知识 · 无新增"
+	if not stacked:
+		return "今日知识 · %s%s" % [" · ".join(parts), exam_text]
+	var rows := PackedStringArray(["今日知识到账"])
+	for i in range(0, parts.size(), 3):
+		rows.append("  ".join(parts.slice(i, i + 3)))
+	if not exam_parts.is_empty():
+		for i in range(0, exam_parts.size(), 3):
+			rows.append(("含答题：" if i == 0 else "　　　　") + "  ".join(exam_parts.slice(i, i + 3)))
+	return "
+".join(rows)
 
 
 ## 已结算天的当日收益串（" · 经验 +35.7 · 积分 +71.4"；未结算/无摘要返回 ""）——读数窗与结算收尾指引共用
@@ -2174,6 +2237,8 @@ func _settled_gains_text(s: Dictionary) -> String:
 		return ""
 	var ls: Dictionary = s.lastSummary
 	var gains := ""
+	if str(s.get("phase")) == "daily" and ls.has("knowledgeGains"):
+		return " · " + _knowledge_text(ls)
 	if ls.get("totalExp") != null:
 		gains += " · 经验 +%s" % _n1(ls.get("totalExp"))
 	if ls.get("spGain") != null:
@@ -2699,6 +2764,14 @@ func _build_ending(layer: Control) -> void:
 	layer.set_meta("assessment", assessment)
 	vb.add_child(HSeparator.new())
 	var content := _scroll_column(vb)
+	var breakdown := _button(content, "成长总评 ▸", 14, C_PAPER, C_INK)
+	var details := VBoxContainer.new()
+	details.add_theme_constant_override("separation", 6)
+	details.hide()
+	content.add_child(details)
+	breakdown.pressed.connect(func(): details.visible = not details.visible)
+	layer.set_meta("assessment_button", breakdown)
+	layer.set_meta("assessment_details", details)
 	# V13 批 4 T4.2 尾声三段卡:①结局卡面简图(情绪色框) ②methodBeat 文字拍 ③前世对照行
 	# 数据源 = EndingCardMap 映射(art_prod/endings 13 张 16:9)+引擎 epilogue_beats();
 	# 缺图/数据缺 → 各段隐藏,emoji 旧链(art 行)保留,不因缺图断流程
@@ -2756,6 +2829,8 @@ func _build_ending(layer: Control) -> void:
 	layer.set_meta("retrain", retrain)
 	var gallery_btn := _button(actions, "打开结局图鉴", 15, C_NAVY, Color("f7f2e6"))
 	gallery_btn.pressed.connect(func():
+		Game.open_gallery_on_title = true
+		Game.requested_gallery_ending = str(layer.get_meta("gallery_target", ""))
 		get_tree().change_scene_to_file("res://scenes/title.tscn"))
 	layer.set_meta("gallery_btn", gallery_btn)
 	var back := _button(actions, "返回标题", 15, C_PAPER, C_INK)
@@ -2799,6 +2874,37 @@ var _ending_film: Array = []
 var _ep_closing := false
 
 
+func _ending_breakdown(layer: Control, data: Dictionary) -> void:
+	var btn: Button = layer.get_meta("assessment_button")
+	var details: VBoxContainer = layer.get_meta("assessment_details")
+	btn.visible = not data.is_empty()
+	details.hide()
+	for child in details.get_children():
+		details.remove_child(child)
+		child.queue_free()
+	if data.is_empty():
+		return
+	btn.text = "成长总评 %d/100 · 查看五项评分与终局插曲" % int(data.get("score", 0))
+	var names := {}
+	for axis in data.get("rows", []):
+		names[axis.id] = axis.name
+		var row := HBoxContainer.new()
+		details.add_child(row)
+		var name_lbl := _label(row, "%s（权重 %d%%）" % [axis.name, axis.weight], 13, C_INK)
+		name_lbl.custom_minimum_size.x = 165.0
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.value = float(axis.score)
+		row.add_child(bar)
+		var score_lbl := _label(row, "%d/100" % int(axis.score), 13, C_NAVY)
+		score_lbl.custom_minimum_size.x = 64.0
+		score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_label(details, "终局插曲 · 已计入上方分项，不改录取或轮回资格", 13, C_GOLD_TX)
+	for moment in data.get("moments", []):
+		_label(details, "%s：%s %+d" % [moment.title, names.get(moment.axis, ""), int(moment.delta)], 13, C_INK)
+
+
 func _ending_refresh(layer: Control, certificate_view: bool = false) -> void:
 	var cert: Dictionary = Game.training_certificate()
 	var e: Dictionary = cert.get("ending", {}) if certificate_view else Game.last_ending()
@@ -2809,13 +2915,15 @@ func _ending_refresh(layer: Control, certificate_view: bool = false) -> void:
 	var round_no := int(e.get("trainingRound", cert.get("round", 1) if certificate_view else endings_list.size()))
 	(layer.get_meta("icon_title") as Label).text = str(story.title) + " · 第 %d 轮" % round_no
 	(layer.get_meta("overview") as Label).text = "人生评分 %d/100　｜　录取：%s" % [int(e.lifeScore), str(e.uniName)]
-	var gallery_ids: Dictionary = {}
-	for history in endings_list:
-		if history is Dictionary:
-			gallery_ids[str(history.get("id", ""))] = true
-	var gallery_hint: Label = layer.get_meta("gallery_hint", null)
-	if gallery_hint != null:
-		gallery_hint.text = "结局图鉴：%d/%d　·　回到标题页可查看已解锁卡面与历史最高分" % [gallery_ids.size(), Game.F.ENDINGS.size()]
+	var archive: Dictionary = Game.F.ending_archive(Game.meta)
+	var ultimate: bool = e.get("ultimateUnlocked") == true
+	layer.set_meta("gallery_target", Game.F.ULTIMATE_ENDING if ultimate else str(e.id))
+	(layer.get_meta("gallery_btn") as Button).text = "🔑 阅读终极尾声" if ultimate else "打开结局图鉴"
+	var gallery_hint: Label = layer.get_meta("gallery_hint")
+	gallery_hint.text = "结局图鉴 %d/%d　·　核心 %d/%d" % [archive.size(), Game.F.ENDINGS.size(), Game.F.core_ending_count(archive), Game.F.CORE_ENDINGS.size()]
+	if ultimate:
+		gallery_hint.text += "　·　已解锁「真·重活一次」"
+	_ending_breakdown(layer, e.get("finalAssessment", {}))
 	var qualified: bool = Game.training_passed(e)
 	var assessed := _training_assessment(e, qualified, cert)
 	var assessment: Label = layer.get_meta("assessment")
@@ -2841,7 +2949,7 @@ func _ending_refresh(layer: Control, certificate_view: bool = false) -> void:
 	# 回退链:卡面缺图 → 卡框整块隐藏,emoji 旧链(下方 art 行)保留;文字拍数据缺 → 单独隐藏。
 	# 轮回许可查看(certificate_view)显示的是历史合格世,与 lastEnding 可能不同世——
 	# 文字拍数据源引擎 epilogue_beats() 只读 lastEnding,为免错世文案,此视图只挂卡面简图。
-	var eid := str(e.get("id", ""))
+	var eid := str(e.get("art_group", e.get("id", "")))
 	var card_frame: PanelContainer = layer.get_meta("card_frame")
 	var art_rect: TextureRect = layer.get_meta("art_rect")
 	var method_lbl: Label = layer.get_meta("method_lbl")
@@ -3132,9 +3240,15 @@ func _choice_show() -> void:
 		return
 	var layer := $ChoiceLayer
 	(layer.get_meta("title") as Label).text = str(ev.get("title", ""))
-	(layer.get_meta("tip") as Label).text = str(ev.get("text", ""))
+	var tip := str(ev.get("text", ""))
+	var summary = Game.state.get("lastSummary")
+	if ev.get("id") == "dayPlan" and summary is Dictionary and summary.has("knowledgeGains"):
+		tip = _knowledge_text(summary) + "
+" + tip
+	(layer.get_meta("tip") as Label).text = tip
 	var menu: Control = layer.get_meta("menu")
 	for c in menu.get_children():
+		menu.remove_child(c)
 		c.queue_free()
 	var options := HBoxContainer.new()
 	options.add_theme_constant_override("separation", 12)
@@ -3145,7 +3259,7 @@ func _choice_show() -> void:
 		# V14 T18：三选一横排卡片——选项并排，文案放卡内；不再让玩家上下滚动猜差异
 		var card := VBoxContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.custom_minimum_size = Vector2(190, 150)
+		card.custom_minimum_size.y = 150.0
 		options.add_child(card)
 		# B33 修：按钮文案=label；desc 在同一张卡内，不暴露 fx 字典
 		var olabel := str(o.get("label", oid))
@@ -3165,8 +3279,9 @@ func _choice_show() -> void:
 
 func _choice_pick(oid: String) -> void:
 	var result: Dictionary = Game.choose_option(oid)
-	if result.get("ok"):
-		$ChoiceLayer.hide()
+	if result.get("advanced"):
+		_board_spin_anim()
+		Game.stage_event.emit("明天的安排已生效：" + str(result.get("applied", "")), "gain")
 
 
 # ---- V12 批 2 §15.1.2：冲动卡应对弹层（盲盒选项=IMPULSE_POOL[evId].options；选一后 Game.choose_impulse） ----
@@ -3367,12 +3482,31 @@ func _epilogue_highlights() -> String:
 
 
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed):
+	if event is InputEventMouseButton and not _day_replay_summary.is_empty():
+		if not settle_playback.get_global_rect().has_point(event.position):
+			get_viewport().set_input_as_handled()
+		return
+	if not event is InputEventKey:
 		return
 	var key: int = event.keycode
+	if _day_skip_key != KEY_NONE and key == _day_skip_key:
+		if not event.pressed or event.echo:
+			if not event.pressed:
+				_day_skip_key = KEY_NONE
+			get_viewport().set_input_as_handled()
+			return
+		_day_skip_key = KEY_NONE
+	if not event.pressed:
+		return
 	if key == KEY_F11 and not event.echo:
 		Game.SET.set_fullscreen(not Game.SET.fullscreen)
 		get_viewport().set_input_as_handled()
+		return
+	if not _day_replay_summary.is_empty():
+		get_viewport().set_input_as_handled()
+		if not event.echo and key in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+			_day_skip_key = key
+			settle_playback._skip()
 		return
 	var layer := _top_modal()
 	if layer == null:
@@ -3389,7 +3523,7 @@ func _input(event: InputEvent) -> void:
 			match layer.name:
 				&"ShopLayer": _close_shop()
 				&"BagLayer": _close_bag()
-				&"MethodsLayer", &"RulesLayer", &"SubjectPickLayer", &"ReturnTitleConfirm": layer.hide()
+				&"MethodsLayer", &"RulesLayer", &"SubjectPickLayer", &"ReturnTitleConfirm", &"ExamReviewLayer": layer.hide()
 				&"TrackLayer":
 					if layer.get_meta("change_mode", false):
 						layer.hide()
@@ -3805,11 +3939,7 @@ func _rules_section(vb: VBoxContainer, title: String) -> VBoxContainer:
 
 
 func _rules_row(parent: Control, txt: String) -> void:
-	var l := _label(parent, txt, 12, Color("3a352c"))
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_constant_override("line_spacing", 3)   # V13 修复批 V16：折行行距放宽
-	l.custom_minimum_size = Vector2(0, 0)
-
+	RulesBuilder.add_row(parent, txt)
 
 func _rules_table(parent: Control, rows: Array) -> void:
 	for r in rows:
@@ -3841,7 +3971,15 @@ func _build_rules(layer: Control) -> void:
 	back_title_btn.pressed.connect(_open_return_title_confirm)
 	var close_btn := _button(head, "✕ 关闭", 14, C_RED, Color("fffdf8"))
 	close_btn.pressed.connect(func(): layer.visible = false)
-	_label(vb, "《重开人生：转盘逆袭》PC 版 · 地府模拟训练 · 初一到高三五个学段 · 高考后完成人生评审", 13, C_GRAY)
+	_label(vb, "《重开人生：转盘逆袭》PC 版 · 地府模拟训练 · 初一到高三六个学段 · 高考后完成人生评审", 13, C_GRAY)
+	var traits := _label(vb, "", 13, C_NAVY)
+	traits.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layer.visibility_changed.connect(func():
+		if layer.visible:
+			var current: String = Game.F.trait_names(Game.state.get("hiddenTraits", []))
+			var discovered: String = Game.F.trait_names(Game.meta.get("discoveredTraits", []))
+			traits.text = "本世性格：%s　｜　历世发现：%s" % [current if not current.is_empty() else "仍在探索", discovered if not discovered.is_empty() else "尚未发现"])
+
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_child(scroll)
@@ -4079,12 +4217,14 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 	var F = Game.F
 	var s: Dictionary = Game.state
 	var eq: Dictionary = F.BAG_EQUIPS.get(id, {})
-	var def: Dictionary = eq if not eq.is_empty() else F.ITEMS.get(id, {})
+	var is_class: bool = F.INTEREST_CLASSES.has(id)
+	var skills: Dictionary = s.get("interestSkills", {})
+	var def: Dictionary = F.INTEREST_CLASSES[id] if is_class else (eq if not eq.is_empty() else F.ITEMS.get(id, {}))
 	if def.is_empty():
 		return null
 	# B36/V11 M3 双币价签：REVIEW_PRICES 商品（装备/扩容/学霸笔记/春游）显示并扣评价分，其余积分
 	var use_review: bool = (F.REVIEW_PRICES as Dictionary).has(id)
-	var price: float = float((F.REVIEW_PRICES as Dictionary).get(id, def.get("price", 0.0)))
+	var price: float = 0.0 if is_class and skills.has(id) else float((F.REVIEW_PRICES as Dictionary).get(id, def.get("price", 0.0)))
 	var cur_name: String = "评价分" if use_review else "积分"
 	var have: float = float(s.get("review", 0.0)) if use_review else float(s.get("sp", 0.0))
 	var affordable: bool = have >= price
@@ -4129,7 +4269,17 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 	var btn := _button(hb, "", 14, C_NAVY, Color("f7f2e6"))
 	btn.custom_minimum_size = Vector2(150, 36)
 	var meta_text := ""
-	if not eq.is_empty():
+	if is_class:
+		meta_text = "熟练度 %d/%d · 同一周只排一门" % [int(skills.get(id, 0)), F.INTEREST_SKILL_CAP]
+		if s.get("interestClass") == id:
+			btn.disabled = true
+			btn.text = "已排入计划"
+		elif s.get("phase") != "daily" or not affordable:
+			btn.disabled = true
+			btn.text = "教学日报名" if s.get("phase") != "daily" else "积分不足"
+		else:
+			btn.text = "下周改上这门" if skills.has(id) else "报名 · %d" % int(price)
+	elif not eq.is_empty():
 		# 背包装备：形状 + 同类限 2
 		var count := 0
 		for p in s.get("bag", {}).get("placed", []):
@@ -4209,7 +4359,7 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 		btn.pressed.connect(func():
 			var r: Dictionary = Game.buy_item(item_id)
 			if r.get("ok"):
-				_shop_status(layer, "已购买「%s」" % str(def.get("name", item_id)))
+				_shop_status(layer, str(r.get("message", "已购买「%s」" % str(def.get("name", item_id)))))
 			else:
 				_shop_status(layer, str(r.get("error", "购买失败")), true))
 	return row
@@ -4524,6 +4674,9 @@ func _on_bag_occupied(layer: Control, uid: String, x: int = -1, y: int = -1) -> 
 # ============ 刷新 ============
 func _refresh() -> void:
 	var s: Dictionary = Game.state
+	if not _day_replay_summary.is_empty() and (s.get("phase") != "daily" or not s.get("settled") or not is_same(s.get("lastSummary"), _day_replay_summary)):
+		settle_playback.cancel()
+		_day_replay_summary = {}
 	if s.is_empty() or s.get("stats") == null or not s.get("board") is Array:
 		return  # 空态（未开局）不刷新
 	# V13 修复批 C 项：考试主题键（phase=exam 才套主题——天结考试日 daily 相位保持羊皮纸）。
@@ -4539,11 +4692,7 @@ func _refresh() -> void:
 	var goal_chip: Button = top.get_meta("goal_chip", null)
 	if goal_chip != null:
 		var stage_name := str(Game.F.stage_of(s).get("name", "当前学段"))
-		var ending_arr: Array = Game.meta.get("endings") if Game.meta.get("endings") is Array else []
-		var ending_seen := {}
-		for ending in ending_arr:
-			if ending is Dictionary:
-				ending_seen[str(ending.get("id", ""))] = true
+		var ending_seen: Dictionary = Game.F.ending_archive(Game.meta)
 		var ending_total: int = Game.F.ENDINGS.size()
 		goal_chip.text = "🎯 %s目标" % stage_name
 		goal_chip.tooltip_text = "%s\n图鉴：%d/%d\n\n%s" % [GoalChainScript.goal_text(str(s.get("stageId", ""))), ending_seen.size(), ending_total, "\n".join(GoalChainScript.today_things())]
@@ -4625,12 +4774,12 @@ func _refresh() -> void:
 		board_cells[i].setup(i, data)
 	# B33：离开日常周（进考试/结算页）时停掉残留的结算连锁演出（此前飘字会叠到考试盘上）
 	if settle_playback.playing and str(s.get("phase")) != "daily":
-		settle_playback._skip()
+		settle_playback.cancel()
 	# R9 演出带：头行刷新（课表计数 + 周事件）
 	_stage_head_refresh(s)
 	var band := stage_band
 	# R9 结算流水演出（对齐 web render() L1649-1651：settled + lines + round:spin 去重键）
-	if s.get("settled") and s.get("lastSummary") is Dictionary:
+	if s.get("settled") and s.get("lastSummary") is Dictionary and not (s.get("phase") == "daily" and s.lastSummary.has("knowledgeGains")):
 		var ls: Dictionary = s.lastSummary
 		if ls.get("lines") is Array and not (ls.lines as Array).is_empty():
 			var pkey := "%s:%s" % [str(int(s.get("round", 0))), str(int(s.get("spin", 0)))]
@@ -4712,13 +4861,14 @@ func _refresh() -> void:
 	var settled := bool(s.get("settled", false))
 	var active_week := str(s.get("phase")) in ["daily", "exam"]
 	var neg_lock: bool = active_week and not settled and Game.F.has_unplaced_negative(s)
-	week_btn.text = "下一天 →" if settled else "结算今天"
-	week_btn.disabled = not active_week or neg_lock
+	var replaying := not _day_replay_summary.is_empty()
+	week_btn.text = "盘面结算中…" if replaying else ("下一天 →" if settled else "结算今天")
+	week_btn.disabled = not active_week or neg_lock or replaying
 	# V13 日循环：tooltip 区分天结/周结落点（周末那天推进=并入周结进入下周）
 	week_btn.tooltip_text = "还有未落位的负面习惯" if neg_lock else ("今天已结算——本周最后一天：点「下一天」并入周结、进入下周" if settled and _is_week_end(s) else ("今天已结算——点「下一天」进入明天" if settled else ""))
 	# V12 批 2：托管按钮随结算态刷新（未结算可托管=先天结再推进；决策弹层出现时引擎自动停）
 	var auto_b: Button = bottom_btn($NarrBar, "auto_btn")
-	auto_b.disabled = not active_week
+	auto_b.disabled = not active_week or replaying
 	auto_b.tooltip_text = "托管：连续「结算+推进」至多 5 天；遇到待选事件/冲动卡会停下等你处置（D9 确定性序列）" 
 	# V11 R11-1/B6：高一章换课按钮显隐（每周 1 次免费；已用则置灰）
 	# V13 修复批（视觉审计 V11）：喘息日（课表空）点换课必报错=按钮 enabled 与语义打架——rest/考试相位禁用
@@ -4744,9 +4894,9 @@ func _refresh() -> void:
 		_methods_refresh($MethodsLayer)
 	# V11 R11-3：选择事件卡弹出（choice_pending 非空时显示，确认后 game.choose_option 清空）
 	var pend: Dictionary = Game.ui_flags.get("choice_pending") if Game.ui_flags.get("choice_pending") is Dictionary else {}
-	if not pend.is_empty() and not $ChoiceLayer.visible:
+	if not replaying and not pend.is_empty() and not $ChoiceLayer.visible:
 		_choice_show()
-	elif pend.is_empty() and $ChoiceLayer.visible:
+	elif (replaying or pend.is_empty()) and $ChoiceLayer.visible:
 		$ChoiceLayer.visible = false
 	# V12 批 2：冲动卡应对弹层（impulseChoice 待应对时弹出；ImpulseLayer 与 ChoiceLayer 互斥显隐）
 	var ic: Dictionary = s.get("impulseChoice") if s.get("impulseChoice") is Dictionary else {}

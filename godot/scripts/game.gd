@@ -29,6 +29,8 @@ var SV  # 存档
 var SET  # B35 设置（音量/全屏；设备级，不动 meta 数值字段）
 var meta: Dictionary = {}
 var state: Dictionary = {}
+var open_gallery_on_title := false
+var requested_gallery_ending := ""
 var rng_obj = null
 var rng := Callable()
 var ui_flags := {
@@ -120,8 +122,15 @@ func _resume_pending_choice() -> void:
 	if wco.is_empty() or not wco.get("options") is Array:
 		return
 	var ev_id := str(wco.get("id", ""))
+	if ev_id == "dayPlan":
+		ui_flags.choice_pending = F.day_plan_event(wco.options)
+		return
 	if ev_id == "yimo":
 		ui_flags.choice_pending = F.yimo_card_event()
+		return
+	var saved_event: Dictionary = state.get("weekEvent", {}) if state.get("weekEvent") is Dictionary else {}
+	if str(saved_event.get("id", "")) == ev_id:
+		ui_flags.choice_pending = F.weekly_choice_event(state, saved_event, wco.options)
 		return
 	var title := ""
 	var text := ""
@@ -183,24 +192,16 @@ func settle_current_round() -> bool:
 	if not r.ok:
 		return false
 	handle_events(r.events)
-	# 小剧场：结算摘要进演出带——头条 + 逐行为因果卡（V14 T7：一个行为一个结算；
-	# 因果行=T17 挂的「行为 → 时间投入 X 格 → 学习成绩经验 +N」紧凑单行，cap 5 防刷屏）
-	var summary = r.get("summary")
-	if summary is Dictionary and summary.get("lines") is Array:
-		var queued_head := false
-		var causal_n := 0
-		for line in summary.lines:
-			var ld: Dictionary = line
-			if not queued_head:
-				_queue_stage(str(ld.get("text", "")), str(ld.get("tone", "info")))
-				queued_head = true
-			elif str(ld.get("type")) == "behavior" and str(ld.get("causal", "")) != "" and causal_n < 5:
-				_queue_stage(str(ld.get("causal", "")), str(ld.get("tone", "hobby")))
-				causal_n += 1
-		if not queued_head and not state.get("roundNotes", []).is_empty():
+	# 日常只播到账提示；具体的行为与课格关系留在盘面。
+	if state.get("phase") == "daily":
+		_queue_stage("今日知识已结算 · 在盘头查看各科账目", "info")
+	else:
+		var summary = r.get("summary")
+		if summary is Dictionary and summary.get("lines") is Array and not summary.lines.is_empty():
+			var head: Dictionary = summary.lines[0]
+			_queue_stage(str(head.get("text", "")), str(head.get("tone", "info")))
+		elif not state.get("roundNotes", []).is_empty():
 			_queue_stage(str(state.roundNotes[0].get("text", "")), "info")
-	elif not state.get("roundNotes", []).is_empty():
-		_queue_stage(str(state.roundNotes[0].get("text", "")), "info")
 	# 毒舌：结算后按状态播一条（对齐 app.js settle 后 sysToast）
 	var st: Dictionary = state.get("stats", {})
 	if float(st.get("stress", 0)) > 70.0:
@@ -209,6 +210,16 @@ func settle_current_round() -> bool:
 		sys_line_shown.emit(F.sys_line("moodLow", rng))
 	else:
 		sys_line_shown.emit(F.sys_line("questDone", rng))
+	SV.save_run(state)
+	state_changed.emit()
+	return true
+
+
+func open_day_plan() -> bool:
+	var ev: Dictionary = F.make_day_plan(state, rng)
+	if ev.is_empty():
+		return false
+	ui_flags.choice_pending = ev
 	SV.save_run(state)
 	state_changed.emit()
 	return true
@@ -435,6 +446,7 @@ func play_stage(lines: Array) -> void:
 # ============ 事件分发 ============
 func handle_events(events: Array) -> void:
 	var last_choice: Dictionary = {}
+	var trait_added := false
 	for e in events:
 		var t: String = str(e.get("type", ""))
 		if t == "questOffer":
@@ -454,6 +466,15 @@ func handle_events(events: Array) -> void:
 			last_choice = e
 			ui_flags.choice_pending = e
 			state_changed.emit()
+		elif t == "traitDiscovered":
+			var discovered: Array = meta.get("discoveredTraits") if meta.get("discoveredTraits") is Array else []
+			var id := str(e.get("id", ""))
+			if F.HIDDEN_TRAITS.has(id) and not discovered.has(id):
+				discovered.append(id)
+				meta.discoveredTraits = discovered
+				trait_added = true
+			_queue_stage(str(e.get("text", "")), "hobby")
+			continue
 		elif t == "psychProfile":
 			_queue_stage(str(e.get("text", "")), "hobby") # V14 T8：周结心理侧写卡（剧场带逐条演出）
 		elif t == "weekEvent":
@@ -464,6 +485,8 @@ func handle_events(events: Array) -> void:
 				sys_line_shown.emit(F.sys_line("stressHigh", rng))
 			elif float(st.mood) < 30.0:
 				sys_line_shown.emit(F.sys_line("moodLow", rng))
+	if trait_added:
+		SV.save_meta(meta)
 	# 同批若另有周事件卡，保留既有最后一张展示的行为及其待选数据。
 	if last_choice.get("id") == "yimo":
 		state.pendingChoiceOptions = {"id": "yimo", "options": last_choice.options}
@@ -562,6 +585,13 @@ func finalize_stage() -> String:
 	# V10.2 局内字段回写（end_stage 已写 state.lastTierRank；eraFlags 跨学段保留）
 	meta.lastTierRank = state.get("lastTierRank")
 	meta.eraFlags = (state.get("eraFlags") if state.get("eraFlags") is Array else []).duplicate()
+	for key in ["activeChains", "chainOutcomes", "hiddenTraits", "traitProgress", "interestSkills", "values"]:
+		var data: Variant = state.get(key)
+		meta[key] = data.duplicate() if data is Dictionary or data is Array else null
+	meta.interestClass = str(state.get("interestClass", ""))
+	meta.selfId = str(state.get("selfId", "探索中的我"))
+	meta.happiness = float(state.get("happiness", 50.0))
+	meta.luck = float(state.get("luck", 50.0))
 	meta.sarsWeeks = max(0.0, F._num(state.get("sarsWeeks")))
 	meta.weekEventUp = true if state.get("weekEventUp") else false
 	# R1 家庭物品/学区房回写（跨学段延续；ending 分支 new_life_reset 清零）
@@ -569,6 +599,7 @@ func finalize_stage() -> String:
 	meta.houseOwned = true if state.get("houseOwned") else false
 	if after == "ending":
 		var ending: Dictionary = F.compute_ending(state, meta)
+		ending.finalAssessment = F.final_assessment(state, ending, rng)
 		# B37 E1：最强方法快照（lv 最高 tie 取最早获得）——epilogue methodBeat 渲染用
 		var best_m := ""
 		var best_lv := -1.0
@@ -584,14 +615,15 @@ func finalize_stage() -> String:
 		ending.trainingRound = training_round
 		ending.voluntaryRetrain = int(meta.get("trainingVoluntaryRound", 0)) == training_round
 		meta.lastEnding = ending
+		if not meta.get("endings") is Array:
+			meta.endings = []
+		meta.endings.append({"life": training_round, "id": ending.id, "baseId": ending.baseId, "name": ending.name, "score": ending.lifeScore})
+		ending.ultimateUnlocked = F.claim_ultimate_ending(meta, training_round, int(ending.lifeScore))
 		if training_passed(ending) and training_certificate().is_empty():
 			meta.trainingCertificate = {
 				"ending": ending.duplicate(true), "round": training_round,
 				"claimed": false, "ceremonySeen": false,
 			}
-		if not meta.get("endings") is Array:
-			meta.endings = []
-		meta.endings.append({"life": training_round, "id": ending.id, "name": ending.name, "score": ending.lifeScore})
 		if result.get("tier") is Dictionary and float(result.tier.get("rank", 0)) >= 3.0:
 			meta.highUniRuns = float(meta.get("highUniRuns", 0)) + 1.0
 		F.new_life_reset(meta)
@@ -696,6 +728,7 @@ func choose_knowledge_carry(keep_id, voluntary_retrain: bool = false) -> void:
 ## V11 R11-3：选择事件卡确认（UI 调用）：应用 fx + 存档 + 刷新
 func choose_option(choice_id: String) -> Dictionary:
 	var pending = state.get("pendingChoiceOptions")
+	var is_day_plan: bool = pending is Dictionary and pending.get("id") == "dayPlan"
 	var is_yimo: bool = pending is Dictionary and pending.get("id") == "yimo"
 	# 引擎先匹配周事件存档选项；一模需走后面的即时效果分支。
 	if is_yimo:
@@ -703,8 +736,12 @@ func choose_option(choice_id: String) -> Dictionary:
 	var r: Dictionary = F.apply_choice(state, choice_id)
 	if r.get("ok"):
 		ui_flags.choice_pending = null
-		SV.save_run(state)
-		state_changed.emit()
+		if is_day_plan:
+			state_changed.emit() # 先关今天的卡，推进时才能弹出明天的周事件。
+			r.advanced = next_round()
+		else:
+			SV.save_run(state)
+			state_changed.emit()
 	elif is_yimo:
 		state.pendingChoiceOptions = pending
 	return r

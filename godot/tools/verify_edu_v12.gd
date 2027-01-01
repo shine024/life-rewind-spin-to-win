@@ -183,6 +183,7 @@ func _initialize() -> void:
 
 	# ===== E9 linkPick 第 4 候选 + 配方深化 ×1.5 =====
 	var st_e9: Dictionary = _base_state()
+	st_e9.pendingChoiceOptions = null # 夹具测试联动本身，不带开局随机待选事件
 	st_e9.counters.spinCount = 15.0  # SPIN_LINK_PERIOD=15（V12 批 2 重参 3→15+周 cap 2）
 	for i in range(25):
 		st_e9.board[i].kind = "course"
@@ -214,6 +215,8 @@ func _initialize() -> void:
 	# ===== E11 epilogue methodBeat：13 结局全可渲染；tie 取最早；%s 替换 =====
 	var e11_ok := true
 	for eid in F.ENDINGS.keys():
+		if eid == F.ULTIMATE_ENDING:
+			continue # 终极尾声是独立四拍，不插入方法回扣
 		var e: Dictionary = F.ENDINGS[eid]
 		if str(e.get("epilogue", {}).get("methodBeat", "")) == "":
 			e11_ok = false

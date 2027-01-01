@@ -80,6 +80,8 @@ const STORIES := {
 
 
 static func select(ending: Dictionary, retrained: bool = false) -> Dictionary:
+	if str(ending.get("baseId", ending.get("id", ""))) != str(ending.get("id", "")):
+		return {"key": str(ending.id), "title": str(ending.name), "text": str(ending.text)}
 	var key := _select_key(ending, retrained)
 	var story: Dictionary = STORIES[key]
 	return {"key": key, "title": story.title, "text": story.text}

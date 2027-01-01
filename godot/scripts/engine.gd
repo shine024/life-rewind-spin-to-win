@@ -399,11 +399,17 @@ var FAMILY_ITEMS := {}
 # ============ V10.2 R1：家庭/社会物品获得链 ============
 var FAMILY_ITEM_IDS: Array = []
 var SHOP_SECTIONS: Array = []
+var INTEREST_CLASSES: Dictionary = {}
+const INTEREST_SKILL_CAP := 8
+const INTEREST_HOBBY_GATE := 4
 var HABITS := {}
 var HABIT_ORDER: Array = []
 var STORY := {}
 var SYS_LINES := {}
 var ENDINGS := {}
+var ENDING_VARIANTS: Dictionary = {}
+const CORE_ENDINGS := ["perfect", "comeback", "balanced", "specialty", "intl", "ordinary", "relapse", "judge"]
+const ULTIMATE_ENDING := "trueRewind"
 var NEIGHBORS: Array = []
 var WEEK_EVENTS: Array = []
 var EXTRA_WEEK_EVENTS: Array = []
@@ -454,7 +460,17 @@ func _init(files: Dictionary) -> void:
 		FAMILY_ITEM_IDS.append(k)
 	STORY = D.story
 	SYS_LINES = D.system_lines
-	ENDINGS = D.endings.endings
+	ENDINGS = D.endings.endings.duplicate(true)
+	ENDING_VARIANTS = D.endings.get("variants", {})
+	for id in ENDING_VARIANTS:
+		var variant: Dictionary = ENDING_VARIANTS[id]
+		var group := str(variant.art_group)
+		var entry: Dictionary = ENDINGS[group].duplicate(true)
+		entry.merge(variant, true)
+		entry.id = id
+		entry.epilogue.beats[0] = str(variant.text)
+		ENDINGS[id] = entry
+	ENDINGS[ULTIMATE_ENDING] = D.endings.ultimate
 	JUNIOR_PLUS = ["junior_y1", "junior_y2", "junior_y3"] # V12 §15.9.4：初中 6 章拆分（同学关系从初一就有）
 	for s in SENIOR_IDS:
 		JUNIOR_PLUS.append(s)
@@ -505,6 +521,9 @@ func _init(files: Dictionary) -> void:
 		{"name": "消耗品", "ids": ["sticker", "reroll", "energy", "mindcard", "checkup", "sprint", "talk", "coffee", "mint", "looseleaf", "wordcard", "highlighter", "eyedrop", "milk", "mockpaper", "penrefill", "timetape", "puzzlebook", "fruit"]}, # B37 §C2：+12 教育消耗品（买即用）
 		{"name": "家庭·社会", "ids": ["tutor", "cram", "phone", "deskcorner", "eveningtalk", "librarytrip", "magazine", "rulecorner", "rewardcontract", "grandpaBooks", "cousinTutor", "quietroom"]}, # B37 §C3：+9
 	]
+	INTEREST_CLASSES = D.items.get("interestClasses", {})
+	if not INTEREST_CLASSES.is_empty():
+		SHOP_SECTIONS.append({"name": "兴趣班", "ids": INTEREST_CLASSES.keys()})
 
 	# 行为池 / 答题池（保持 JS 对象插入顺序）
 	BEHAVIOR_POOL = []
@@ -564,16 +583,16 @@ func _init(files: Dictionary) -> void:
 	]
 	EXTRA_WEEK_EVENTS = [
 		{"id": "contestEv", "name": "竞赛机会", "icon": "🏆", "desc": "本周数学课时经验 ×1.15。报名还是让贤？（数学 ≥B 时出现）", "cond": func(s): return level_of_exp(_or(s.exp.get("math"), 0.0)) >= 4.0, "choices": [
-			{"id": "contest_go", "label": "报名参赛", "desc": "思考 +3、压力 +4", "fx": {"think": 3.0, "stress": 4.0}},
-			{"id": "contest_pass", "label": "专心课内", "desc": "心情 +4、积分 +10", "fx": {"mood": 4.0, "sp": 10.0}}
+			{"id": "contest_go", "label": "报名参赛", "desc": "思考 +3、压力 +4", "fx": {"think": 3.0, "stress": 4.0}, "chainNext": "contestPrep"},
+			{"id": "contest_pass", "label": "专心课内", "desc": "心情 +4、积分 +10", "fx": {"mood": 4.0, "sp": 10.0}, "chainEnd": true}
 		]},
 		{"id": "artFest", "name": "艺术节", "icon": "🎭", "desc": "本周心情 +10、积分 +20。登台还是幕后？（有爱好时出现）", "cond": func(s): return (s.hobbies if s.hobbies else []).size() > 0, "choices": [
 			{"id": "art_stage", "label": "登台表演", "desc": "心情 +6、体力 -4", "fx": {"mood": 6.0, "stamina": -4.0}},
 			{"id": "art_help", "label": "幕后帮忙", "desc": "同学羁绊 +1、积分 +10", "fx": {"classBond": 1.0, "sp": 10.0}}
 		]},
 		{"id": "love", "name": "早恋/暗恋", "icon": "💌", "desc": "青春期的心事：递纸条还是憋着？", "cond": func(s): return JUNIOR_PLUS.has(s.stageId), "choices": [
-			{"id": "love_note", "label": "递纸条", "desc": "心情 +10、效率 -5", "fx": {"mood": 10.0, "eff": -5.0}},
-			{"id": "love_hold", "label": "憋着", "desc": "压力 +8、思考 +2", "fx": {"stress": 8.0, "think": 2.0}}
+			{"id": "love_note", "label": "递纸条", "desc": "心情 +10、效率 -5", "fx": {"mood": 10.0, "eff": -5.0}, "chainNext": "loveMeet"},
+			{"id": "love_hold", "label": "憋着", "desc": "压力 +8、思考 +2", "fx": {"stress": 8.0, "think": 2.0}, "chainEnd": true}
 		]},
 		{"id": "peExam", "name": "体育中考", "icon": "🏅", "desc": "初三体测：突击特训还是保文化课？（体力 ≥60 结算心情 +5；<40 心情 -3）", "cond": func(s): return s.stageId == "junior_y3", "choices": [
 			{"id": "pe_train", "label": "突击特训", "desc": "体力 +6、压力 +3", "fx": {"stamina": 6.0, "stress": 3.0}},
@@ -619,6 +638,52 @@ func _init(files: Dictionary) -> void:
 		{"id": "tutorOffer", "name": "爸妈请家教", "icon": "👩‍🏫", "desc": "成绩单之后：单科经验 +15%/周（一世）", "cond": func(s): return (s.get("lastTierRank") != null and float(s.lastTierRank) == 0.0) and not era_once(s, "tutor"), "once": "tutor"},
 		{"id": "consoleGift", "name": "考试季的游戏机", "icon": "🎮", "desc": "爸妈松口买了游戏机：心情 +10，压力 -5（一世）", "cond": func(s): return s.stageId == "senior_y1" and not era_once(s, "console"), "once": "console"},
 		{"id": "expectTalk", "name": "父母的期望", "icon": "🎯", "desc": "望子成龙：任务奖励 +10%，压力 +3/周（一世）", "cond": func(s): return not era_once(s, "expect") and (s.get("lastTierRank") != null and float(s.lastTierRank) >= 2.0), "once": "expect"},
+		# ===== V14 T10 新增单发事件（10 条；千禧年代感续池）=====
+		{"id": "mp3Share", "name": "同学的 MP3", "icon": "🎵", "desc": "一副耳机分两半：一起听完这张专辑？", "cond": func(s): return era_year(s) >= 2003, "choices": [
+			{"id": "mp3_listen", "label": "一起听", "desc": "心情 +8、同学羁绊 +1", "fx": {"mood": 8.0, "classBond": 1.0}},
+			{"id": "mp3_return", "label": "先还回去", "desc": "思考 +2、积分 +5", "fx": {"think": 2.0, "sp": 5.0}}
+		]},
+		{"id": "blackboardDuty", "name": "板报任务", "icon": "🖌️", "desc": "老师点名你画板报：接还是推？", "cond": func(s): return JUNIOR_PLUS.has(s.stageId), "choices": [
+			{"id": "bb_accept", "label": "接下画", "desc": "心情 +5、羁绊 +1、效率 -3", "fx": {"mood": 5.0, "classBond": 1.0, "eff": -3.0}},
+			{"id": "bb_pass", "label": "推荐别人", "desc": "压力 +2、积分 +8", "fx": {"stress": 2.0, "sp": 8.0}}
+		]},
+		{"id": "lostEraser", "name": "橡皮失踪案", "icon": "🔍", "desc": "同桌的橡皮又没了——你帮着找吗？", "cond": func(s): return true, "choices": [
+			{"id": "le_help", "label": "翻遍教室", "desc": "羁绊 +1、体力 -2", "fx": {"classBond": 1.0, "stamina": -2.0}},
+			{"id": "le_away", "label": "装没看见", "desc": "心情 +2", "fx": {"mood": 2.0}}
+		]},
+		{"id": "basketballPick", "name": "放学球局", "icon": "🏀", "desc": "三缺一等你——去不去？", "cond": func(s): return float(s.stats.stamina) >= 40.0, "choices": [
+			{"id": "bb_go", "label": "上场", "desc": "体力 -4、心情 +8、羁绊 +1", "fx": {"stamina": -4.0, "mood": 8.0, "classBond": 1.0}},
+			{"id": "bb_home", "label": "回家刷题", "desc": "思考 +3、心情 -2", "fx": {"think": 3.0, "mood": -2.0}}
+		]},
+		{"id": "hallwayNotice", "name": "广播站招新", "icon": "📻", "desc": "你的声音不错——试试播音员？", "cond": func(s): return JUNIOR_PLUS.has(s.stageId), "choices": [
+			{"id": "hn_try", "label": "去试音", "desc": "心情 +6、效率 -4", "fx": {"mood": 6.0, "eff": -4.0}},
+			{"id": "hn_skip", "label": "不凑热闹", "desc": "积分 +8", "fx": {"sp": 8.0}}
+		]},
+		{"id": "examPaperSwap", "name": "同桌的卷子递过来了", "icon": "📄", "desc": "考完对答案：同桌想和你逐题对——你刚考砸了一科", "cond": func(s): return s.stageId != "junior_y1", "choices": [
+			{"id": "ep_face", "label": "硬着头皮对", "desc": "思考 +3、心情 -4", "fx": {"think": 3.0, "mood": -4.0}},
+			{"id": "ep_dodge", "label": "先出去走走", "desc": "心情 +3、压力 -2", "fx": {"mood": 3.0, "stress": -2.0}}
+		]},
+		{"id": "momCall", "name": "妈妈来电话", "icon": "☎️", "desc": "「最近怎么样？」——报喜还是说实话？", "cond": func(s): return true, "choices": [
+			{"id": "mc_good", "label": "都挺好的", "desc": "心情 +3、压力 +2", "fx": {"mood": 3.0, "stress": 2.0}},
+			{"id": "mc_true", "label": "说实话", "desc": "压力 -5、羁绊 +1", "fx": {"stress": -5.0, "classBond": 1.0}}
+		]},
+		{"id": "studyGroup", "name": "组队自习邀约", "icon": "👥", "desc": "学霸邀你组队自习：去还是自己学？", "cond": func(s): return float(s.stats.brain) >= 45.0, "choices": [
+			{"id": "sg_join", "label": "一起学", "desc": "思考 +2、羁绊 +1", "fx": {"think": 2.0, "classBond": 1.0}},
+			{"id": "sg_solo", "label": "自己刷", "desc": "思考 +3、心情 -1", "fx": {"think": 3.0, "mood": -1.0}}
+		]},
+		{"id": "rainNoUmbrella", "name": "暴雨没带伞", "icon": "🌧️", "desc": "放学暴雨：淋回家还是等雨停？", "cond": func(s): return true, "choices": [
+			{"id": "rn_run", "label": "冲进雨里", "desc": "体力 -3、心情 +6", "fx": {"stamina": -3.0, "mood": 6.0}},
+			{"id": "rn_wait", "label": "多学一节课", "desc": "思考 +2、体力 -1", "fx": {"think": 2.0, "stamina": -1.0}}
+		]},
+		{"id": "chartPaper", "name": "偷看的成绩单", "icon": "🧾", "desc": "成绩单提前发到你手里：撕掉排名那一栏吗？", "cond": func(s): return s.get("lastTierRank") != null, "choices": [
+			{"id": "cp_keep", "label": "原样交给爸妈", "desc": "压力 +4、思考 +2", "fx": {"stress": 4.0, "think": 2.0}},
+			{"id": "cp_tear", "label": "撕了再交", "desc": "心情 +5、压力 -3", "fx": {"mood": 5.0, "stress": -3.0}}
+		]},
+		# V14 T10 班长线链头（EVENT_CHAINS.monitorPick[0]）
+		{"id": "monitorPick", "name": "被点名当班长", "icon": "🎖️", "desc": "老师点你当班长：接，还是让贤？", "cond": func(s): return JUNIOR_PLUS.has(s.stageId) and float(s.counters.get("classBond", 0.0)) >= 2.0, "choices": [
+			{"id": "mp_accept", "label": "接下", "desc": "羁绊 +1、心情 +6、压力 +3", "fx": {"classBond": 1.0, "mood": 6.0, "stress": 3.0}, "chainNext": "monitorServe"},
+			{"id": "mp_refuse", "label": "婉拒", "desc": "压力 -2、思考 +1", "fx": {"stress": -2.0, "think": 1.0}, "chainEnd": true}
+		]},
 	]
 	EXTRA_NEG_EVENTS = [
 		{"id": "familyStorm", "name": "家庭变故", "icon": "⛈️", "neg": true, "desc": "家里的难处：咬牙扛还是投奔同学？（每世首次损失减半）", "cond": func(_s): return true, "rate": 0.04, "relief": "familyRelief", "choices": [
@@ -648,6 +713,112 @@ func _init(files: Dictionary) -> void:
 			{"id": "cold_hard", "label": "带病硬扛", "desc": "思考 +2、体力 -4、压力 +3", "fx": {"think": 2.0, "stamina": -4.0, "stress": 3.0}}
 		]},
 	]
+	_init_event_chains()
+
+
+# V14 T10：后续事件只由已选分支触发，链头和单发继续走普通周事件池。
+func _init_event_chains() -> void:
+	for step in CHAIN_STEP_EVENTS:
+		CHAIN_EVENTS[str(step.id)] = step
+	for row in EXTRA_EVENT_SCENES:
+		EXTRA_WEEK_EVENTS.append(_school_event(row))
+	for scene in SHORT_CHAIN_ENDINGS:
+		var root: String = scene[0]
+		var step := _school_event(scene[1])
+		CHAIN_EVENTS[str(step.id)] = step
+		EVENT_CHAINS[root] = [root, step.id]
+	for ev in EXTRA_WEEK_EVENTS:
+		var id := str(ev.id)
+		if not EVENT_CHAINS.has(id):
+			continue
+		ev.once = "eventChain:" + id
+		var options: Array = ev.choices
+		options[1 if id == "momCall" else 0].chainNext = EVENT_CHAINS[id][1]
+
+
+func _school_event(row: Array) -> Dictionary:
+	var choices: Array = []
+	var fx_names := {"mood": "心情", "stress": "压力", "think": "思考", "stamina": "体力", "sp": "积分", "classBond": "羁绊"}
+	for i in range(2):
+		var opt: Array = row[4 + i]
+		var fx: Dictionary = opt[1]
+		var parts := PackedStringArray()
+		for k in fx:
+			parts.append("%s %+d" % [fx_names[k], int(fx[k])])
+		choices.append({"id": "%s_%d" % [row[0], i], "label": opt[0], "desc": "、".join(parts), "fx": fx})
+	return {"id": row[0], "name": row[1], "icon": row[2], "desc": row[3], "choices": choices, "react": row[6]}
+
+
+# ============ V14 T10 事件链 ============
+var CHAIN_EVENTS := {}
+var EVENT_CHAINS := {
+	"love": ["love", "loveMeet", "loveDecide"],            # 暗恋线：递纸条 → 回信 → 表白抉择
+	"contestEv": ["contestEv", "contestPrep", "contestFinal"],   # 竞赛线：报名 → 备赛 → 决赛
+	"monitorPick": ["monitorPick", "monitorServe", "monitorTalk"], # 班长线：被点名 → 干事 → 与老师谈心
+}
+
+
+## 链后续步骤事件（V14 T10；链头=既有事件，仅后续步在此定义）
+var CHAIN_STEP_EVENTS := [
+	# —— 暗恋线后续 ——
+	{"id": "loveMeet", "name": "回信了", "icon": "💌", "desc": "纸条有了回音：放学校门口见？", "cond": func(s): return JUNIOR_PLUS.has(s.stageId), "choices": [
+		{"id": "love_meet_go", "label": "去见面", "desc": "心情 +12、效率 -4", "fx": {"mood": 12.0, "eff": -4.0}, "chainNext": "loveDecide"},
+		{"id": "love_meet_no", "label": "装作不知道", "desc": "压力 +6、思考 +3", "fx": {"stress": 6.0, "think": 3.0}, "chainEnd": true}
+	]},
+	{"id": "loveDecide", "name": "表白抉择", "icon": "💗", "desc": "关系到了要说破的时候。说，还是留在朋友位？", "cond": func(s): return JUNIOR_PLUS.has(s.stageId), "choices": [
+		{"id": "love_confess", "label": "说出口", "desc": "心情 +15、压力 +6、羁绊 +2", "fx": {"mood": 15.0, "stress": 6.0, "classBond": 2.0}, "chainEnd": true},
+		{"id": "love_keep", "label": "留在朋友位", "desc": "思考 +4、心情 -3、压力 -4", "fx": {"think": 4.0, "mood": -3.0, "stress": -4.0}, "chainEnd": true}
+	]},
+	# —— 竞赛线后续 ——
+	{"id": "contestPrep", "name": "备赛冲刺", "icon": "📚", "desc": "初赛在即：一天两套题还是按课表走？", "cond": func(s): return level_of_exp(_or(s.exp.get("math"), 0.0)) >= 4.0, "choices": [
+		{"id": "cp_hard", "label": "一天两套题", "desc": "数学 ×1.2、体力 -6、压力 +5", "fx": {"mathExpMult": 1.2, "stamina": -6.0, "stress": 5.0}, "chainNext": "contestFinal"},
+		{"id": "cp_calm", "label": "按课表走", "desc": "压力 -3、思考 +2", "fx": {"stress": -3.0, "think": 2.0}, "chainNext": "contestFinal"}
+	]},
+	{"id": "contestFinal", "name": "决赛日", "icon": "🥇", "desc": "走进考场前，最后看一眼错题本。", "cond": func(s): return true, "choices": [
+		{"id": "cf_win", "label": "放手一搏", "desc": "思考 +5、积分 +30、压力 +8", "fx": {"think": 5.0, "sp": 30.0, "stress": 8.0}, "chainEnd": true},
+		{"id": "cf_steady", "label": "稳字当头", "desc": "思考 +3、心情 +5", "fx": {"think": 3.0, "mood": 5.0}, "chainEnd": true}
+	]},
+	# —— 班长线后续 ——
+	{"id": "monitorServe", "name": "班务第一周", "icon": "📋", "desc": "收作业、出板报、协调值日——忙得过来吗？", "cond": func(s): return JUNIOR_PLUS.has(s.stageId), "choices": [
+		{"id": "ms_allin", "label": "事事亲力", "desc": "羁绊 +2、体力 -5、效率 -3", "fx": {"classBond": 2.0, "stamina": -5.0, "eff": -3.0}, "chainNext": "monitorTalk"},
+		{"id": "ms_delegate", "label": "学会分工", "desc": "羁绊 +1、思考 +3", "fx": {"classBond": 1.0, "think": 3.0}, "chainNext": "monitorTalk"}
+	]},
+	{"id": "monitorTalk", "name": "办公室谈心", "icon": "🫖", "desc": "班主任说：当班长，是耽误你，还是成全你？", "cond": func(s): return true, "choices": [
+		{"id": "mt_keep", "label": "继续干", "desc": "羁绊 +1、心情 +8、压力 +4", "fx": {"classBond": 1.0, "mood": 8.0, "stress": 4.0}, "chainEnd": true},
+		{"id": "mt_quit", "label": "让贤", "desc": "压力 -6、思考 +2、心情 -2", "fx": {"stress": -6.0, "think": 2.0, "mood": -2.0}, "chainEnd": true}
+	]},
+]
+
+
+
+
+
+# id、标题、图标、情境、两项选择、性格反应主题。
+const EXTRA_EVENT_SCENES := [
+	["stationeryStall", "校门口的文具摊", "✏️", "新到的自动铅笔只剩一支，同桌也看中了。", ["让给同桌", {"classBond": 1}], ["用旧的就好", {"sp": 4}], "people"],
+	["libraryStamp", "借书卡最后一格", "📚", "本月只剩一次借书机会，小说和练习册只能挑一本。", ["借小说", {"mood": 5}], ["借练习册", {"think": 2}], "study"],
+	["busLastSeat", "末班车的空位", "🚌", "车上只剩一个座位，站一天的脚已经有点酸。", ["坐下歇一会", {"stamina": 4}], ["请更累的人坐", {"mood": 3, "stamina": -1}], "people"],
+	["deskPlant", "窗台上的绿豆芽", "🌱", "自然课剩下几颗绿豆。你想看看它们能长多高。", ["带回家种", {"mood": 4}], ["画进观察本", {"think": 2}], "creative"],
+	["cassetteRepair", "卡带卷进去了", "📼", "随身听突然不响了，磁带缠在转轴上。", ["用铅笔慢慢卷", {"think": 2, "stress": -1}], ["借同桌的听", {"classBond": 1}], "creative"],
+	["canteenChange", "饭卡余额不够", "🍜", "阿姨已经把面盛好。后面的同学掏出了一枚硬币。", ["接受并约好还钱", {"classBond": 1, "sp": -2}], ["换一小碗", {"stamina": -2, "sp": 2}], "people"],
+	["chalkDust", "黑板上的另一种解法", "🧮", "课后还有一道题没擦，老师的解法和你的不一样。", ["留一会儿推推看", {"think": 3, "stamina": -2}], ["抄下来明天再试", {"stress": -2}], "study"],
+	["kiteWind", "操场起风了", "🪁", "运动会散场，有人翻出一只折好的纸风筝。", ["一起放一回", {"mood": 5, "stamina": -2}], ["坐台阶上看", {"stress": -3}], "creative"],
+	["raincoatHook", "走廊滴答响", "☔", "雨衣把过道滴湿了。值日生找不到拖把。", ["一起擦干", {"classBond": 1, "stamina": -1}], ["提醒大家绕开", {"mood": 2}], "people"],
+	["filmPhoto", "胶卷还剩一张", "📷", "春游结束，班里的傻瓜相机只剩最后一张。", ["拍全班背影", {"classBond": 1}], ["把镜头转向山顶", {"mood": 5}], "creative"],
+	["bookCover", "包书皮的下午", "📕", "发了新课本，剩下的旧挂历刚好够包两本。", ["分给同桌一张", {"classBond": 1}], ["自己画张封面", {"mood": 4}], "creative"],
+	["payphoneQueue", "公用电话排长队", "☎️", "零钱只够打一次，你还得告诉家里今天晚点回来。", ["排队打完再走", {"stress": -3}], ["托邻居捎个口信", {"classBond": 1}], "people"],
+	["bellOff", "铃声慢了一分钟", "🔔", "墙上的钟比走廊铃声快一点，你以为已经迟到。", ["进门先稳一稳", {"stress": -2}], ["帮值日生对一下钟", {"think": 2}], "study"],
+	["comicLend", "借出去的漫画", "📚", "一直没还的漫画回来了，末页夹着一张手绘书签。", ["回赠一张书签", {"classBond": 1}], ["趁课间重看结尾", {"mood": 4}], "creative"],
+	["pencilBox", "铁笔盒掉下桌", "🖊️", "考试前，笔盒带着所有笔哗啦一声掉在地上。", ["慢慢捡齐", {"stress": -2}], ["借一支先用", {"classBond": 1}], "study"],
+]
+
+const SHORT_CHAIN_ENDINGS := [
+	["blackboardDuty", ["blackboardShow", "板报终于完成了", "🖌️", "上一周答应画的板报引来隔壁班围观，署名处还空着。", ["写上所有人的名字", {"classBond": 2}], ["留下画室的小印章", {"mood": 6}], "creative"]],
+	["studyGroup", ["studyGroupReview", "自习搭档来复盘", "📚", "上次组队留下了一道谁都没解出的题。今天有人带来第二种解法。", ["轮流讲给对方听", {"think": 3, "classBond": 1}], ["把不同解法抄进本子", {"think": 4}], "study"]],
+	["hallwayNotice", ["hallwayBroadcast", "广播第一次开麦", "📻", "试音过了。录好的片头被临时换掉，只剩一张空白提词卡。", ["讲一件真正想讲的事", {"mood": 6}], ["念完新闻稳稳下台", {"stress": -4}], "creative"]],
+	["momCall", ["momLetter", "包裹里多了一封信", "✉️", "上周那通电话之后，家里寄来吃的和一张没催分数的便条。", ["寄回一张近照", {"classBond": 1, "mood": 4}], ["把便条夹在课本里", {"stress": -4}], "people"]],
+	["basketballPick", ["basketballRematch", "他们约你再打一场", "🏀", "一起打过的球友还记得你的传球。这回有人提议换个位置试试。", ["上场带新人", {"classBond": 2, "stamina": -3}], ["在场边替他们加油", {"mood": 6}], "people"]],
+]
 
 
 # ============ V10.2 R1：家庭/社会物品获得链 ============
@@ -2148,11 +2319,23 @@ func era_mark(state: Dictionary, flag: String) -> void:
 
 # ============ 周事件 / 日常盘面 ============
 func _week_cond_met(ev: Dictionary, state: Dictionary) -> bool:
+	var flag := str(ev.get("once", ""))
+	if not flag.is_empty() and era_once(state, flag):
+		return false
 	var c = ev.get("cond")
-	return true if c == null else (true if c.call(state) else false)
+	return not (c is Callable) or bool(c.call(state))
 
 
 func pick_week_event(state: Dictionary, rng: Callable):
+	# 每周最多续一条；未抽中则保留进度。后续步不会混入普通事件池。
+	var chains: Dictionary = state.get("activeChains", {}) if state.get("activeChains") is Dictionary else {}
+	for chain_id in EVENT_CHAINS:
+		var step: Dictionary = CHAIN_EVENTS.get(str(chains.get(chain_id, "")), {})
+		if step.is_empty() or not _week_cond_met(step, state):
+			continue
+		if float(rng.call()) < 0.9:
+			return step
+		break
 	var all_neg := NEG_WEEK_EVENTS.duplicate()
 	for e in EXTRA_NEG_EVENTS:
 		all_neg.append(e)
@@ -2174,6 +2357,48 @@ func pick_week_event(state: Dictionary, rng: Callable):
 			era_mark(state, str(picked.get("once")))
 		return picked
 	return null
+
+
+const EVENT_REACTIONS := {
+	"nerd": ["你想先弄明白来龙去脉。", "你开始在心里推演每种做法。", "你想知道作品是怎么做出来的。"],
+	"sunny": ["你庆幸这件事不用独自面对。", "你打算先透口气，再回来想。", "你已经想找朋友一起试试。"],
+	"balanced": ["你想帮忙，也想给自己留点时间。", "你想先做一小步，不打乱今天的节奏。", "你想试试看，但不必样样都接。"],
+	"talent": ["你想用自己擅长的方式帮忙。", "你想把这次机会变成一项拿手本领。", "你想趁机试试练了很久的技巧。"],
+	"arts": ["你更在意那句没说出口的话。", "你记住的先是当时的气氛。", "你忍不住想把这一幕记下来。"],
+	"doer": ["你决定先做一件能帮上忙的事。", "你想立刻动手试一次。", "你想先做个小样，再决定下一步。"],
+}
+
+
+func weekly_choice_event(state: Dictionary, ev: Dictionary, options: Array) -> Dictionary:
+	var id := str(ev.id)
+	var topic := str(ev.get("react", ""))
+	if topic.is_empty():
+		topic = "study" if id in EVENT_CHAINS.contestEv else ("creative" if id in ["mp3Share", "artFest", "hallwayNotice", "blackboardDuty"] else "people")
+	var topic_idx: int = {"people": 0, "study": 1, "creative": 2}.get(topic, 0)
+	var text := str(ev.get("desc", ""))
+	var personalities := get_personalities(state)
+	if not personalities.is_empty():
+		var person: Dictionary = personalities[(int(state.get("round", 1)) - 1) % personalities.size()]
+		text += "
+%s：%s" % [person.name, EVENT_REACTIONS[person.id][topic_idx]]
+	return {"type": "choice", "id": id, "title": str(ev.get("name", id)), "text": text, "options": options}
+
+
+func _record_chain_choice(state: Dictionary, event_id: String, option: Dictionary) -> void:
+	for root in EVENT_CHAINS:
+		if not (EVENT_CHAINS[root] as Array).has(event_id):
+			continue
+		var active: Dictionary = state.get("activeChains") if state.get("activeChains") is Dictionary else {}
+		var next := str(option.get("chainNext", ""))
+		if CHAIN_EVENTS.has(next) and (EVENT_CHAINS[root] as Array).has(next):
+			active[root] = next
+		else:
+			active.erase(root)
+			var outcomes: Dictionary = state.get("chainOutcomes") if state.get("chainOutcomes") is Dictionary else {}
+			outcomes[root] = str(option.id)
+			state.chainOutcomes = outcomes
+		state.activeChains = active
+		return
 
 
 func build_week_course_pool(state: Dictionary, rng: Callable) -> Array:
@@ -2437,6 +2662,8 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 	state.roundNotes = []
 	# 周随机事件（负面条件事件优先）
 	state.weekEvent = null
+	state.weekChoice = null
+	state.pendingChoiceOptions = null
 	# V12 R12-1 透支暗线：burnout≥4 一次性前世闪回卡；≥7 一次性住院周
 	if float(_or0(state.get("burnout"))) >= 4.0 and not era_once(state, "flashback"): # B21 排查：原 if false 潜伏雷——burnout≥4 时两侧分叉（现与 web 同构）
 		era_mark(state, "flashback")
@@ -2464,7 +2691,8 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 		era_mark(state, "arc1")
 		for e2 in EXTRA_WEEK_EVENTS:
 			if str(e2.get("id")) == "noteLend":
-				state.weekEvent = e2
+				if not (ev is Dictionary and ev.get("choices") is Array):
+					state.weekEvent = e2
 				break
 		state.roundNotes.append({"type": "event", "text": "📒 关系弧·第 1 拍：" + mate0 + " 借走了你的笔记（羁绊 +1）", "tone": "hobby"})
 		state.counters.classBond = float(_or0(state.counters.get("classBond"))) + 1.0
@@ -2472,14 +2700,16 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 		era_mark(state, "arc2")
 		for e2 in EXTRA_WEEK_EVENTS:
 			if str(e2.get("id")) == "dutyTogether":
-				state.weekEvent = e2
+				if not (ev is Dictionary and ev.get("choices") is Array):
+					state.weekEvent = e2
 				break
 		state.roundNotes.append({"type": "event", "text": "🧹 关系弧·第 2 拍：和 " + mate0 + " 一起值日（羁绊 +1）", "tone": "hobby"})
 		state.counters.classBond = float(_or0(state.counters.get("classBond"))) + 1.0
 		state.bondEventToday = true # 批 2 §15.2.3：羁绊事件次日状态格「暖」输入
 	if str(state.stageId) == "senior_y3" and int(state.round) >= int(_or0(state.get("maxRound"))) and not era_once(state, "arc3"):
 		era_mark(state, "arc3")
-		state.weekEvent = {"id": "gradMem", "name": "毕业纪念", "icon": "🎓", "desc": "关系弧·终拍"}
+		if not (ev is Dictionary and ev.get("choices") is Array):
+			state.weekEvent = {"id": "gradMem", "name": "毕业纪念", "icon": "🎓", "desc": "关系弧·终拍"}
 		state.roundNotes.append({"type": "event", "text": "🎓 关系弧·终拍：毕业前夜，" + mate2 + " 在你的同学录上写下「下一世也做同学」（羁绊 +1、心情 +10）", "tone": "hobby"})
 		state.counters.classBond = float(_or0(state.counters.get("classBond"))) + 1.0
 		state.bondEventToday = true # 批 2 §15.2.3：羁绊事件次日状态格「暖」输入
@@ -2494,7 +2724,7 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 	if ev != null and ev.get("choices") is Array:
 		state.weekChoice = {"evId": ev_id, "chosen": null}
 		state.pendingChoiceOptions = {"id": ev_id, "options": ev.choices}
-		events.append({"type": "choice", "id": ev_id, "title": ev.name, "text": str(ev.get("desc", "")) + "（本周内选择；未选默认第一项）", "options": ev.choices})
+		events.append(weekly_choice_event(state, ev, ev.choices))
 	var feat := school_feature(state)
 	var base_course_n: float = 6.0 + _or0(feat.get("courseBonus"))
 	var course_n := base_course_n - 1.0 if (ev_id == "sick" or ev_id == "activity" or ev_id == "phone") else base_course_n
@@ -2688,6 +2918,7 @@ func setup_week(state: Dictionary, rng: Callable) -> Array:
 	state.quest = state.get("quest")
 	for e in draw_quest_offer(state, rng):
 		events.append(e)
+	_schedule_interest_class(state)
 	_absorb_pass(state, rng, events) # 批 2 §15.2.4A：周一惯性卡落空白格（配比段已含冲动内联）
 	_day_reactions(state) # 批 2 T2.7：日级同线反应
 	state.spin = _or0(state.get("spin")) + 1.0
@@ -2874,7 +3105,7 @@ func _zone_relayout(state: Dictionary, events: Array, note_start: int) -> void:
 	var pinned := {}
 	for i in range(25):
 		var c: Dictionary = state.board[i]
-		if STATE_CELL_IDX.has(i) or locked.has(i):
+		if STATE_CELL_IDX.has(i) or locked.has(i) or c.kind == "interest":
 			pinned[i] = true
 		elif str(c.get("kind")) == "behavior" and c.get("behavior") != null and not str(c.behavior.get("uid", "")).begins_with("s"):
 			pinned[i] = true   # 玩家池行为卡：布局成果，不动
@@ -2987,7 +3218,7 @@ func _zone_relayout(state: Dictionary, events: Array, note_start: int) -> void:
 			ed.cellIdx = int(move_map.get(int(ed.cellIdx), int(ed.cellIdx)))
 
 
-func spin_extra_board(state: Dictionary, rng: Callable) -> void:
+func spin_extra_board(state: Dictionary, rng: Callable, keep_interest := false) -> void:
 	var order: Array = shuffle(range(25), rng)
 	var course_n: float = 0.0
 	for i in range(25):
@@ -2997,8 +3228,8 @@ func spin_extra_board(state: Dictionary, rng: Callable) -> void:
 	for k in range(25):
 		var idx: int = order[k]
 		var cell: Dictionary = state.board[idx]
-		if cell.kind == "course":
-			continue # 一周定的课，驻留
+		if cell.kind == "course" or (keep_interest and cell.kind == "interest"):
+			continue # 课表周驻留，兴趣课当天加转不动
 		if cell.kind == "blank":
 			continue # 批 2：空白格驻留（吸收卡附着其上；日间重分布由 _blank_repass 专管——加转不碰空白/惯性卡）
 		if cell.kind == "behavior" and cell.get("behavior") != null and not str(cell.behavior.uid).begins_with("s"):
@@ -3409,7 +3640,7 @@ func _describe_daily_behavior_inner(state: Dictionary, b: Dictionary) -> Diction
 	return {"text": "%s %s·F" % [str(def.get("icon", "")), str(def.get("name", ""))], "tone": "gain" if def.get("positive") else "bad"}
 
 # ============ 日常结算（纯函数） ============
-func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
+func compute_daily(state: Dictionary, share: float = 1.0, record_playback: bool = false) -> Dictionary:
 	## V12 日循环：share=天结摊派系数（(1/weekDays)×WEEK_SCALE≈0.38；默认 1.0=周公式全量，兼容悬停预览/V11 语义）。
 	## 守恒原则（§7.2）：乘区系数（邻接/方法 mult/习惯 expAll/事件倍率）数值不动；经验/flat/状态/思考/积分按 share 摊派。
 	## share==1.0 时输出与 V11 周公式逐位相等（D3 铁证的「单周」侧）。
@@ -3559,6 +3790,21 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 		else:
 			neg_placed_count += 1.0
 	var cell_info := {}
+	var day_steps := {}
+	var stat_edges: Array = []
+	# 同一来源合并目标；一张卡可有正、负两种效果，分两拍显示。
+	var record_edge := func(source: int, target: int, effect: String, delta: float) -> void:
+		if is_zero_approx(delta):
+			return
+		var positive := delta > 0.0
+		var key := source * 2 + (0 if positive else 1)
+		if not day_steps.has(key):
+			var def: Dictionary = BEHAVIORS[by_cell[source].id]
+			day_steps[key] = {"kind": "behavior", "idx": source, "name": def.name, "icon": def.icon, "positive": positive, "statOnly": true, "targets": []}
+		var tag := "思考" if effect == "thinking" else ("心情" if effect == "mood" else "知识")
+		if effect == "knowledge":
+			day_steps[key].statOnly = false
+		day_steps[key].targets.append({"idx": target, "effect": effect, "tag": ("+" if positive else "−") + tag, "positive": positive})
 	# V14 v2：方法出盘——佩戴中的方法即全局生效（原四角槽邻接判定废除）
 	var has_method_at := func(_idx: int, id: String) -> bool:
 		return v2_method_equipped(state, id)
@@ -3633,6 +3879,8 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 					d_stat.mood += 1.0
 					agg.pe.roughBonus += 1.0
 					rough += 1
+					if record_playback:
+						stat_edges.append([n, idx, "mood", 1.0])
 			cell_info[idx] = {
 				"title": "⚽ 体育课：体力 +2，压力 -1",
 				"text": ("邻接：%s → 打闹额外心情 +%s" % ["、".join(beh_tags.call(idx, func(b): return b.id == "roughhouse")), str(rough)]) if rough else "邻接课间打闹可额外心情 +1/格",
@@ -3644,10 +3892,12 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 			var mult := 1.0
 			var has_cuo: bool = method_lv(state, "cuotiben") > 0.0   # B37：备用也按 40% 档生效（rate 已并入 cuo_mult）
 			var has_pomo: bool = method_lv(state, "pomodoro") > 0.0
+			var self_edges: Array = []
 			for n in NEIGHBORS[idx]:
 				var b = by_cell.get(n)
 				if b == null:
 					continue
+				var prev_mult := mult
 				if b.id == "listen":
 					mult += 0.3 * float(b.tier)
 				elif b.id == "notes":
@@ -3658,6 +3908,9 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 					mult += 0.2 * float(b.tier)    # B37：课前预习（自习格同吃铺垫）
 				elif b.id == "daydream":
 					mult -= 0.5
+				if record_playback and mult != prev_mult:
+					self_edges.append([n, mult - prev_mult])
+			var raw_mult := mult
 			mult = max(0.0, mult)
 			var m_mult := 1.0
 			var m_parts_zi := false
@@ -3689,6 +3942,9 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 				d_exp[s] += gain
 				agg.self.expBy[s] = _or0(agg.self.expBy.get(s)) + gain
 				per = gain
+			if not self_edges.is_empty() and not active_subjects.is_empty() and not [self_base, tired, exp_mod, m_mult, b_mult, spring, v102_exp_mult, v102_self_mult, sars_mult, share].has(0.0):
+				for edge in self_edges:
+					record_edge.call(int(edge[0]), idx, "knowledge", mult - maxf(0.0, raw_mult - float(edge[1])))
 			if per >= 1.0:
 				exclaim_count += 1.0
 			var tags: Array = beh_tags.call(idx, func(b): return b.id == "listen" or b.id == "notes" or b.id == "daydream")
@@ -3730,10 +3986,13 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 			var flat := 0.0
 			var hw_adj := false    # B37：邻接按时作业（jiaocha/zijiejeshi 挂点）
 			var listen_adj := false  # B37：邻接认真听讲（zhuiwen 挂点）
+			var course_edges: Array = []
 			for n in NEIGHBORS[idx]:
 				var b = by_cell.get(n)
 				if b == null:
 					continue
+				var prev_mult := mult
+				var prev_flat := flat
 				if b.id == "listen":
 					mult += 0.3 * float(b.tier)
 					listen_adj = true
@@ -3755,6 +4014,11 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 				elif b.id == "handup" and course == "math":
 					d_think += float(b.tier) * mind_think_base
 					math_think_gain += float(b.tier)
+					if record_playback:
+						stat_edges.append([n, idx, "thinking", float(b.tier) * mind_think_base])
+				if record_playback and (mult != prev_mult or flat != prev_flat):
+					course_edges.append([n, mult - prev_mult, flat - prev_flat])
+			var raw_mult := mult
 			mult = max(0.0, mult)
 			var method_mult := 1.0
 			var m_parts: Array = []
@@ -3853,6 +4117,11 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 			var gain: float = tile_base * exp_mod * base_mod * method_mult * habit_mult * spring * subj_mult * v102_exp_mult * (v102_chinese_mult if course == "chinese" else 1.0) * sibling_mult * sars_mult
 			d_exp[course] += gain
 			a.exp += gain
+			if not course_edges.is_empty() and not [exp_mod, base_mod, method_mult, habit_mult, spring, subj_mult, v102_exp_mult, sibling_mult, sars_mult, share].has(0.0) and (course != "chinese" or v102_chinese_mult != 0.0):
+				# 仅判断去掉这一项是否改变课时基础；不把整课产出归给单张卡。
+				for edge in course_edges:
+					var without := maxf(0.0, base * maxf(0.0, raw_mult - float(edge[1])) * tired + (flat - float(edge[2])) + method_flat)
+					record_edge.call(int(edge[0]), idx, "knowledge", tile_base - without)
 			if course == "math" and adj_positive_count.call(idx) >= 2:
 				math_boost_tiles += 1.0
 			if (course == "chinese" or course == "english") and adj_lang_acc.call(idx):
@@ -3898,6 +4167,9 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 			d_think += 0.5
 			sp_bonus += 0.3
 		var pdef: Dictionary = PLAY_SYMBOLS[c]
+		if record_playback and not is_zero_approx(exp_mod * share) and c in ["reading", "grind"]:
+			var label := "语文知识" if c == "reading" else "数学、英语知识"
+			day_steps[idx * 2] = {"kind": "course", "idx": idx, "label": "%s → %s" % [str(pdef.name), label], "tone": "gain"}
 		var src := ""
 		var rep = cell.get("replacedBy")
 		if rep is String and rep.begins_with("item:"):
@@ -4338,28 +4610,6 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 	for b in placed:
 		var line := describe_daily_behavior(state, b)
 		if not line.is_empty():
-			# V14 T17：行为→时间投入→学习成绩因果链（与 cellInfo 同源，主行整数；详细乘区仍在 detail）
-			var time_n := 0
-			var exp_delta := 0.0
-			var time_names: Array = []
-			var pidx := int(b.get("placedAt", -1))
-			if pidx >= 0 and pidx < NEIGHBORS.size():
-				for n in NEIGHBORS[pidx]:
-					var nc: Dictionary = state.board[n]
-					if str(nc.get("kind")) != "course":
-						continue
-					var cinfo: Dictionary = cell_info.get(n, {}) if cell_info.get(n) is Dictionary else {}
-					var cval := float(cinfo.get("value", 0.0))
-					if absf(cval) > 0.001:
-						time_n += 1
-						exp_delta += cval
-						if SUBJECTS.has(str(nc.get("content"))):
-							time_names.append(str(SUBJECTS[str(nc.content)].name))
-			var causal := "行为 → 时间投入 %d 格（%s） → 学习成绩经验 %s%d" % [time_n, "、".join(time_names) if not time_names.is_empty() else "无邻接课时", "+" if exp_delta >= 0.0 else "-", abs(int(js_round(exp_delta)))]
-			line.text = str(line.get("text", "")) + "\n" + causal
-			line.causal = causal
-			line.timeCells = time_n
-			line.expDelta = r1(exp_delta)
 			lines.append(line)
 	if hobbies.has("reading"):
 		lines.append({"type": "habit", "text": "📖 爱好·喜爱阅读：思考 +1，脑力 +0.5", "tone": "hobby"})
@@ -4439,6 +4689,20 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 			gains[weak] = r1(weak_before * 1.05)
 			total_exp = r1(total_exp + weak_before * 0.05) # 弱科钩子：下周该科经验 +5%（E9；对总量的增量=原值×0.05）
 
+	var day_playback: Array = []
+	if record_playback:
+		for edge in stat_edges:
+			var effect: String = edge[2]
+			var raw := d_think if effect == "thinking" else float(d_stat[effect])
+			var current := float(state.thinking if effect == "thinking" else state.stats[effect])
+			var after := clampf(r1(current + r1(r1(raw) * share)), 0.0, 100.0)
+			var without := clampf(r1(current + r1(r1(raw - float(edge[3])) * share)), 0.0, 100.0)
+			record_edge.call(int(edge[0]), int(edge[1]), effect, after - without)
+		var sources := day_steps.keys()
+		sources.sort()
+		for key in sources:
+			day_playback.append(day_steps[key])
+
 	var week_event_out = null
 	if state.weekEvent is Dictionary and not state.weekEvent.is_empty():
 		var we: Dictionary = state.weekEvent
@@ -4457,6 +4721,7 @@ func compute_daily(state: Dictionary, share: float = 1.0) -> Dictionary:
 		"negPlacedCount": neg_placed_count, "posNeighborCount": pos_neighbor_count, "engAdjCount": eng_adj_count, "playCells": play_cells,
 		"comboOk": combo_kewai and combo_math,
 		"dayShare": share, # V12：摊派系数随 summary 走（验收 D3/D7 断言锚）
+		"dayPlayback": day_playback,
 	}
 
 
@@ -5607,6 +5872,9 @@ func apply_week_flows(state: Dictionary, summary: Dictionary) -> void:
 				break
 		if wopt2.is_empty() and not (wc_ev2.choices as Array).is_empty():
 			wopt2 = wc_ev2.choices[0]
+		# 托管/旧档没有选项时，和默认奖励共用同一分支，不把故事卡在当前步。
+		if not wopt2.is_empty() and (not (state.get("weekChoice") is Dictionary) or state.weekChoice.get("chosen") == null):
+			_record_chain_choice(state, str(wc_ev2.id), wopt2)
 		var wfx2: Dictionary = wopt2.get("fx") if wopt2.get("fx") is Dictionary else {}
 		if float(_or0(wfx2.get("mood"))):
 			state.stats.mood = clamp(r1(float(state.stats.mood) + float(wfx2.mood)), 0.0, 100.0)
@@ -5740,6 +6008,70 @@ func apply_week_flows(state: Dictionary, summary: Dictionary) -> void:
 		state.roundNotes.append({"type": "prep", "text": "🎒 学习准备度 +%s（%s/%s）：本周无负向行为、压力≤50、心情≥50" % [str(int(state.prep)), str(int(state.prep)), str(int(PREP_MAX))], "tone": "gain"})
 
 
+# V14 T11：连续数日的可解释行为才揭示性格。标签不加减考试分，也不是心理诊断。
+const HIDDEN_TRAITS := {
+	"focused": {"name": "专注型", "days": 5, "hint": "连续五天安排了听讲、笔记或作业，习惯把注意力收回手头的事。"},
+	"curious": {"name": "追问者", "days": 4, "hint": "连续四天举手发言或读课外书，对没弄明白的事情会再问一步。"},
+	"restKeeper": {"name": "节奏守护者", "days": 4, "hint": "连续四天为运动或休息留出位置，懂得恢复也是一天的正事。"},
+	"connector": {"name": "同伴型", "days": 4, "hint": "连续四天在盘面或事件里与人交流，比起独自扛，更愿意找搭档。"},
+	"explorer": {"name": "兴趣探索者", "days": 4, "hint": "连续四天投入爱好或课外阅读，会给课表之外的好奇心留位置。"},
+	"balancedDay": {"name": "平衡安排者", "days": 5, "hint": "连续五天兼顾课业和休息，习惯把两件重要的事都排进日程。"},
+	"hardDriver": {"name": "紧绷的冲刺者", "days": 3, "hint": "连续三天在高压下仍把时间排给学习。很能扛，但也值得给自己留一点余地。"},
+}
+
+
+func _observe_traits(state: Dictionary, events: Array) -> void:
+	var behavior_ids := {}
+	var play_ids := {}
+	for cell in state.board:
+		if cell.get("behavior") is Dictionary:
+			var id := str(cell.behavior.id)
+			behavior_ids[id] = int(behavior_ids.get(id, 0)) + 1
+		if cell.kind == "play" or cell.kind == "interest":
+			play_ids[str(cell.content) if cell.kind == "play" else "hobbyact"] = true
+	var study := int(behavior_ids.get("listen", 0)) + int(behavior_ids.get("notes", 0)) + int(behavior_ids.get("homework", 0))
+	var rest: bool = behavior_ids.has("sleep") or play_ids.has("sports") or state.get("dayKind") == "rest"
+	var interest: bool = play_ids.has("hobbyact") or play_ids.has("reading")
+	var signals := {
+		"focused": study >= 3,
+		"curious": behavior_ids.has("handup") or play_ids.has("reading"),
+		"restKeeper": rest,
+		"connector": behavior_ids.has("chatBeh") or state.get("bondEventToday", false) == true,
+		"explorer": interest,
+		"balancedDay": study >= 2 and rest,
+		"hardDriver": study >= 3 and not rest and float(state.stats.stress) >= 70.0,
+	}
+	var progress: Dictionary = state.get("traitProgress") if state.get("traitProgress") is Dictionary else {}
+	var found: Array = state.get("hiddenTraits") if state.get("hiddenTraits") is Array else []
+	for id in HIDDEN_TRAITS:
+		if found.has(id):
+			continue
+		progress[id] = int(progress.get(id, 0)) + 1 if signals[id] else 0
+		var trait_def: Dictionary = HIDDEN_TRAITS[id]
+		if int(progress[id]) >= int(trait_def.days):
+			found.append(id)
+			events.append({"type": "traitDiscovered", "id": id, "text": "🪞 自我发现 · %s：%s" % [trait_def.name, trait_def.hint]})
+	state.traitProgress = progress
+	state.hiddenTraits = found
+
+
+func trait_names(ids: Array) -> String:
+	var names := PackedStringArray()
+	for id in ids:
+		if HIDDEN_TRAITS.has(id):
+			names.append(str(HIDDEN_TRAITS[id].name))
+	return "、".join(names)
+
+
+func _knowledge_delta(before: Dictionary, after: Dictionary) -> Dictionary:
+	var gains := {}
+	for subject in SUBJECT_IDS:
+		var delta := r1(float(after[subject]) - float(before[subject]))
+		if delta != 0.0:
+			gains[subject] = delta
+	return gains
+
+
 ## 天结算（每天 1 次；share=(1/weekDays)×WEEK_SCALE≈0.38——D3/D7 断言主体；天结纯读不算 rng，考试日判卷除外）
 func settle_day(state: Dictionary, rng: Callable) -> Dictionary:
 	if state.settled:
@@ -5751,12 +6083,16 @@ func settle_day(state: Dictionary, rng: Callable) -> Dictionary:
 	var lco: Dictionary = state.get("pendingChoiceOptions") if state.get("pendingChoiceOptions") is Dictionary else {}
 	if str(lco.get("id", "")) == "linkPick" and (lco.get("options") is Array) and not (lco.options as Array).is_empty():
 		apply_choice(state, str((lco.options as Array)[0].id))
-	var summary := compute_daily(state, daily_share_of(state))
+	var summary := compute_daily(state, daily_share_of(state), true)
+	var before: Dictionary = state.exp.duplicate()
 	apply_daily_day(state, summary)
 	week_accumulate(state, summary)
 	var kind := str(state.get("dayKind", ""))
+	summary.examKnowledgeGains = {}
 	if kind == "monthly" or kind == "final" or kind == "placement":
+		var before_judge: Dictionary = state.exp.duplicate()
 		_exam_day_judge(state, rng, events) # 考试日：判卷+学力快照+排名反馈+弱科标记（抽题走注入 rng）
+		summary.examKnowledgeGains = _knowledge_delta(before_judge, state.exp)
 	if kind == "rest":
 		state.stats.stamina = clamp(r1(float(state.stats.stamina) + 5.0), 0.0, 100.0) # 周日喘息日恢复（§15.8.5）
 		state.stats.stress = clamp(r1(float(state.stats.stress) - 3.0), 0.0, 100.0)
@@ -5770,6 +6106,8 @@ func settle_day(state: Dictionary, rng: Callable) -> Dictionary:
 		summary.statDelta.mood = r1(float(_or0(summary.statDelta.get("mood"))) - 1.0)
 		state.weekAccum.negPlacedCount = float(_or0(state.weekAccum.get("negPlacedCount"))) + 1.0
 		state.roundNotes.append({"type": "impulse", "text": "⚡ 冲动压了一天（心情 -1）", "tone": "bad"})
+	_settle_interest_class(state, summary)
+	_observe_traits(state, events)
 	# V12 批 2 §15.2.3：昨日快照写入（明日状态格零 rng 映射输入——期待感 #6 前后日耦合）
 	var grace_end: float = 0.0
 	var ifx_end = state.get("impulseFx")
@@ -5782,8 +6120,9 @@ func settle_day(state: Dictionary, rng: Callable) -> Dictionary:
 	state.absorbMovesThisDay = 0.0
 	state.stateCellKind = null
 	state.counters.daySettles = float(_or0(state.counters.get("daySettles"))) + 1.0 # 探针/成就钩子（§9.1）
+	summary.knowledgeGains = _knowledge_delta(before, state.exp)
 	state.lastSummary = summary
-	state.lastSteps = null # 天结轻放：不做 25 格逐格演出（settle_steps=周结演出数据，§11.3 天结 ≤3 行）
+	state.lastSteps = null # 日结盘面使用本次实算记录；lastSteps 仍留给周结。
 	state.settled = true
 	# 系统副本（gen/long uid "s"）天结即弃不回池（D7）：次日日摇重摇覆盖，uid 不复用
 	var day_lines: Array = ((summary.get("lines") as Array) if summary.get("lines") is Array else []).slice(0, 3)
@@ -5838,7 +6177,11 @@ func psych_profile_lines(state: Dictionary) -> Array:
 			"这周节奏不错：保持住，把好状态攒成习惯。",
 			"状态在线：可以试着冲一档更高的目标。"]))])
 	var out: Array = []
-	out.append({"type": "psych", "text": "🪞 心理侧写 · 「%s」" % str(state.get("selfId", "")), "tone": "hobby"})
+	var traits := trait_names(state.get("hiddenTraits", []))
+	var identity := str(state.get("selfId", ""))
+	if not traits.is_empty():
+		identity += " · " + traits
+	out.append({"type": "psych", "text": "🪞 心理侧写 · 「%s」" % identity, "tone": "hobby"})
 	for i in range(mini(2, finds.size())):
 		out.append({"type": "psych", "text": str(finds[i]), "tone": "hobby"})
 	return out
@@ -6037,9 +6380,55 @@ func settle_round(state: Dictionary, rng: Callable) -> Dictionary:
 	return {"ok": false, "error": "当前阶段无法结算"}
 
 
+# 拉杆天结后按休息 / 学业 / 人际三类各抽一张；效果仅应用一次，作为明天的起点。
+const DAY_PLAN_OPTIONS := [
+	[["早点睡", "体力 +4、压力 -2", {"stamina": 4, "stress": -2}], ["散步再回家", "心情 +3、压力 -3", {"mood": 3, "stress": -3}]],
+	[["订正一道错题", "思考 +2、体力 -1", {"think": 2, "stamina": -1}], ["先做明天的提纲", "效率 +3、压力 +1", {"efficiency": 3, "stress": 1}]],
+	[["找同桌聊一聊", "心情 +3、羁绊 +1", {"mood": 3, "classBond": 1}], ["给朋友回一封信", "幸福感 +2、羁绊 +1", {"happiness": 2, "classBond": 1}]],
+]
+
+
+func make_day_plan(state: Dictionary, rng: Callable) -> Dictionary:
+	if state.get("settled") != true or state.get("phase") != "daily" or state.get("pendingChoiceOptions") is Dictionary:
+		return {}
+	var options: Array = []
+	for i in range(DAY_PLAN_OPTIONS.size()):
+		var group: Array = DAY_PLAN_OPTIONS[i]
+		var n := mini(group.size() - 1, floori(float(rng.call()) * group.size()))
+		var option: Array = group[n]
+		options.append({"id": "day_%d_%d" % [i, n], "label": option[0], "desc": option[1], "fx": option[2]})
+	state.pendingChoiceOptions = {"id": "dayPlan", "options": options}
+	return day_plan_event(options)
+
+
+func day_plan_event(options: Array) -> Dictionary:
+	return {"type": "choice", "id": "dayPlan", "title": "明天怎么开始？", "text": "今天已结算。选一张安排卡，带着它进入下一天。", "options": options}
+
+
+func _apply_day_plan(state: Dictionary, option: Dictionary) -> void:
+	var effects: Dictionary = option.fx
+	var snap: Dictionary = state.get("prevDaySnap") if state.get("prevDaySnap") is Dictionary else {}
+	for key in effects:
+		var delta := float(effects[key])
+		if key in STAT_KEYS:
+			state.stats[key] = clampf(r1(float(state.stats[key]) + delta), 0.0, 100.0)
+			if snap.has(key):
+				snap[key] = state.stats[key]
+		elif key == "classBond":
+			state.counters.classBond = _or0(state.counters.get("classBond")) + delta
+			snap.unionBond = 1.0
+		elif key in ["think", "happiness"]:
+			var field := "thinking" if key == "think" else "happiness"
+			state[field] = clampf(r1(float(state.get(field, 50.0 if key == "happiness" else 0.0)) + delta), 0.0, 100.0)
+	state.prevDaySnap = snap
+
+
 func next_round(state: Dictionary, rng: Callable) -> Dictionary:
 	if not state.settled:
 		return {"ok": false, "error": "请先结算本周"}
+	var pending: Variant = state.get("pendingChoiceOptions")
+	if pending is Dictionary and pending.get("id") == "dayPlan":
+		return {"ok": false, "error": "请先选择明天的安排"}
 	return advance(state, rng)
 
 
@@ -6506,7 +6895,7 @@ func reroll_board(state: Dictionary, rng: Callable) -> Dictionary:
 	if state.phase == "daily":
 		# B36/V11 M1：加转=内容物重摇（课表+玩家行为驻留），不再全盘重摆/重抽课表；
 		# 手牌无涉（B27 随机落位制无手牌），不调 reclaim_hand。
-		spin_extra_board(state, rng)
+		spin_extra_board(state, rng, true)
 		state.spin = _or0(state.get("spin")) + 1.0
 		state.counters.spinCount = float(_or0(state.counters.get("spinCount"))) + 1.0
 		events.append({"type": "reroll"})
@@ -6565,7 +6954,6 @@ func _check_link_pick(state: Dictionary, events: Array) -> void:
 	# B37 D0：本周已达成配方 → 第 4 候选「配方深化」（选了给配方 fx ×1.5 当周强化；不稀释三选一框架）
 	if state.get("recipeFx") is Dictionary and not (state.recipeFx as Dictionary).is_empty():
 		options.append({"id": "recipeDeepen", "label": "配方深化", "desc": "本周达成配方强化：配方效果 ×1.5（当周）"})
-	state.weekChoice = {"evId": "linkPick", "chosen": null}
 	state.pendingChoiceOptions = {"id": "linkPick", "options": options}
 	state.linkPickWeekCount = _or0(state.get("linkPickWeekCount")) + 1.0 # 批 2：周 cap 计数
 	state.roundNotes.append({"type": "event", "text": "🔗 盘面联动：内容物组合产生了新机会，选择一项收获", "tone": "hobby"})
@@ -6791,7 +7179,63 @@ func _pay_shop(state: Dictionary, item_id: String, price: float) -> Dictionary:
 	return {"ok": true}
 
 
+# 兴趣班报名后从下周一开始。先腾一格空白，再放惯性卡；不覆盖课表、状态或玩家卡。
+func _schedule_interest_class(state: Dictionary) -> void:
+	var id := str(state.get("interestClass", ""))
+	if not INTEREST_CLASSES.has(id):
+		return
+	for idx in ZONE_TIME_SLOTS + ZONE_OTHER_SLOTS:
+		var cell: Dictionary = state.board[idx]
+		if cell.kind != "blank" or cell.get("absorb") != null:
+			continue
+		cell.kind = "interest"
+		cell.content = id
+		return
+
+
+func _settle_interest_class(state: Dictionary, summary: Dictionary) -> void:
+	var skills: Dictionary = state.get("interestSkills") if state.get("interestSkills") is Dictionary else {}
+	for cell in state.board:
+		var id := str(cell.get("content", ""))
+		if cell.kind != "interest" or not INTEREST_CLASSES.has(id):
+			continue
+		var def: Dictionary = INTEREST_CLASSES[id]
+		var before := int(skills.get(id, 0))
+		skills[id] = mini(INTEREST_SKILL_CAP, before + 1)
+		state.interestSkills = skills
+		var mood_before := float(state.stats.mood)
+		state.stats.mood = minf(100.0, r1(mood_before + 2.0))
+		summary.statDelta.mood = r1(float(summary.statDelta.get("mood", 0.0)) + float(state.stats.mood) - mood_before)
+		state.happiness = minf(100.0, r1(float(state.get("happiness", 50.0)) + 1.0))
+		state.values.freedom = minf(100.0, r1(float(state.values.freedom) + 1.0))
+		var text := "%s %s：熟练度 %d/%d · 心情 +%s" % [def.icon, def.name, skills[id], INTEREST_SKILL_CAP, fmt_i(float(state.stats.mood) - mood_before)]
+		if before < INTEREST_HOBBY_GATE and int(skills[id]) >= INTEREST_HOBBY_GATE and not state.hobbies.has(def.hobby):
+			state.hobbies.append(def.hobby)
+			text += " · 养成新爱好"
+		summary.lines.push_front({"type": "interest", "text": text, "tone": "hobby"})
+		return
+
+
+func _choose_interest_class(state: Dictionary, id: String) -> Dictionary:
+	var shop: Dictionary = state.get("shop") if state.get("shop") is Dictionary else {}
+	if not shop.get("open", false) or state.get("phase") != "daily":
+		return {"ok": false, "error": "教学日可在商城报名兴趣班"}
+	if state.get("interestClass") == id:
+		return {"ok": false, "error": "这门兴趣班已排入计划"}
+	var skills: Dictionary = state.get("interestSkills") if state.get("interestSkills") is Dictionary else {}
+	if not skills.has(id):
+		var pay := _pay_shop(state, id, float(INTEREST_CLASSES[id].price))
+		if not pay.ok:
+			return pay
+		skills[id] = 0
+	state.interestSkills = skills
+	state.interestClass = id
+	return {"ok": true, "events": [], "message": "已选「%s」，下周一上课" % str(INTEREST_CLASSES[id].name)}
+
+
 func buy_item(state: Dictionary, item_id: String) -> Dictionary:
+	if INTEREST_CLASSES.has(item_id):
+		return _choose_interest_class(state, item_id)
 	# 背包装备
 	if BAG_EQUIPS.has(item_id):
 		var d: Dictionary = BAG_EQUIPS[item_id]
@@ -7369,6 +7813,133 @@ func compute_life_score(state: Dictionary, uni_rank) -> float:
 	return clamp(js_round(uni_w + academic * 0.24 + habit_n * 0.8 + pers_match * 0.1 + (100.0 - neg_penalty) * 0.1 + track_match * 0.05), 0.0, 100.0) # 批 3 clamp 洪峰回调：academic 0.28→0.24、habit 1.5→0.8（B27 1.3→1.5 回调；habit_n 12 通胀主源）
 
 
+func ending_archive(meta: Dictionary) -> Dictionary:
+	var archive := {}
+	for record in meta.get("endings", []) if meta.get("endings") is Array else []:
+		if not (record is Dictionary):
+			continue
+		var id := str(record.get("id", ""))
+		if not ENDINGS.has(id) or id == ULTIMATE_ENDING:
+			continue
+		_add_ending_record(archive, id, record)
+		var base := str(record.get("baseId", ""))
+		if base != id and CORE_ENDINGS.has(base):
+			_add_ending_record(archive, base, record)
+	if core_ending_count(archive) == CORE_ENDINGS.size():
+		var unlock: Dictionary = meta.get("ultimateEnding") if meta.get("ultimateEnding") is Dictionary else {}
+		_add_ending_record(archive, ULTIMATE_ENDING, unlock)
+	return archive
+
+
+func _add_ending_record(archive: Dictionary, id: String, record: Dictionary) -> void:
+	var life := int(record.get("life", 1))
+	var score := int(record.get("score", 0))
+	var stats: Dictionary = archive.get(id, {"times": 0, "first": life, "last": life, "best": score})
+	stats.times = int(stats.times) + 1
+	stats.first = mini(int(stats.first), life)
+	stats.last = maxi(int(stats.last), life)
+	stats.best = maxi(int(stats.best), score)
+	archive[id] = stats
+
+
+func core_ending_count(archive: Dictionary) -> int:
+	var count := 0
+	for id in CORE_ENDINGS:
+		if archive.has(id):
+			count += 1
+	return count
+
+
+func claim_ultimate_ending(meta: Dictionary, life: int, score: int) -> bool:
+	if meta.get("ultimateEnding") is Dictionary or not ending_archive(meta).has(ULTIMATE_ENDING):
+		return false
+	meta.ultimateEnding = {"life": life, "score": score}
+	return true
+
+
+## 先定大类（录取、身心风险等），再从你的具体经历里挑一个尾声，不改录取与总分。
+func ending_variant(state: Dictionary, base: String) -> String:
+	if base not in ["ordinary", "smallJoy", "balanced", "specialty"]:
+		return base
+	var skills: Dictionary = state.get("interestSkills", {})
+	var chains: Dictionary = state.get("chainOutcomes", {})
+	var values: Dictionary = state.get("values", {})
+	var traits: Array = state.get("hiddenTraits", [])
+	for id in ENDING_VARIANTS:
+		var req: Dictionary = ENDING_VARIANTS[id].when
+		if req.has("skill") and int(skills.get(req.skill, 0)) < int(req.min):
+			continue
+		if req.has("chain") and str(chains.get(req.chain, "")) != str(req.choice):
+			continue
+		if req.has("trait") and not traits.has(req.trait):
+			continue
+		if req.has("value") and float(values.get(req.value, 50.0)) < float(req.min):
+			continue
+		if float(state.get("thinking", 0.0)) < float(req.get("thinkingMin", 0.0)):
+			continue
+		if float(state.get("happiness", 50.0)) < float(req.get("happinessMin", 0.0)):
+			continue
+		if float(state.get("luck", 50.0)) < float(req.get("luckMin", 0.0)):
+			continue
+		return id
+	return base
+
+
+# 成长总评与轮回资格分并列展示，旧档和已发许可不因新增分项而改判。
+const LIFE_AXES := {"academic": ["学力", 35], "wellbeing": ["身心", 25], "identity": ["自我认同", 15], "happiness": ["幸福感", 15], "luck": ["幸运", 10]}
+const FINAL_MOMENTS := [
+	["老师借你空教室复习", "academic", 3], ["同学给你留了一张车票", "wellbeing", 3],
+	["旧爱好重新派上用场", "identity", 3], ["终于收到等了很久的回信", "happiness", 4],
+	["临时顺路搭到一趟车", "luck", 4], ["临场少了一页复习提纲", "academic", -2],
+	["末班车比平常早开", "wellbeing", -3], ["计划很久的聚会改期了", "happiness", -3],
+	["报名表要多跑一趟盖章", "luck", -3], ["舞台临时调了你的顺序", "identity", -2],
+]
+
+
+func final_assessment(state: Dictionary, ending: Dictionary, rng: Callable) -> Dictionary:
+	var values: Dictionary = state.get("values", {})
+	var traits: Array = state.get("hiddenTraits", [])
+	var interests: Dictionary = state.get("interestSkills", {})
+	var skill := 0
+	for n in interests.values():
+		skill = maxi(skill, int(n))
+	var identity := maxf(float(values.get("achievement", 50.0)), maxf(float(values.get("freedom", 50.0)), float(values.get("connection", 50.0))))
+	var luck := clampi(int(js_round(float(state.get("luck", 50.0)))), 0, 100)
+	var axes := {
+		"academic": int(ending.get("academic", compute_academic(state))),
+		"wellbeing": clampi(int(js_round((float(state.stats.stamina) + float(state.stats.mood) + 100.0 - float(state.stats.stress)) / 3.0)), 0, 100),
+		"identity": clampi(int(js_round(identity + mini(10, traits.size() * 2) + skill)), 0, 100),
+		"happiness": clampi(int(js_round(float(state.get("happiness", 50.0)))), 0, 100),
+		"luck": luck,
+	}
+	var pool := FINAL_MOMENTS.duplicate()
+	var moments: Array = []
+	for i in range(3):
+		var weights := PackedFloat32Array()
+		var total := 0.0
+		for item in pool:
+			var weight := 0.5 + (float(luck) if int(item[2]) > 0 else 100.0 - luck) / 100.0
+			weights.append(weight)
+			total += weight
+		var pick := float(rng.call()) * total
+		var idx := 0
+		while idx + 1 < pool.size() and pick >= weights[idx]:
+			pick -= weights[idx]
+			idx += 1
+		var moment: Array = pool.pop_at(idx)
+		var axis: String = moment[1]
+		var before: int = axes[axis]
+		axes[axis] = clampi(before + int(moment[2]), 0, 100)
+		moments.append({"title": moment[0], "axis": axis, "delta": int(axes[axis]) - before})
+	var weighted := 0
+	var rows: Array = []
+	for id in LIFE_AXES:
+		var spec: Array = LIFE_AXES[id]
+		weighted += int(axes[id]) * int(spec[1])
+		rows.append({"id": id, "name": spec[0], "weight": spec[1], "score": axes[id]})
+	return {"rows": rows, "moments": moments, "score": int(js_round(weighted / 100.0))}
+
+
 func compute_ending(state: Dictionary, meta) -> Dictionary:
 	var m: Dictionary = meta if meta is Dictionary else {}
 	var r: Dictionary = state.result if state.result is Dictionary else {}
@@ -7422,16 +7993,21 @@ func compute_ending(state: Dictionary, meta) -> Dictionary:
 		id = "balanced"
 	else:
 		id = "ordinary"
+	var base_id := id
+	id = ending_variant(state, id)
 	var def: Dictionary = ENDINGS[id]
 	var track: Array = state.get("track") if state.get("track") is Array else []
 	return {
-		"id": id, "name": def.name, "icon": def.icon, "rank": def.rank, "text": def.text, "art": def.art,
+		"id": id, "baseId": base_id, "art_group": str(def.get("art_group", id)), "name": def.name, "icon": def.icon, "rank": def.rank, "text": def.text, "art": def.art,
 		"sysLine": def.sysLine, "past": def.past, "cond": def.cond,
 		# R7：epilogue 尾声幕数据（纯表现层，零 rng；%d 由渲染层替换下一世代号）
 		"epilogue": def.get("epilogue"),
 		"lifeScore": life_score, "academic": academic, "habitN": habit_n, "negN": neg_n, "mindset": mindset, "burnoutEver": burnout_ever, "uni": _or(uni.get("id"), "none"), "uniName": _or(uni.get("name"), "—"),
 		"nextGap": clamp(100.0 - life_score, 0.0, 100.0),
 		"track": track.duplicate(), "personalities": pers.duplicate(),
+		"interestSkills": (state.get("interestSkills", {}) as Dictionary).duplicate(),
+		"hiddenTraits": (state.get("hiddenTraits", []) as Array).duplicate(),
+		"chainOutcomes": (state.get("chainOutcomes", {}) as Dictionary).duplicate(),
 		"stats": state.stats.duplicate(), "knowledge": get_knowledge(state), "thinking": r1(float(state.thinking)), "logic": r1(_or0(state.get("logic"))),
 	}
 
@@ -7615,9 +8191,14 @@ func apply_choice(state: Dictionary, choice_id: String) -> Dictionary:
 	if not wco.is_empty() and wco.get("options") is Array:
 		for o in wco.options:
 			if str(o.get("id")) == choice_id:
+				if wco.get("id") == "dayPlan":
+					_apply_day_plan(state, o)
+					state.pendingChoiceOptions = null
+					return {"ok": true, "applied": str(o.desc)}
 				if state.get("weekChoice") is Dictionary and (str(state.weekChoice.get("evId")) == str(wco.id) or str(wco.id) == "flashback"):
 					state.weekChoice.chosen = choice_id
 				state.pendingChoiceOptions = null
+				_record_chain_choice(state, str(wco.id), o)
 				return {"ok": true, "applied": str(o.get("desc", o.get("label", "")))}
 
 	if choice_id == "yimo_fail":
@@ -7646,6 +8227,12 @@ func new_life_reset(meta: Dictionary) -> Dictionary:
 	# V10.2 本世局内字段清零（eraFlags 按"一世"语义清空）
 	m.lastTierRank = null
 	m.eraFlags = []
+	m.activeChains = {}
+	m.chainOutcomes = {}
+	m.traitProgress = {}
+	m.interestSkills = {}
+	m.interestClass = ""
+	m.hiddenTraits = []
 	m.burnout = 0.0 # V12 R12-1
 	m.sarsWeeks = 0.0
 	m.weekEventUp = false
@@ -7815,6 +8402,12 @@ func create_run(meta, rng: Callable) -> Dictionary:
 		"absorbMovesThisDay": 0.0, # 批 2 §15.2.4A：惯性卡改位次数（≤2/天）
 		"impulseChoice": null, # 批 2 §15.1.2：冲动卡待应对 {evId, chosen}（天结未应对=压了一天）
 		"impulseStreak": 0.0, # 批 2：连续入手冲动天数（冷却输入）
+		"activeChains": (m.activeChains as Dictionary).duplicate() if m.get("activeChains") is Dictionary else {},
+		"interestClass": str(m.get("interestClass", "")),
+		"interestSkills": (m.interestSkills as Dictionary).duplicate() if m.get("interestSkills") is Dictionary else {},
+		"chainOutcomes": (m.chainOutcomes as Dictionary).duplicate() if m.get("chainOutcomes") is Dictionary else {},
+		"hiddenTraits": (m.hiddenTraits as Array).duplicate() if m.get("hiddenTraits") is Array else [],
+		"traitProgress": (m.traitProgress as Dictionary).duplicate() if m.get("traitProgress") is Dictionary else {},
 		"linkPickWeekCount": 0.0, # 批 2 T2.8：本周 linkPick 候选次数（cap 2）
 		"prevDaySnap": null, # 批 2 §15.2.3：昨日快照 {mood,stamina,stress,unionBond,grace}（状态格零 rng 映射输入）
 		"habitWeeklyState": {}, # 批 2 §15.4：周题型产出状态 {bid: {made, lastDay}}（保底权重）

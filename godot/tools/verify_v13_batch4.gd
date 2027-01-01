@@ -102,7 +102,7 @@ func _finish() -> void:
 
 # ============ §A 映射表静态 ============
 func _a_map_statics() -> void:
-	var ending_keys: Array = G.F.ENDINGS.keys()
+	var ending_keys: Array = G.F.D.endings.endings.keys()
 	ending_keys.sort()
 	var map_ids: Array = ECM.ENDING_IDS.duplicate()
 	map_ids.sort()
@@ -362,6 +362,7 @@ func _d_ending_cards() -> void:
 	# (夹具=真实结局快照改 id:字段全集走真数据,只有映射位断)
 	var ghost: Dictionary = real_e.duplicate(true)
 	ghost["id"] = "no_such_end"
+	ghost.erase("art_group") # 缺图夹具也要去掉有效的复用图
 	G.meta.lastEnding = ghost
 	main._ending_refresh(ending_layer)
 	await process_frame

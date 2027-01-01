@@ -323,5 +323,207 @@
         "methodBeat": "工位上的最后一夜，错题本还摊开在「%s（%s）」的那页。方法没错，错的是没人教你也要给方法留一点睡觉的时间。"
       }
     }
+  },
+  "variants": {
+    "pianoEncore": {
+      "name": "再弹一遍",
+      "art_group": "specialty",
+      "cond": "钢琴熟练度 8",
+      "text": "琴房老师把门钥匙交给你。多年后，你依然会为一首不熟练的曲子，留出整整一个下午。",
+      "when": {
+        "skill": "pianoClass",
+        "min": 8
+      }
+    },
+    "paintWindow": {
+      "name": "窗边的画室",
+      "art_group": "specialty",
+      "cond": "绘画熟练度 8",
+      "text": "第一间画室只有一扇朝北的窗。你用剩下的颜料画出阳光，请路过的人进来坐坐。",
+      "when": {
+        "skill": "paintingClass",
+        "min": 8
+      }
+    },
+    "codeWorkshop": {
+      "name": "周末的小程序",
+      "art_group": "specialty",
+      "cond": "编程熟练度 8",
+      "text": "少年时录入的第一串代码早已丢失。你后来写的小程序，却替爸妈省下了每周一次漫长的排队。",
+      "when": {
+        "skill": "codingClass",
+        "min": 8
+      }
+    },
+    "courtCoach": {
+      "name": "操场上来下一队",
+      "art_group": "specialty",
+      "cond": "篮球熟练度 8",
+      "text": "你没进职业队。可每个周末开场前，总有孩子举着球问你：今天能不能再教一遍传球？",
+      "when": {
+        "skill": "basketballClass",
+        "min": 8
+      }
+    },
+    "smallPress": {
+      "name": "把故事寄出去",
+      "art_group": "specialty",
+      "cond": "写作熟练度 8",
+      "text": "印刷厂来电说书已经装箱。你先挑了一本寄给曾经借你笔记的人，扉页只写了句谢谢。",
+      "when": {
+        "skill": "writingClass",
+        "min": 8
+      }
+    },
+    "letterForever": {
+      "name": "纸条没有扔掉",
+      "art_group": "smallJoy",
+      "cond": "暗恋线：说出口",
+      "text": "你后来搬过好几次家，那张纸条总放在同一个盒子里。你记得的不是答案，而是终于开口的那个下午。",
+      "when": {
+        "chain": "love",
+        "choice": "love_confess"
+      }
+    },
+    "mathClub": {
+      "name": "不用写名字的题",
+      "art_group": "balanced",
+      "cond": "竞赛线：决赛稳字当头",
+      "text": "你带着学生办了一间课后解题室，不挂名次，也不计时。不会的题写上黑板，关门前谁都可以来试一次。",
+      "when": {
+        "chain": "contestEv",
+        "choice": "cf_steady"
+      }
+    },
+    "quietLeader": {
+      "name": "有人愿意接班",
+      "art_group": "balanced",
+      "cond": "班长线：继续干",
+      "text": "离开旧团队那天，你没有留下一摞待办，而是看到有人接过去，重新排了他们自己的时间表。",
+      "when": {
+        "chain": "monitorPick",
+        "choice": "mt_keep"
+      }
+    },
+    "sharedWall": {
+      "name": "墙上的所有名字",
+      "art_group": "smallJoy",
+      "cond": "板报线：写上所有人的名字",
+      "text": "你后来主持过不少展览，每次印名单都会重新数一遍。那个没留下姓名的值日生，你至今还记得。",
+      "when": {
+        "chain": "blackboardDuty",
+        "choice": "blackboardShow_0"
+      }
+    },
+    "secondSolution": {
+      "name": "另一本解法",
+      "art_group": "balanced",
+      "cond": "组队自习线：轮流讲题",
+      "text": "你留下的旧本子有一半是别人写的。新来的同事问你秘诀，你说，先把方法讲给一个愿意质疑你的人。",
+      "when": {
+        "chain": "studyGroup",
+        "choice": "studyGroupReview_0"
+      }
+    },
+    "radioNight": {
+      "name": "晚安，收音机",
+      "art_group": "smallJoy",
+      "cond": "广播站线：讲想讲的事",
+      "text": "很久没有人用旋钮找电台了。节目结束前，你仍然留几秒停顿，像当年把空白的提词卡翻过来那样。",
+      "when": {
+        "chain": "hallwayNotice",
+        "choice": "hallwayBroadcast_0"
+      }
+    },
+    "postcardHome": {
+      "name": "有空就回来",
+      "art_group": "smallJoy",
+      "cond": "家书线：寄回近照",
+      "text": "你在家里的墙上看见那张近照。旁边没有贴奖状，空出来的位置留给还没拍的合影。",
+      "when": {
+        "chain": "momCall",
+        "choice": "momLetter_0"
+      }
+    },
+    "sidelineCheers": {
+      "name": "在场边也算上场",
+      "art_group": "smallJoy",
+      "cond": "球局线：在场边加油",
+      "text": "最后一场球你没上场。记分牌坏了，你在场边报分，直到所有人都能念出队友的名字。",
+      "when": {
+        "chain": "basketballPick",
+        "choice": "basketballRematch_1"
+      }
+    },
+    "gentleRhythm": {
+      "name": "不赶路的日子",
+      "art_group": "smallJoy",
+      "cond": "节奏守护者＋幸福感 80",
+      "text": "公司催你报下一季的计划。你在最上面写下准时回家，下面才开始列工作。",
+      "when": {
+        "trait": "restKeeper",
+        "happinessMin": 80
+      }
+    },
+    "longQuestion": {
+      "name": "问题还没问完",
+      "art_group": "balanced",
+      "cond": "追问者＋思考 75",
+      "text": "毕业时带走的不是奖状，而是一份没问完的问题单。你后来换了几份工作，单子上的问题一直有新的。",
+      "when": {
+        "trait": "curious",
+        "thinkingMin": 75
+      }
+    },
+    "selfClock": {
+      "name": "自己的钟",
+      "art_group": "ordinary",
+      "cond": "自由 80、幸福感 65",
+      "text": "一年前你还会把每个晚上塞满。现在桌上只摆一座钟、两支笔和一封没急着回的邮件。",
+      "when": {
+        "value": "freedom",
+        "min": 80,
+        "happinessMin": 65
+      }
+    },
+    "openDoor": {
+      "name": "门一直开着",
+      "art_group": "smallJoy",
+      "cond": "联结 85、幸福感 65",
+      "text": "朋友来访不用提前写日程。你总留一把椅子在靠门的位置，连窗边的灯也不急着关。",
+      "when": {
+        "value": "connection",
+        "min": 85,
+        "happinessMin": 65
+      }
+    },
+    "rainLucky": {
+      "name": "刚好赶上那班车",
+      "art_group": "ordinary",
+      "cond": "幸运 78、幸福感 60",
+      "text": "那班车临时晚了三分钟。坐在你旁边的人后来成了搭档；你们一直争论，那天到底谁先开口。",
+      "when": {
+        "luckMin": 78,
+        "happinessMin": 60
+      }
+    }
+  },
+  "ultimate": {
+    "id": "trueRewind",
+    "name": "真·重活一次",
+    "icon": "🔑",
+    "art_group": "judge",
+    "rank": 8,
+    "cond": "收录八个核心结局。",
+    "text": "判官把八份卷宗叠在一起。你原以为第一页写着满分，翻开才发现，没有任何一页要求你成为另一个人。门外有人喊你吃早饭。你说等一下，把所有试过的路都记好，然后第一次没有回头。",
+    "past": "从前你重来，是为了抹掉错误。现在你留下每一次尝试，包括没走通的那条路。",
+    "epilogue": {
+      "beats": [
+        "判官把最后一把钥匙推给你：「这次不开新卷。」",
+        "你把八份卷宗放进书架，中间留了一个空位。",
+        "门外的早饭还热着。你能闻到雨停后的人行道。",
+        "转盘没有再转。你把时间拿了回来。"
+      ]
+    }
   }
 }

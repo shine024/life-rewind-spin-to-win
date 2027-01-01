@@ -76,6 +76,9 @@ func _redraw() -> void:
 		bg = Color("f7efd9")
 	elif kind == "behavior":
 		bg = Color("efe7d6") if bclass == "gen" else Color("ebe6cf")   # gen 淡暖 / long 淡绿（长期行为）
+	elif kind == "interest":
+		bg = Color("e4efdc")
+		border = Color("65856b")
 	elif kind == "blank":
 		# V12 批 2 §15.2.1：空白时间格（习惯作用空间）——淡青纸底与柔格区分
 		bg = Color("e9e2cc") if cell_data.get("absorb") == null else Color("e3ecd9")   # 已吸收格淡绿
@@ -142,6 +145,10 @@ func _redraw() -> void:
 		var sym: String = str(cell_data.get("content", "play"))
 		icon_txt = play_icon(sym)
 		txt = play_name(sym)
+	elif kind == "interest":
+		var lesson: Dictionary = interest_cache.get(str(cell_data.get("content", "")), {})
+		icon_txt = str(lesson.get("icon", "🎨"))
+		txt = str(lesson.get("name", "兴趣课"))
 	elif kind == "question":
 		var q_raw = cell_data.get("question")
 		var q: Dictionary = q_raw if q_raw is Dictionary else {}   # null/缺键都安全(异常档/桥接路径)
@@ -268,6 +275,7 @@ static var answers_cache := {}
 ## V12 批 2：习惯定义表（吸收格渲染；Game 注入）+ 状态格映射/冲动池（引擎常量镜像只读）
 static var habits_cache := {}
 static var impulse_cache := {}
+static var interest_cache := {}
 
 const STATE_CELL_UI := {
 	"vigor": {"name": "元气", "icon": "✨"},

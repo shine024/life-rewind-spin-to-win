@@ -37,6 +37,10 @@ func _initialize() -> void:
 	_d6_card_produce()
 	_d9_autoplay()
 	_d10_linkpick()
+	_day_replay_adjacency()
+	_day_replay_effects()
+	_day_replay_play()
+	_day_replay_exam()
 
 	print("")
 	print("==== V12 日循环批 1 验收: %d PASS / %d FAIL ====" % [pass_n, fail_n])
@@ -610,6 +614,168 @@ func _d10_linkpick() -> void:
 	events = []
 	F._check_link_pick(s, events)
 	check(float(s.get("linkPickWeekCount")) == 2.0 and s.get("pendingChoiceOptions") == null, "D10 第三次被周 cap 2 拦截")
+
+
+# 天结权威回放：固定棋盘，只从真实 settle_day 读取回放和已入账知识。
+func _day_replay_fixture(courses: Dictionary, behaviors: Dictionary = {}, plays: Dictionary = {}, questions: Dictionary = {}) -> Dictionary:
+	var s := new_state(5001, "junior_y2")
+	s.dayKind = "teach"
+	s.hand = []
+	s.weekEvent = null
+	s.pendingChoiceOptions = null
+	s.impulseChoice = null
+	s.impulseFx = null
+	s.stateCellKind = null
+	s.stats.brain = 80.0
+	s.stats.efficiency = 80.0
+	s.stats.stamina = 50.0
+	s.stats.mood = 50.0
+	s.thinking = 10.0
+	s.weekCourses = []
+	for i in range(25):
+		var cell := {"idx": i, "r": i / 5, "c": i % 5, "kind": "empty", "bclass": null, "content": null, "behavior": null, "method": null, "replacedBy": null, "question": null}
+		if courses.has(i):
+			cell.kind = "course"
+			cell.content = courses[i]
+			s.weekCourses.append(courses[i])
+		elif behaviors.has(i):
+			cell.kind = "behavior"
+			cell.bclass = "gen"
+			cell.behavior = {"uid": "s%d" % i, "id": behaviors[i], "tier": 1.0}
+		elif plays.has(i):
+			cell.kind = "play"
+			cell.content = plays[i]
+		elif questions.has(i):
+			cell.kind = "question"
+			cell.content = questions[i]
+		s.board[i] = cell
+	return s
+
+
+func _day_replay_settle(s: Dictionary, fixture: String, rng: Callable) -> Dictionary:
+	var before: Dictionary = s.exp.duplicate()
+	var result: Dictionary = F.settle_day(s, rng)
+	var summary: Dictionary = s.get("lastSummary") if s.get("lastSummary") is Dictionary else {}
+	check(result.get("ok") == true and not summary.is_empty() and summary == result.get("summary"), "日结回放 %s：settle_day 写入 lastSummary" % fixture)
+	var gains = summary.get("knowledgeGains")
+	var matches := gains is Dictionary
+	var changed := 0
+	for subject in F.SUBJECT_IDS:
+		var delta := float(s.exp[subject]) - float(before[subject])
+		if is_zero_approx(delta):
+			continue
+		changed += 1
+		if not matches or not gains.has(subject) or not is_equal_approx(delta, float(gains[subject])):
+			matches = false
+	check(matches and gains.size() == changed, "日结回放 %s：knowledgeGains 仅列真实入账科目及差值（%s）" % [fixture, str(gains)])
+	check(summary.get("dayPlayback") is Array, "日结回放 %s：dayPlayback 为数组" % fixture)
+	return summary
+
+
+func _day_replay_targets(summary: Dictionary, source: int, expected: Dictionary) -> void:
+	var actual := {}
+	var steps = summary.get("dayPlayback")
+	var valid := steps is Array
+	for step in (steps if valid else []):
+		if not step is Dictionary:
+			valid = false
+			continue
+		if step.get("kind") != "behavior" or step.get("idx") != source:
+			continue
+		if not (step.get("positive") is bool and step.get("targets") is Array):
+			valid = false
+			continue
+		for target in step.targets:
+			if not target is Dictionary:
+				valid = false
+				continue
+			var idx = target.get("idx")
+			var positive = target.get("positive")
+			var tag = target.get("tag")
+			if not (idx is int and positive is bool and positive == step.positive and tag is String and not tag.is_empty()) or actual.has(idx):
+				valid = false
+			actual[idx] = [target.get("effect"), positive]
+	check(valid and actual == expected, "日结回放行为格 %d：目标与效果 %s（预期 %s）" % [source, str(actual), str(expected)])
+
+
+func _day_replay_adjacency() -> void:
+	# 0 物理、2 自习都邻接 1 作业和 6 听讲；4 听讲空邻接，5 无效课、10 玩耍不应连边。
+	var s := _day_replay_fixture({0: "physics", 2: "self", 5: "unknown_course"}, {1: "homework", 4: "listen", 6: "listen"}, {10: "play"})
+	var baseline := s.duplicate(true)
+	baseline.board[6].kind = "empty"
+	baseline.board[6].behavior = null
+	var rng := func() -> float: return 0.5
+	var summary := _day_replay_settle(s, "邻接", rng)
+	F.settle_day(baseline, rng)
+	var gains: Dictionary = summary.get("knowledgeGains", {})
+	check(gains.size() == 4 and gains.has_all(["chinese", "math", "english", "physics"]), "日结回放邻接：物理和自习在修科入账，无 self 或未修科键")
+	check(float(s.exp.physics) > float(baseline.exp.physics) and float(s.exp.english) > float(baseline.exp.english), "日结回放邻接：听讲实增物理和自习科目知识")
+	_day_replay_targets(summary, 1, {0: ["knowledge", true]})
+	_day_replay_targets(summary, 4, {})
+	_day_replay_targets(summary, 6, {0: ["knowledge", true], 2: ["knowledge", true]})
+
+
+func _day_replay_effects() -> void:
+	# 6 举手邻语文和数学；13 打闹邻数学、物理、体育；21 走神邻自习。
+	# 24 玩耍 +1 心情，让体育邻接的 +1 跨过日份额舍入门槛。
+	var s := _day_replay_fixture({2: "chinese", 7: "math", 14: "physics", 18: "pe", 20: "self"}, {6: "handup", 13: "roughhouse", 21: "daydream"}, {24: "play"})
+	var capped := s.duplicate(true)
+	capped.thinking = 100.0
+	capped.stats.mood = 100.0
+	var rng := func() -> float: return 0.5
+	var summary := _day_replay_settle(s, "思考/负向", rng)
+	_day_replay_targets(summary, 6, {7: ["thinking", true]})
+	_day_replay_targets(summary, 13, {7: ["knowledge", false], 14: ["knowledge", false], 18: ["mood", true]})
+	_day_replay_targets(summary, 21, {20: ["knowledge", false]})
+	check(float(s.thinking) > 10.0 and float(s.stats.mood) > 50.0, "日结回放思考/负向：思考与心情实际入账")
+	# 上限使实际变化为零：同盘不回放思考/心情边，仍回放知识惩罚。
+	var capped_summary := _day_replay_settle(capped, "思考/心情已满", rng)
+	_day_replay_targets(capped_summary, 6, {})
+	_day_replay_targets(capped_summary, 13, {7: ["knowledge", false], 14: ["knowledge", false]})
+
+
+func _day_replay_play() -> void:
+	var rng := func() -> float: return 0.5
+	var plain := _day_replay_settle(_day_replay_fixture({}, {}, {9: "play"}), "普通玩耍", rng)
+	check(plain.get("knowledgeGains") == {}, "日结回放普通玩耍：没有知识入账")
+	for fixture in [["reading", ["chinese"], ["语文"]], ["grind", ["math", "english"], ["数学", "英语"]]]:
+		var play_id: String = fixture[0]
+		var subjects: Array = fixture[1]
+		var s := _day_replay_fixture({}, {}, {8: play_id, 9: "play"})
+		var summary := _day_replay_settle(s, play_id, rng)
+		var gains: Dictionary = summary.get("knowledgeGains", {})
+		check(gains.size() == subjects.size() and gains.has_all(subjects), "日结回放 %s：只入账对应科目" % play_id)
+		var steps = summary.get("dayPlayback")
+		var labels: Array = []
+		for step in (steps if steps is Array else []):
+			if step is Dictionary and step.get("kind") == "course" and step.get("idx") == 8:
+				labels.append(str(step.get("label", "")))
+		var label: String = labels[0] if labels.size() == 1 else ""
+		var labeled := label.contains("知识") and not label.contains("经验")
+		for subject_name in fixture[2]:
+			labeled = labeled and label.contains(subject_name)
+		check(labeled, "日结回放 %s：玩耍原格以 course 回放并标对应科目知识" % play_id)
+
+
+func _day_replay_exam() -> void:
+	var s := _day_replay_fixture({7: "physics"}, {}, {}, {2: "physics", 12: "math", 18: "physics", 20: "english"})
+	var teaching := s.duplicate(true)
+	var rolls := [0.0, 0.99, 0.0, 0.0] # 物理两题、英语一题答对；数学答错。
+	var rng := func() -> float: return float(rolls.pop_front())
+	var ordinary: Dictionary = F.compute_daily(teaching.duplicate(true), F.daily_share_of(teaching))
+	var teach := _day_replay_settle(teaching, "非考试对照", rng)
+	check(teach.get("examKnowledgeGains") == {}, "日结回放非考试日：examKnowledgeGains 为空字典")
+	check(rolls.size() == 4, "日结回放非考试日：采集展示数据不消耗 RNG")
+	for field in ["gains", "totalExp", "spGain", "statDelta", "thinkingGain"]:
+		check(teach.get(field) == ordinary.get(field), "日结回放开关不改变 %s" % field)
+	s.dayKind = "monthly"
+	var exam := _day_replay_settle(s, "月考", rng)
+	check(rolls.is_empty(), "日结回放月考：仍恰好每道题消耗一次 RNG")
+	check(exam.get("examKnowledgeGains") == {"physics": 2.0, "english": 1.0}, "日结回放月考：只归因判卷答对的科目，同科多题累加")
+	var classroom: Dictionary = teach.get("knowledgeGains", {})
+	var total: Dictionary = exam.get("knowledgeGains", {})
+	var physics_class := float(classroom.get("physics", 0.0))
+	check(physics_class > 0.0 and total.size() == 2 and float(total.get("english", 0.0)) == 1.0 and is_equal_approx(float(total.get("physics", 0.0)), physics_class + 2.0), "日结回放月考：knowledgeGains 合并同科课堂与判卷，不含答错科")
 
 
 func _cnt(d: Dictionary, k: String) -> int:

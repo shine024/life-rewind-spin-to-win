@@ -23,6 +23,7 @@ const GREY := Color("8a7a5c")  # 灰底（info 飘字）
 const CREAM := C_FG_LIGHT  # 米字
 const STEP_LEN := 0.42         # 每步基长
 const BANNER_LEN := 1.0        # 横幅步长
+const KNOWLEDGE_LEN := 1.25    # 科目到账读数停留
 
 var playing := false
 var _cells: Array = []          # main_ui.board_cells（25 个 BoardCell）
@@ -31,7 +32,7 @@ var _fired := false            # on_done 只发一次
 var _master: Tween = null      # 步进节拍链
 var _spawned: Array = []        # 本场自建 tween（skip 时统一 kill；finish 后留残尾自清）
 var _arcs: Array = []          # _draw 用弧线状态：{from,to,color,progress,alpha,label}
-var _summary: Dictionary = {}  # V14 v2：收尾中央汇总（totalExp/spGain）
+var _summary: Dictionary = {}  # 收尾中央汇总（旧 totalExp/spGain 或日结 dayText）
 
 
 func _ready() -> void:
@@ -41,7 +42,7 @@ func _ready() -> void:
 
 # ============ API ============
 ## steps = engine.settle_steps 产物；cells = main_ui.board_cells；on_done 全链跑完/跳过时回调一次
-## summary（V14 v2 可选）：{totalExp, spGain}——演出收尾时盘中央金色汇总飘字（概念图「语文课·经验 +10.7 / +3 积分」）
+## 日结 summary 改传日结文案 dayText，汇总先显示，之后才交接到安排卡。
 func play(steps: Array, cells: Array, on_done: Callable, summary: Dictionary = {}) -> void:
 	if playing:
 		return
@@ -55,7 +56,7 @@ func play(steps: Array, cells: Array, on_done: Callable, summary: Dictionary = {
 	for c in _cells:
 		if c is Control:
 			(c as Control).scale = Vector2.ONE
-	if steps.is_empty():
+	if steps.is_empty() and not _summary.has("dayText"):
 		_finish()
 		return
 	var tw := create_tween()
@@ -67,30 +68,44 @@ func play(steps: Array, cells: Array, on_done: Callable, summary: Dictionary = {
 		else:
 			tw.tween_callback(_do_step.bind(step))
 			tw.tween_interval(STEP_LEN)
+	if _summary.has("dayText"):
+		tw.tween_callback(_spawn_center_summary)
+		tw.tween_interval(KNOWLEDGE_LEN)
 	tw.tween_callback(_finish)
 
 
-## 终止当前演出：杀 tween、清 overlay、复位格子 scale、playing=false、发 on_done（只发一次）
+## 跳过正常交接；离开当天则只清场，不调用旧盘的回调。
 func _skip() -> void:
 	if not playing:
 		return
+	_reset_playback()
+	if not _summary.has("dayText"):
+		_spawn_center_summary()
+	_fire_done()
+
+
+func cancel() -> void:
+	_reset_playback()
+	_on_done = Callable()
+
+
+func _reset_playback() -> void:
 	if _master != null:
 		_master.kill()
 	_master = null
 	_clear_overlays()
 	for c in _cells:
-		if c is Control:
+		if is_instance_valid(c) and c is Control:
 			(c as Control).scale = Vector2.ONE
 	playing = false
 	mouse_filter = MOUSE_FILTER_IGNORE
-	_spawn_center_summary()   # V14 v2：跳过也立见汇总
-	_fire_done()
 
 
 func _gui_input(event: InputEvent) -> void:
 	if not playing:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		accept_event()
 		_skip()
 
 
@@ -128,7 +143,7 @@ func _do_step(step: Dictionary) -> void:
 	if rect.size == Vector2.ZERO:
 		return   # 格子不在树/越界：跳过演出不炸
 	var is_neg: bool = (kind == "behavior" and not bool(step.get("positive"))) or str(step.get("tone", "")) == "bad"
-	var col := RED if is_neg else GOLD
+	var col := RED if is_neg else (Color("87abc9") if bool(step.get("statOnly")) else GOLD)
 	# 1) 源格点亮：同 rect 描边 Panel + 源格本体 scale 脉冲（1.0→1.14→1.0，pivot 中心）
 	var panel := Panel.new()
 	var sb := StyleBoxFlat.new()
@@ -242,10 +257,10 @@ func _spawn_float(step: Dictionary, rect: Rect2) -> void:
 	if kind == "course":
 		tone = str(step.get("tone", "info"))
 		text = str(step.get("label", ""))
-		if text.length() > 16:
+		if text.length() > 16 and not _summary.has("dayText"):
 			text = text.substr(0, 16) + "…"
 	else:
-		tone = "gain" if bool(step.get("positive")) else "bad"
+		tone = "stat" if bool(step.get("statOnly")) else ("gain" if bool(step.get("positive")) else "bad")
 		text = "%s %s" % [str(step.get("icon", "")), str(step.get("name", ""))]
 		var targets: Array = step.get("targets") if step.get("targets") is Array else []
 		if not targets.is_empty():
@@ -389,7 +404,10 @@ func _spawn_center_summary() -> void:
 		return
 	var parts := PackedStringArray()
 	var te = _summary.get("totalExp")
-	if te != null:
+	var daily := _summary.has("dayText")
+	if daily:
+		parts.append(str(_summary.dayText))
+	elif te != null:
 		parts.append("📖 经验 %s%s" % ["+" if float(te) >= 0.0 else "", str(r1c(float(te)))])
 	var sg = _summary.get("spGain")
 	if sg != null and float(sg) != 0.0:
@@ -398,7 +416,8 @@ func _spawn_center_summary() -> void:
 		return
 	var lbl := Label.new()
 	lbl.text = "  ".join(parts)
-	lbl.add_theme_font_size_override("font_size", 22)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 17 if daily else 22)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(1, 0.99, 0.97, 0.94)
 	sb.border_color = GOLD
@@ -453,7 +472,10 @@ func _finish() -> void:
 	queue_redraw()
 	playing = false
 	mouse_filter = MOUSE_FILTER_IGNORE
-	_spawn_center_summary()   # V14 v2：中央金色汇总收尾
+	if _summary.has("dayText"):
+		_reset_playback()
+	else:
+		_spawn_center_summary()
 	_fire_done()
 
 

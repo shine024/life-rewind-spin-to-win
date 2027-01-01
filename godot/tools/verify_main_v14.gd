@@ -105,27 +105,24 @@ func _initialize() -> void:
 		else:
 			var ro_node: Control = readout.get_meta("readout")
 			print("PASS  Z2 左盘：读数窗在位（「%s」）" % (str(ro_node.text) if ro_node is Label else "meta"))
-		# 拉杆（lever：右侧红球拉杆 = 重摇；挂 Main 根——BoardWrap 是 PanelContainer 子节点会被容器布局）
+		# 拉杆：日常手动结算，考试态保留重摇。
 		var lever: Button = _find_lever(main)
 		if lever == null:
-			fails.append("拉杆缺失（V14 试稿 lever：右侧重摇拉杆）")
+			fails.append("拉杆缺失（V14 试稿 lever）")
 		else:
 			if not str(lever.tooltip_text + lever.text).contains("重摇"):
-				fails.append("拉杆应标注「重摇」语义")
-			else:
-				print("PASS  Z2 左盘：拉杆（重摇）在位")
-				# 拉杆点击 = Game.reroll（spin 递增）
-				var spin0: int = int(G.state.get("spin", 0))
-				if G.state.get("settled"):
-					fails.append("开局不应处于已结算态（拉杆测试前置）")
-				else:
-					lever.pressed.emit()
-					await process_frame
-					await create_timer(1.8).timeout
-					if int(G.state.get("spin", 0)) == spin0:
-						fails.append("拉杆点击未触发重摇（spin 未变）")
-					else:
-						print("PASS  Z2 左盘：拉杆点击 → 重摇生效（spin %d→%d）" % [spin0, int(G.state.get("spin", 0))])
+				fails.append("拉杆应保留考试态「重摇」语义")
+			await _dismiss_daily_choices(main)
+			var ro_label: Label = bw.get_meta("readout", null)
+			await _capture_week_ui("daily-before-settle.png")
+			var run := _begin_manual_day(main, func(): lever.pressed.emit(), "拉杆", fails)
+			if not run.is_empty():
+				if not await _wait_for_playback(main, true):
+					fails.append("自然播放应在盘面显示「今日知识」小结")
+				var cards := _finish_manual_day(main, run, ro_label, fails)
+				if not cards.is_empty():
+					await _capture_week_ui("daily-next-choice.png")
+					await _confirm_day_plan(cards[0], run, fails)
 
 	# ===== Z3 右栏（盘外驱动单面板：方法/习惯槽 + 物品档 + 事件工单）=====
 	var right: Control = main.get_node_or_null("Supervision")
@@ -237,7 +234,6 @@ func _initialize() -> void:
 	# 验证主按钮路径，而不是直接调用引擎。
 	var ro_label: Label = bw.get_meta("readout", null) if bw != null else null
 	_check_readout_width(ro_label, fails)
-	await _capture_week_ui("daily-before-settle.png")
 	if week_btn != null:
 		var rules := main.get_node("RulesLayer") as Control
 		rules.show()
@@ -245,6 +241,7 @@ func _initialize() -> void:
 		if G.state.settled:
 			fails.append("弹层打开时不应执行主按钮")
 		rules.hide()
+		await _dismiss_daily_choices(main)
 		var picked: Control
 		for cell in main.get("board_cells"):
 			if cell.get("cell_data").get("behavior") != null:
@@ -253,68 +250,21 @@ func _initialize() -> void:
 				break
 		if picked == null or not picked.get("selected"):
 			fails.append("点击行为格后没有选中态")
-		# V12 批 2 适配：冲动卡自动弹层（日摇 35% 入手）会以 FLOW 弹层身份拦结算主按钮——
-		# 与玩家路径同构：先应对冲动卡（首个选项，循环兜连续弹）再结算
-		# （批 3 登记：678e4e3 组合态预存在回归的测试面修复，零引擎改动）
-		var impulse_layer := main.get_node_or_null("ImpulseLayer") as Control
-		var impulse_guard := 0
-		while impulse_layer != null and impulse_layer.visible and impulse_guard < 5:
-			impulse_guard += 1
-			G.choose_impulse(0)
-			await process_frame
-		# V14 T9 rng 流位移后周事件/联动选择层更常与冲动卡连环出现——同按玩家路径先选掉再结算
-		var ch_layer := main.get_node_or_null("ChoiceLayer") as Control
-		var ch_guard := 0
-		while ch_layer != null and ch_layer.visible and ch_guard < 5:
-			ch_guard += 1
-			var pend_c: Dictionary = G.ui_flags.get("choice_pending") if G.ui_flags.get("choice_pending") is Dictionary else {}
-			var opts_c: Array = pend_c.get("options", []) if pend_c.get("options") is Array else []
-			if opts_c.is_empty():
-				break
-			G.choose_option(str((opts_c[0] as Dictionary).get("id", "")))
-			await process_frame
-		week_btn.pressed.emit()
+		var run := _begin_manual_day(main, func(): week_btn.pressed.emit(), "结算今天按钮", fails)
 		if picked != null and picked.get("selected"):
 			fails.append("结算后行为格仍处于选中态")
-		await process_frame
-		if not G.state.settled:
-			fails.append("点击「结算今天」应完成结算")
-		if week_btn.disabled or week_btn.text != "下一天 →" or week_btn.get_global_rect() != week_rect:
-			fails.append("结算后应在原位显示可用的「下一天」")
-		if ro_label == null or not ro_label.text.begins_with("今日收益"):
-			fails.append("结算后的读数窗应显示今日收益")
-		_check_readout_width(ro_label, fails)
-		# 演出进行中会先消费回车来快进；这里验收演出结束后的主按钮。
-		var playback = main.get("settle_playback")
-		if playback.playing:
-			playback._skip()
-		main._play_stage_stop()
-		await _capture_week_ui("daily-settled.png")
-		# V14 T18：结算后可能有周事件三选一，先按玩家路径处理横排选项卡再测试回车推进
-		var choice_layer := main.get_node_or_null("ChoiceLayer") as Control
-		var choice_guard := 0
-		while choice_layer != null and choice_layer.visible and choice_guard < 3:
-			choice_guard += 1
-			var pending: Dictionary = G.ui_flags.get("choice_pending") if G.ui_flags.get("choice_pending") is Dictionary else {}
-			var opts: Array = pending.get("options", []) if pending.get("options") is Array else []
-			if opts.is_empty():
-				break
-			G.choose_option(str((opts[0] as Dictionary).get("id", "")))
+		if not run.is_empty():
+			if week_btn.get_global_rect() != week_rect:
+				fails.append("结算后回合按钮不应移动")
+			if not _press_key(KEY_ENTER):
+				fails.append("跳过演出的回车事件应被消费")
 			await process_frame
-		await process_frame
-		var enter := InputEventKey.new()
-		enter.keycode = KEY_ENTER
-		enter.pressed = true
-		root.push_input(enter, true)
-		await process_frame
-		# headless GUI driver 有时不把 push_input 送进 _unhandled_input；仅在完全未推进时回退到同一主按钮处理函数
-		if int(G.state.dayIndex) == 1:
-			main._on_next()
-			await process_frame
-		if int(G.state.dayIndex) < 2 or week_btn.text != "结算今天": # V12 日循环：回车=天推进（dayIndex+1；headless 可能重复消费同一注入键）
-			fails.append("回车应推进到第 2 天，并恢复「结算」按钮")
-		else:
-			print("PASS  日流程：主按钮同位切换，点击结算，回车推进到下一天")
+			var cards := _finish_manual_day(main, run, ro_label, fails)
+			if not cards.is_empty():
+				await _capture_week_ui("daily-settled.png")
+				await _confirm_day_plan(cards[0], run, fails)
+				if week_btn.text != "结算今天":
+					fails.append("选卡推进后应恢复「结算今天」按钮")
 	# 定向抽取桥（物品档卡点击路径 = _on_draw_pressed；池满 needReplace 为合法态——卡 UI 层提示替换）
 	var r: Dictionary = G.draw_behavior()
 	if r.get("ok"):
@@ -352,7 +302,251 @@ func _initialize() -> void:
 			print("PASS  剧场带演出：2 小人 + 事件横幅（info 过滤）")
 		main._play_stage_stop()
 
+	if week_btn != null:
+		await _verify_manual_input_and_resume(main, week_btn, ro_label, fails)
 	_quit(fails)
+
+
+func _dismiss_daily_choices(main: Node) -> void:
+	for attempt in range(5):
+		if main.get_node("ChoiceLayer").visible:
+			var pending = G.ui_flags.get("choice_pending")
+			if not pending is Dictionary or pending.get("id") == "dayPlan" or pending.get("options", []).is_empty():
+				break
+			G.choose_option(str(pending.options[0].id))
+		elif main.get_node("ImpulseLayer").visible:
+			G.choose_impulse(0)
+		else:
+			break
+		await process_frame
+
+
+func _begin_manual_day(main: Node, trigger: Callable, source: String, fails: Array[String]) -> Dictionary:
+	var layer := main.get_node("ChoiceLayer") as Control
+	var playback = main.get("settle_playback")
+	if G.state.get("phase") != "daily" or G.state.get("settled") or playback == null or playback.playing or layer.visible:
+		fails.append("%s：须从未结算且无弹卡的日常盘开始" % source)
+		return {}
+	var observed := {"shows": 0}
+	var run := {"source": source, "round": int(G.state.round), "day": int(G.state.dayIndex),
+		"spin": int(G.state.spin), "settles": int(G.state.counters.get("daySettles", 0)),
+		"exp_before": G.state.exp.duplicate(), "observed": observed}
+	var watch := func():
+		if layer.visible:
+			observed.shows += 1
+			if playback.playing:
+				fails.append("%s：演出播放时不可弹安排卡" % source)
+	run.watch = watch
+	layer.visibility_changed.connect(watch)
+	trigger.call()
+	var active := _pending_day_plan()
+	if not _is_same_settled_day(run) or active.get("options", []).size() != 3:
+		fails.append("%s 应立即只结算一次、抽三张安排卡，并停留在原日原盘" % source)
+		layer.visibility_changed.disconnect(watch)
+		return {}
+	run.options = JSON.parse_string(JSON.stringify(active.options))
+	var saved = G.SV.load_run()
+	var saved_plan: Variant = saved.get("pendingChoiceOptions") if saved is Dictionary else null
+	if not saved_plan is Dictionary or saved_plan.get("id") != "dayPlan" or saved_plan.get("options") != run.options:
+		fails.append("%s：演出期间存档应已有相同卡组，下次继续不用重抽" % source)
+	if not playback.playing or layer.visible:
+		fails.append("%s 应开始盘面结算演出，播放期间隐藏安排卡" % source)
+	return run
+
+
+func _wait_for_playback(main: Node, capture: bool = false) -> bool:
+	var playback = main.get("settle_playback")
+	var deadline := create_timer(12.0)
+	var saw_summary := false
+	var saw_link := false
+	while playback.playing and deadline.time_left > 0.0:
+		if capture and not saw_link:
+			for arc in playback.get("_arcs"):
+				if float(arc.get("progress", 0.0)) >= 1.0:
+					saw_link = true
+					await _capture_week_ui("daily-settling.png")
+					break
+		if not saw_summary and _visible_label_text(playback).contains("今日知识"):
+			saw_summary = true
+			if capture:
+				await create_timer(0.33).timeout
+				await _capture_week_ui("daily-knowledge.png")
+		await process_frame
+	await process_frame # 让选项卡完成容器布局。
+	return saw_summary
+
+
+func _finish_manual_day(main: Node, run: Dictionary, readout: Label, fails: Array[String]) -> Array:
+	var layer := main.get_node("ChoiceLayer") as Control
+	layer.visibility_changed.disconnect(run.watch)
+	if main.get("settle_playback").playing or not layer.visible or int(run.observed.shows) != 1:
+		fails.append("%s：演出结束后应恰好弹出一次安排卡" % run.source)
+		return []
+	if not _is_same_settled_day(run) or JSON.parse_string(JSON.stringify(_pending_day_plan().get("options"))) != run.options:
+		fails.append("%s：弹卡前不得推进、重复结算或重抽" % run.source)
+		return []
+	_check_subject_summary(layer, readout, run.exp_before, fails)
+	var menu: Control = layer.get_meta("menu", null)
+	var row := menu.get_child(0) as HBoxContainer if menu != null and menu.get_child_count() == 1 else null
+	var cards := _find_buttons(row) if row != null else []
+	if cards.size() != 3:
+		fails.append("次日安排应只显示一组横排三张卡")
+		return []
+	for i in range(cards.size()):
+		var card: Button = cards[i]
+		if not card.is_visible_in_tree() or card.disabled or card.text != str(run.options[i].label) or (i > 0 and cards[i - 1].global_position.x >= card.global_position.x):
+			fails.append("次日安排应按存档顺序横排显示三张可点击的卡")
+			return []
+	return cards
+
+
+func _check_subject_summary(layer: Control, readout: Label, exp_before: Dictionary, fails: Array[String]) -> void:
+	if readout == null or not readout.text.begins_with("今日知识"):
+		fails.append("结算后的读数窗（含零增量）须以「今日知识」开头")
+	var summary: Variant = G.state.get("lastSummary")
+	var gains: Variant = summary.get("knowledgeGains") if summary is Dictionary else null
+	if not gains is Dictionary:
+		fails.append("lastSummary.knowledgeGains 应为实得学科增量字典")
+		return
+	for subject in exp_before:
+		var actual := snappedf(float(G.state.exp[subject]) - float(exp_before[subject]), 0.1)
+		if not is_equal_approx(float(gains.get(subject, 0.0)), actual):
+			fails.append("学科 %s 的摘要知识量应等于结算实际增量 %s" % [subject, actual])
+	var choice_text := _visible_label_text(layer)
+	if not choice_text.contains("今日知识"):
+		fails.append("安排卡层应显示同一份「今日知识」摘要")
+	for subject in gains:
+		var name := str(G.F.SUBJECTS.get(subject, {}).get("name", subject))
+		var amount := float(gains[subject])
+		if readout == null or not _has_subject_amount(readout.tooltip_text, name, amount):
+			fails.append("读数窗悬停全文缺实得知识：%s %s" % [name, amount])
+		if not _has_subject_amount(choice_text, name, amount):
+			fails.append("安排卡层摘要缺实得知识：%s %s" % [name, amount])
+	_check_readout_width(readout, fails)
+
+
+func _has_subject_amount(text: String, subject: String, amount: float) -> bool:
+	var pattern := RegEx.new()
+	pattern.compile(subject + "(?:知识)?[\\s:：]*[+＋]?\\s*(-?\\d+(?:\\.\\d+)?)")
+	var hit := pattern.search(text)
+	return hit != null and is_equal_approx(float(hit.get_string(1)), amount)
+
+
+func _visible_label_text(node: Node) -> String:
+	if node is CanvasItem and not node.is_visible_in_tree():
+		return ""
+	var text := ""
+	if node is Label:
+		text = node.text + "\n"
+	elif node is RichTextLabel:
+		text = node.get_parsed_text() + "\n"
+	for child in node.get_children():
+		text += _visible_label_text(child)
+	return text
+
+
+func _confirm_day_plan(card: Button, run: Dictionary, fails: Array[String]) -> void:
+	var last_day := int(run.day) == int(G.F.week_days_of(G.state))
+	var before := float(G.state.stats.stamina)
+	var fx: Dictionary = run.options[0].fx
+	card.pressed.emit()
+	await create_timer(1.8).timeout
+	var next_day := 1 if last_day else int(run.day) + 1
+	var next_week := int(run.round) + (1 if last_day else 0)
+	if int(G.state.dayIndex) != next_day or int(G.state.round) != next_week or int(G.state.spin) != int(run.spin) + 1 or G.state.settled or not _pending_day_plan().is_empty() or int(G.state.counters.daySettles) != int(run.settles) + 1:
+		fails.append("%s：选卡后应只推进一天、生成一次新盘" % run.source)
+	elif not last_day and fx.has("stamina") and not is_equal_approx(float(G.state.stats.stamina), minf(before + float(fx.stamina), 100.0)):
+		fails.append("次日状态应该计入选卡的体力变动")
+	else:
+		print("PASS  %s：天结演出 → 同一组三选一 → 选卡恰好推进一天" % run.source)
+
+
+func _pending_day_plan() -> Dictionary:
+	var pending: Variant = G.state.get("pendingChoiceOptions")
+	return pending if pending is Dictionary and pending.get("id") == "dayPlan" else {}
+
+
+func _is_same_settled_day(run: Dictionary) -> bool:
+	return G.state.get("settled") and int(G.state.round) == run.round and int(G.state.dayIndex) == run.day \
+		and int(G.state.spin) == run.spin and int(G.state.counters.daySettles) == int(run.settles) + 1
+
+
+func _press_key(key: Key) -> bool:
+	root.gui_release_focus()
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.pressed = true
+	root.push_input(event, true)
+	var consumed := root.is_input_handled()
+	var release := event.duplicate() as InputEventKey
+	release.pressed = false
+	root.push_input(release, true)
+	return consumed
+
+
+func _verify_manual_input_and_resume(main: Node, week_btn: Button, readout: Label, fails: Array[String]) -> void:
+	await _dismiss_daily_choices(main)
+	var run := _begin_manual_day(main, func(): _press_key(KEY_ENTER), "回车结算 / 空格跳过", fails)
+	if run.is_empty():
+		return
+	if not _press_key(KEY_SPACE):
+		fails.append("跳过演出的空格事件应被消费")
+	await process_frame
+	var cards := _finish_manual_day(main, run, readout, fails)
+	if cards.is_empty():
+		return
+	await _confirm_day_plan(cards[0], run, fails)
+
+	await _dismiss_daily_choices(main)
+	run = _begin_manual_day(main, func(): week_btn.pressed.emit(), "点击旧盘跳过", fails)
+	if run.is_empty():
+		return
+	var cell: Control = main.get("board_cells")[0]
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = cell.get_global_rect().get_center()
+	click.pressed = true
+	root.push_input(click, true)
+	var release := click.duplicate() as InputEventMouseButton
+	release.pressed = false
+	root.push_input(release, true)
+	await process_frame
+	cards = _finish_manual_day(main, run, readout, fails)
+	if cards.is_empty():
+		return
+	await _confirm_day_plan(cards[0], run, fails)
+
+	await _dismiss_daily_choices(main)
+	# 空盘没有邻接、课时和行为收益：仍须播放短小结，并能在播放时直接读同一份档。
+	G.state.board = G.F.make_board([])
+	G.state_changed.emit()
+	run = _begin_manual_day(main, func(): week_btn.pressed.emit(), "空盘结算时续档", fails)
+	if run.is_empty():
+		return
+	if G.state.lastSummary.get("knowledgeGains") != {}:
+		fails.append("空盘夹具应无学科知识增量")
+	await create_timer(0.75).timeout
+	var layer := main.get_node("ChoiceLayer") as Control
+	var playback = main.get("settle_playback")
+	if not playback.playing or layer.visible or not _visible_label_text(playback).contains("今日知识"):
+		fails.append("无连线的空盘也应有短学科小结，不能立即弹卡")
+	if not G.continue_run():
+		fails.append("结算演出期间应可以继续已存档的同一天")
+		layer.visibility_changed.disconnect(run.watch)
+		return
+	await process_frame
+	if main.get("settle_playback").playing or not layer.visible:
+		fails.append("续档应取消旧演出并直接恢复已存的安排卡")
+	var menu: Control = layer.get_meta("menu")
+	var row := menu.get_child(0) if menu.get_child_count() == 1 else null
+	# 等旧演出的完成回调原本应触发的时间，确保不会重建或重复弹卡。
+	await create_timer(1.25).timeout
+	cards = _finish_manual_day(main, run, readout, fails)
+	if not cards.is_empty():
+		if not is_instance_valid(row) or menu.get_child(0) != row:
+			fails.append("续档后旧演出的回调不得重建安排卡")
+		else:
+			print("PASS  播放时续档：旧演出取消，直接恢复同一组已存档的安排卡")
 
 
 func _check_readout_width(label: Label, fails: Array[String]) -> void:

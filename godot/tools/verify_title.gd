@@ -247,11 +247,11 @@ func _t2_with_save() -> void:
 	var cont = t.get_node("BtnDock/Row/btn_continue")
 	if cont.disabled:
 		fails.append("2 有档：继续按钮应可用")
-	if not t.get_node("BtnDock/Row/btn_gallery").text.contains("2/13"):
-		fails.append("2 有档：图鉴按钮应为 2/13，实际「%s」" % str(t.get_node("BtnDock/Row/btn_gallery").text))
+	if not t.get_node("BtnDock/Row/btn_gallery").text.contains("2/%d" % G.F.ENDINGS.size()):
+		fails.append("2 有档：图鉴按钮应为 2/结局总数，实际「%s」" % str(t.get_node("BtnDock/Row/btn_gallery").text))
 	if t.get_node("EmptyNote").visible:
 		fails.append("2 有档：空档案卡应隐藏")
-	print("PASS  2 有档态（便签学段、周数和轮次 + 继续可用 + 图鉴 2/13）")
+	print("PASS  2 有档态（便签学段、周数和轮次 + 继续可用 + 图鉴进度）")
 	t.free()
 	await process_frame
 
@@ -426,8 +426,8 @@ func _t5_gallery() -> void:
 			n += 1
 	if n != 13:
 		fails.append("5 图鉴：应 13 格，实际 %d" % n)
-	if not str(gl.get_meta("progress").text).contains("2 / 13"):
-		fails.append("5 图鉴：进度应 2 / 13，实际「%s」" % str(gl.get_meta("progress").text))
+	if not str(gl.get_meta("progress").text).contains("2 / %d" % G.F.ENDINGS.size()):
+		fails.append("5 图鉴：进度应 2 / 结局总数，实际「%s」" % str(gl.get_meta("progress").text))
 	var cell_o = gl.get_node("Grid/cell_ordinary")
 	var cell_j = gl.get_node("Grid/cell_judge")
 	var cell_p = gl.get_node("Grid/cell_perfect")
@@ -461,6 +461,14 @@ func _t5_gallery() -> void:
 	var dmeta := str((gl.get_meta("detail") as Control).get_meta("stamp").text)
 	if not dmeta.contains("×2"):
 		fails.append("5 图鉴：smallJoy 详情应含达成 ×2，实际「%s」" % dmeta)
+	(gl.get_meta("gallery_next_page") as Button).pressed.emit()
+	await process_frame
+	if t.gallery_page != 1 or grid.get_child_count() != 13 or grid.get_node_or_null("cell_pianoEncore") == null:
+		fails.append("5 图鉴：下一页应显示第一批经历型结局")
+	(gl.get_meta("gallery_next_page") as Button).pressed.emit()
+	await process_frame
+	if t.gallery_page != 2 or grid.get_node_or_null("cell_rainLucky") == null:
+		fails.append("5 图鉴：末页可见幸运尾声")
 	# Esc 关层
 	var ev := InputEventKey.new()
 	ev.keycode = KEY_ESCAPE
@@ -469,7 +477,7 @@ func _t5_gallery() -> void:
 	await process_frame
 	if gl.visible:
 		fails.append("5 图鉴：Esc 应关闭图鉴")
-	print("PASS  5 结局图鉴（13 格 / 2/13 / ×2 聚合 / cond / judge 隐藏 / Esc 关）")
+	print("PASS  5 结局图鉴（原始结局页 13 格 / 动态进度 / ×2 聚合 / cond / judge 隐藏 / Esc 关）")
 	t.free()
 	await process_frame
 

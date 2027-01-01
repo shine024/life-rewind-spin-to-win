@@ -8,6 +8,7 @@ extends Control
 
 const UiKit := preload("res://scripts/ui/ui_kit.gd")
 const RulesBuilder := preload("res://scripts/ui/rules_builder.gd")
+const EndingCardMapScript := preload("res://scripts/ui/ending_card_map.gd")
 
 ## 图鉴固定显示序：评级降序，隐藏结局恒末位（将来新结局按评级插在 judge 之前）
 const GALLERY_ORDER: Array = [
@@ -24,6 +25,7 @@ var run_data: Dictionary = {}      # 只读快照（便签/确认弹层用）
 var meta_data: Dictionary = {}     # 只读快照（训练轮次/图鉴/许可用）
 var wheel: Control
 var gallery_ids: Array = []        # 当前图鉴显示序（含解锁判定后的详情选中游标）
+var gallery_page := -1
 var gallery_sel := 0               # 详情选中游标（对 gallery_ids 下标）
 var sfx_streams := {}
 
@@ -45,6 +47,12 @@ func _ready() -> void:
 	# 主画面进入时主按钮获焦
 	var focus_btn: Button = get_node("BtnDock/Row/btn_continue") if has_save else get_node("BtnDock/Row/btn_new")
 	focus_btn.grab_focus()
+	if Game.open_gallery_on_title:
+		Game.open_gallery_on_title = false
+		_open_gallery()
+		if gallery_ids.has(Game.requested_gallery_ending):
+			_select(Game.requested_gallery_ending)
+		Game.requested_gallery_ending = ""
 
 
 func _process(delta: float) -> void:
@@ -287,7 +295,7 @@ func _build_main() -> void:
 	b_cert.name = "btn_certificate"
 	b_cert.hide()
 	b_cert.pressed.connect(_on_open_certificate)
-	var b_gal := UiKit.button(row, "结局图鉴 · 0/13", 16, UiKit.C_NAVY, UiKit.C_CARD, true)
+	var b_gal := UiKit.button(row, "结局图鉴", 16, UiKit.C_NAVY, UiKit.C_CARD, true)
 	b_gal.name = "btn_gallery"
 	b_gal.pressed.connect(_open_gallery)
 	var b_set := UiKit.button(row, "⚙ 设置", 16, UiKit.C_CARD, UiKit.C_INK, true)
@@ -305,7 +313,7 @@ func _refresh_header() -> void:
 	var chip: Control = get_node("ChipLives")
 	if (lives as Array).size() > 0:
 		chip.visible = true
-		(chip.get_node_in_children("Label") if chip.has_node("Label") else _chip_label(chip)).text = "已完成 %d 轮训练" % lives.size()
+		(chip.get_node_in_children("Label") if chip.has_node("Label") else _chip_label(chip)).text = "已完成 %d 轮训练%s" % [lives.size(), " · 🔑 真·重活一次" if _gallery_records().has(Game.F.ULTIMATE_ENDING) else ""]
 	else:
 		chip.visible = false
 	get_node("ChipLives").position = Vector2(1280 - 16 - (chip.get_combined_minimum_size().x if chip.visible else 0) - 170, 16)
@@ -342,7 +350,7 @@ func _refresh_dock() -> void:
 	var newb: Button = get_node("BtnDock/Row/btn_new")
 	var cert: Button = get_node("BtnDock/Row/btn_certificate")
 	var gal: Button = get_node("BtnDock/Row/btn_gallery")
-	gal.text = "结局图鉴 · %d/13" % _gallery_unlocked_n()
+	gal.text = "结局图鉴 · %d/%d" % [_gallery_unlocked_n(), _gallery_order().size()]
 	var certificate := _training_certificate()
 	cert.visible = not certificate.is_empty()
 	cert.text = "查看轮回许可" if certificate.get("claimed", false) else "领取轮回许可"
@@ -499,32 +507,15 @@ func _build_confirm_new() -> void:
 
 # ============ 结局图鉴 ============
 func _gallery_records() -> Dictionary:
-	## meta.endings 按 id 聚合：{id: {times, first, last, best}}（未知 id / 非字典元素忽略）
-	var recs := {}
-	var arr: Array = meta_data.get("endings") if meta_data.get("endings") is Array else []
-	for e in arr:
-		if not (e is Dictionary) or not Game.F.ENDINGS.has(str(e.get("id"))):
-			continue
-		var id := str(e.get("id"))
-		var life_n := int(float(e.get("life", 1)))
-		var score := float(e.get("score", 0))
-		if not recs.has(id):
-			recs[id] = {"times": 0, "first": life_n, "last": life_n, "best": score}
-		var r: Dictionary = recs[id]
-		r.times = int(r.times) + 1
-		r.first = min(int(r.first), life_n)
-		r.last = max(int(r.last), life_n)
-		r.best = max(float(r.best), score)
-	return recs
+	return Game.F.ending_archive(meta_data)
+
+
+func _gallery_order() -> Array:
+	return GALLERY_ORDER + Game.F.ENDING_VARIANTS.keys() + [Game.F.ULTIMATE_ENDING]
 
 
 func _gallery_unlocked_n() -> int:
-	var recs := _gallery_records()
-	var n := 0
-	for id in GALLERY_ORDER:
-		if recs.has(id):
-			n += 1
-	return n
+	return _gallery_records().size()
 
 
 func _build_gallery() -> void:
@@ -542,8 +533,8 @@ func _build_gallery() -> void:
 	back.position = Vector2(12, 8)
 	back.pressed.connect(_close_modal.bind(layer))
 	UiKit.title_label(top, "结局图鉴", 20, UiKit.C_FG_LIGHT).position = Vector2(120, 14)
-	var prog := UiKit.label(top, "已收集 0 / 13", 15, UiKit.C_GOLD_HI)
-	prog.position = Vector2(930, 18)
+	var prog := UiKit.label(top, "已收集", 15, UiKit.C_GOLD_HI)
+	prog.position = Vector2(762, 18)
 	var bar_bg := ColorRect.new()
 	bar_bg.name = "BarBg"
 	bar_bg.color = Color("4b4437")
@@ -560,6 +551,17 @@ func _build_gallery() -> void:
 	var foot := _ink_bar(layer, "Foot", Vector2(0, 684), Vector2(1280, 36))
 	UiKit.label(foot, "← → 切换条目　Esc 返回标题", 12, UiKit.C_DIM_FG).position = Vector2(16, 6)
 	UiKit.label(foot, "图鉴跨轮次保留 · 重复达成计入次数", 12, UiKit.C_GOLD_HI).position = Vector2(1020, 6)
+	var prev_page := UiKit.button(foot, "上一页", 12, UiKit.C_BTN_DARK, UiKit.C_FG_LIGHT, true)
+	prev_page.position = Vector2(510, 3)
+	prev_page.pressed.connect(func(): _gallery_page_move(-1))
+	var page := UiKit.label(foot, "", 12, UiKit.C_FG_LIGHT)
+	page.position = Vector2(585, 7)
+	var next_page := UiKit.button(foot, "下一页", 12, UiKit.C_BTN_DARK, UiKit.C_FG_LIGHT, true)
+	next_page.position = Vector2(665, 3)
+	next_page.pressed.connect(func(): _gallery_page_move(1))
+	layer.set_meta("gallery_page", page)
+	layer.set_meta("gallery_prev_page", prev_page)
+	layer.set_meta("gallery_next_page", next_page)
 	# 网格 5 列（格 156×168）
 	var grid := GridContainer.new()
 	grid.name = "Grid"
@@ -622,7 +624,7 @@ func _build_cell(layer: Control, id: String, unlocked: bool, hidden_card: bool, 
 	if unlocked:
 		cond_l.text = "首次 第 %d 轮 · 达成 ×%d" % [int(rec.first), int(rec.times)]
 	else:
-		cond_l.text = "多轮训练，让判官记住你的名字" if hidden_card else str(ed.get("cond", ""))
+		cond_l.text = "多轮训练，让判官记住你的名字" if hidden_card and id == "judge" else str(ed.get("cond", ""))
 	cell.set_meta("id", id)
 	cell.set_meta("unlocked", unlocked)
 	cell.set_meta("hidden", hidden_card)
@@ -697,24 +699,43 @@ func _section_block(parent: VBoxContainer, title: String, text: String) -> void:
 
 func _refresh_gallery() -> void:
 	var layer: Control = get_node("GalleryLayer")
+	var recs := _gallery_records()
+	gallery_ids = _gallery_order()
+	gallery_page = -1
+	gallery_sel = 0
+	for i in range(gallery_ids.size()):
+		if recs.has(gallery_ids[i]):
+			gallery_sel = i
+			break
+	var k := recs.size()
+	var core: int = Game.F.core_ending_count(recs)
+	var core_total: int = Game.F.CORE_ENDINGS.size()
+	(layer.get_meta("progress") as Label).text = "已收集 %d / %d　·　核心 %d/%d" % [k, gallery_ids.size(), core, core_total]
+	(layer.get_node("Top/BarBg/Bar") as ColorRect).size.x = 200.0 * core / float(core_total)
+	_select(str(gallery_ids[gallery_sel]))
+
+
+func _render_gallery_page(layer: Control, recs: Dictionary, page: int) -> void:
+	if page == gallery_page:
+		return
+	gallery_page = page
+	var page_size := GALLERY_ORDER.size()
 	var grid: Container = layer.get_node("Grid")
 	for c in grid.get_children():
 		c.free()
-	var recs := _gallery_records()
-	var first_unlocked := ""
-	for id in GALLERY_ORDER:
+	for id in gallery_ids.slice(page * page_size, (page + 1) * page_size):
 		var unlocked: bool = recs.has(id)
-		var ed: Dictionary = Game.F.ENDINGS.get(id, {})
-		var hidden_card: bool = (not unlocked) and id == "judge"
-		_build_cell(layer, id, unlocked, hidden_card, recs.get(id, {}), ed)
-		if unlocked and first_unlocked.is_empty():
-			first_unlocked = id
-	var k := _gallery_unlocked_n()
-	(layer.get_meta("progress") as Label).text = "已收集 %d / 13" % k
-	(layer.get_node("Top/BarBg/Bar") as ColorRect).size.x = 200.0 * k / 13.0
-	gallery_ids = GALLERY_ORDER.duplicate()
-	gallery_sel = gallery_ids.find(first_unlocked) if not first_unlocked.is_empty() else 0
-	_select(str(gallery_ids[gallery_sel]))
+		_build_cell(layer, id, unlocked, not unlocked and id in ["judge", Game.F.ULTIMATE_ENDING], recs.get(id, {}), Game.F.ENDINGS[id])
+	var total := ceili(float(gallery_ids.size()) / float(page_size))
+	(layer.get_meta("gallery_page") as Label).text = "第 %d/%d 页" % [page + 1, total]
+	(layer.get_meta("gallery_prev_page") as Button).disabled = page == 0
+	(layer.get_meta("gallery_next_page") as Button).disabled = page + 1 >= total
+
+
+func _gallery_page_move(dir: int) -> void:
+	var idx := (gallery_page + dir) * GALLERY_ORDER.size()
+	if idx >= 0 and idx < gallery_ids.size():
+		_select(str(gallery_ids[idx]))
 
 
 func _select(id: String) -> void:
@@ -725,8 +746,9 @@ func _select(id: String) -> void:
 	var unlocked: bool = not rec.is_empty()
 	var ed: Dictionary = Game.F.ENDINGS.get(id, {})
 	gallery_sel = gallery_ids.find(id) if gallery_ids.has(id) else gallery_sel
+	_render_gallery_page(layer, recs, floori(float(gallery_sel) / float(GALLERY_ORDER.size())))
 	(detail.get_meta("icon") as Label).text = str(ed.get("icon", "❓")) if unlocked else "？"
-	(detail.get_meta("name") as Label).text = str(ed.get("name", id)) if unlocked else ("隐藏结局" if id == "judge" else "未达成")
+	(detail.get_meta("name") as Label).text = str(ed.get("name", id)) if unlocked else ("隐藏结局" if id in ["judge", Game.F.ULTIMATE_ENDING] else "未达成")
 	(detail.get_meta("stars") as Label).text = ("评级　" + UiKit.stars(int(float(ed.get("rank", 0))))) if unlocked else ""
 	var stamp: Label = detail.get_meta("stamp")
 	var stat: Label = detail.get_meta("statline")
@@ -748,11 +770,21 @@ func _select(id: String) -> void:
 		c.free()
 	if unlocked:
 		stat.text = "首次达成 第 %d 轮 · 最高 %d 分 · 最近 第 %d 轮" % [int(rec.first), int(rec.best), int(rec.last)]
+		var tex := EndingCardMapScript.ending_card_texture(str(ed.get("art_group", id)))
+		if tex != null:
+			var art := TextureRect.new()
+			art.texture = tex
+			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			art.custom_minimum_size.y = 126.0
+			body.add_child(art)
 		_section_block(body, "达成条件", str(ed.get("cond", "")))
 		_section_block(body, "本轮训练", str(ed.get("text", "")))
 		_section_block(body, "前世对照", str(ed.get("past", "")))
 		var beats: Array = ed.get("epilogue", {}).get("beats", []) if ed.get("epilogue") is Dictionary else []
-		_section_block(body, "判官尾声", str(beats[0]) if not beats.is_empty() else "")
+		_section_block(body, "判官尾声", "
+
+".join(beats) if id == Game.F.ULTIMATE_ENDING else (str(beats[0]) if not beats.is_empty() else ""))
 	else:
 		stat.text = ""
 		_section_block(body, "达成条件", str(ed.get("cond", "")) if id != "judge" else "多轮训练，让判官记住你的名字")
@@ -985,9 +1017,7 @@ func _build_guide() -> void:
 				txt = "%s　%s" % [str(r[0]), str(r[1])]
 			else:
 				txt = str(r)
-			var l := UiKit.label(sec_vb, txt, 12, Color("3a352c"))
-			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.custom_minimum_size = Vector2(0, 0)
+			RulesBuilder.add_row(sec_vb, txt)
 	layer.set_meta("section_n", secs.size())
 
 

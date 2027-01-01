@@ -136,5 +136,12 @@
     "grandpaBooks": { "id": "grandpaBooks", "name": "姥姥家的旧百科", "icon": "📚", "price": 7, "desc": "闲时翻百科=无压力的背景知识积累，知识面广度反过来降低新课的理解成本。｜思考 +1，政/史/地经验 +3%", "source": "亲戚事件/商城" },
     "cousinTutor": { "id": "cousinTutor", "name": "表哥的大学生家教", "icon": "👨‍🎓", "price": 11, "desc": "近端榜样：大几岁的「过来人」讲解更能踩在认知台阶上（同伴脚手架），比名师更懂你卡在哪。｜单科经验 +10%/周（按周轮转科），心情 +2", "source": "亲戚事件/商城" },
     "quietroom": { "id": "quietroom", "name": "安静的里屋", "icon": "🚪", "price": 10, "desc": "噪声与工作记忆：开放式环境里被打断一次，平均要 15 分钟才能回到原专注深度——里屋是物理外挂。｜考试紧张判定 -5%，自习经验 +5%", "source": "搬家事件/商城" }
+  },
+  "interestClasses": {
+    "pianoClass": { "name": "钢琴班", "icon": "🎹", "price": 20, "desc": "周一占 1 空白格：熟练度 +1、心情 +2。练到 4 次可养成爱好。", "hobby": "hobby" },
+    "paintingClass": { "name": "绘画班", "icon": "🎨", "price": 16, "desc": "周一占 1 空白格：熟练度 +1、心情 +2。练到 4 次可养成爱好。", "hobby": "hobby" },
+    "codingClass": { "name": "编程班", "icon": "💻", "price": 18, "desc": "周一占 1 空白格：熟练度 +1、心情 +2。练到 4 次可养成爱好。", "hobby": "hobby" },
+    "basketballClass": { "name": "篮球班", "icon": "🏀", "price": 16, "desc": "周一占 1 空白格：熟练度 +1、心情 +2。练到 4 次可养成运动爱好。", "hobby": "sports" },
+    "writingClass": { "name": "写作班", "icon": "✍️", "price": 16, "desc": "周一占 1 空白格：熟练度 +1、心情 +2。练到 4 次可养成阅读爱好。", "hobby": "reading" }
   }
 }

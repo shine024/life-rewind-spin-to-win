@@ -195,6 +195,14 @@ func _qualified_report() -> bool:
 	var body := layer.get_meta("body") as Label if layer.has_meta("body") else null
 	_expect(_shown(body) and body.text.contains("活着不是每次都选对，是选了以后，肯为它负责。"),
 		"live ending body renders the responsibility line")
+	var grade_button: Button = layer.get_meta("assessment_button")
+	var grade_details: Control = layer.get_meta("assessment_details")
+	_expect(grade_button.visible and not grade_details.visible and grade_button.text.contains("成长总评"),
+		"five-axis score is visible without crowding the report")
+	grade_button.pressed.emit()
+	_expect(grade_details.visible and grade_details.get_child_count() == 9,
+		"expanded report lists five scores and three closing moments")
+	grade_button.pressed.emit()
 	var ending: Dictionary = G.last_ending()
 	var disk := _disk_certificate()
 	return _expect(int(ending.get("lifeScore", 0)) == 75 and ending.get("mindset") == "healthy"
