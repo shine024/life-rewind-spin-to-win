@@ -597,7 +597,7 @@ func _build_lever(wrap: Control) -> void:
 	lever.position = wrap.position + Vector2(546 - 42, 112)
 	lever.size = Vector2(36, 164)
 	# V14 T16：日常拉杆=结算并推进，考试态才是内容重摇
-	lever.tooltip_text = "日常：拉杆自动结算，选一张安排卡后进入新一天\n考试：拉杆重摇考试盘（今天免费 1 次 → 重摇券）"
+	lever.tooltip_text = "日常：拉杆自动结算，选一张安排卡后进入新一天\n考试：拉杆重摇考试盘（今天免费 %d 次 → 重摇券）" % int(Game.F.FREE_REROLL_PER_DAY)   # V15 P2：常量化引用（交接 §三④）
 	lever.focus_mode = Control.FOCUS_NONE
 	lever.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for st in ["normal", "hover", "pressed", "disabled"]:
@@ -637,7 +637,7 @@ func _draw_lever_pixels(lever: Button) -> void:
 	var pull := float(lever.get_meta("pull", 0.0))
 	var y := 22.0 + pull + (16.0 if board_lock else 0.0)
 	var daily: bool = Game.state.get("phase") == "daily"
-	var left := 1 if daily else _reroll_left()
+	var left := int(Game.F.FREE_REROLL_PER_DAY) if daily else _reroll_left()   # V15 P2：常量化引用（交接 §三④；日常态仅展示色,拉杆=结算语义）
 	var ball_col := Color("b84d38") if left > 0 else Color("6b4a40")   # 无次数：球面变暗
 	var plate_fg := Color("e8c96a") if left > 0 else Color("9c8f78")
 	# 方槽（墨壳 + 深膛）
@@ -3949,6 +3949,13 @@ func _result_refresh(layer: Control) -> void:
 		for k in r.knowledge:
 			lv_parts.append("%s%s" % [BoardCellScript.subject_name(str(k)).substr(0, 1), str(r.knowledge[k].key)])
 		lines.append("知识等级：" + " ".join(lv_parts))
+	# V15 P2(评审 1.5-d):档位说明行——帧实证「总分 240/基准 500」数字读差而档名读好,同屏自相矛盾无解释。
+	# 两条路径分开说:stageReport(无大考学期)=按平时积累直接升学;考试路径=档位按总分/基准比例评定
+	if r.get("stageReport") == true:
+		lines.append("档位说明：本学期无大考收口——按平时积累直接升学，以上为九科学力快照")
+	elif r.get("total") != null and r.get("full") != null and float(r.full) > 0.0:
+		var tier_ratio := int(roundf(100.0 * float(r.total) / float(r.full)))
+		lines.append("档位说明：「%s」按 总分/基准 %d%% 评定（基准=按考试天数缩放的标准分；超出基准=装备/方法加成，不算考砸）" % [str(r.tier.name), tier_ratio])
 	var habits_n: int = (r.get("habits") as Array).size() if r.get("habits") is Array else 0
 	lines.append("思考 %s · 逻辑 %s · 习惯 %d 项" % [_n1(r.get("thinking", 0)), _n1(r.get("logic", 0)), habits_n])
 	var nt = r.get("nextTier")

@@ -142,6 +142,7 @@ const OVERFLOW_REVIEW_RATE := 0.05 # M2：单科积累超 S 线(730)溢出部分
 const EXTRA_SPIN_REVIEW_COST := 8.0 # M1/M3：付费加转评价分单价（免费 1 次→重摇券→评价分）
 const EXTRA_SPIN_PAID_CAP := 2 # M1：每周付费加转上限
 const SPIN_LINK_PERIOD := 15 # M1/M4：转盘联动窗口周期——V12 批 2 重参 3→15（§15.1.1 #9：大件 5-8 次/世≈每学期 1 次；日循环 12-25 转/周下 3 转一查=弹层轰炸）+周 cap 2（_check_link_pick/linkPickWeekCount）
+const FREE_REROLL_PER_DAY := 1.0 # §7.4 免费加转次数/天（交接 §三④ 常量化——原 setup_week/setup_day 两处字面量 1.0+UI 拉杆墨牌/tooltip 写死「1」；重摇核心 rerollBonus 在此基数上叠加）
 const LINK_REVIEW_REWARD := 4.0 # M4：联动候选「表现加分」额度
 const REVIEW_PRICES := { # M3：评价分商品价签（装备/扩容/学霸笔记/春游；≈原积分价 ÷6；data 字节门不动，价签在引擎侧）
 	# B37 再平衡：×2 试探过冲（smart 985 带塌缩/ordinary 50.2% 更糟）——回 ÷6 基准，经济取舍敏感性由 i2 探针数据存证
@@ -2903,7 +2904,7 @@ func setup_week(state: Dictionary, rng: Callable) -> Array:
 	state.energyUsedThisRound = false
 	var fx := bag_effects(state)
 	state.weeklyDraws = DRAW_FREE_PER_WEEK
-	state.rerollsThisDay = 1.0 + _or0(fx.get("rerollBonus")) # V12 §7.4：免费加转 1 次/天（重摇核心 +1 折算每天）；rerollsThisWeek 键退役保留
+	state.rerollsThisDay = FREE_REROLL_PER_DAY + _or0(fx.get("rerollBonus")) # V12 §7.4：免费加转/天（重摇核心 +1 折算每天；FREE_REROLL_PER_DAY 常量化——交接 §三④）；rerollsThisWeek 键退役保留
 	state.rerollsThisWeek = 0.0
 	state.paidSpinsThisWeek = 0.0 # B36/V11：付费加转计数周重置（评价分经济口不动）
 	state.weekLockUsed = false # V11 R11-1 章节周标志
@@ -2968,7 +2969,7 @@ func setup_day(state: Dictionary, rng: Callable) -> Array:
 	state.lastSteps = null
 	state.energyUsedThisRound = false
 	var fx := bag_effects(state)
-	state.rerollsThisDay = 1.0 + _or0(fx.get("rerollBonus")) # V12 §7.4：免费加转 1 次/天
+	state.rerollsThisDay = FREE_REROLL_PER_DAY + _or0(fx.get("rerollBonus")) # V12 §7.4：免费加转/天（FREE_REROLL_PER_DAY 常量化——交接 §三④）
 	state.spin = _or0(state.get("spin")) + 1.0
 	state.counters.spinCount = float(_or0(state.counters.get("spinCount"))) + 1.0
 	return events
