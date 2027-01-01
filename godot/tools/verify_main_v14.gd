@@ -217,10 +217,12 @@ func _initialize() -> void:
 	# _can_use_week_action 被弹层拦死、结算簇 5 FAIL——先按真实按钮路径应对冲动卡（选项 0）
 	var imp_layer: Control = main.get_node_or_null("ImpulseLayer")
 	if imp_layer != null and imp_layer.visible:
+		# V15 P0 校准：冲动卡重建为「menu → content VBox → cards HBox → 卡 VBox → Button+desc」横排卡结构
+		#（评审 1.5-a 崩坏修复）——按钮深度 +3，旧直查 menu 子级找不到；改递归找首个可点选项按钮
 		var imp_btn: Button = null
-		for c in (imp_layer.get_meta("menu") as Control).get_children():
-			if c is Button:
-				imp_btn = c
+		for b in (imp_layer.get_meta("menu") as Control).find_children("*", "Button", true, false):
+			if not (b as Button).disabled:
+				imp_btn = b
 				break
 		if imp_btn == null:
 			fails.append("冲动卡弹层无选项按钮")

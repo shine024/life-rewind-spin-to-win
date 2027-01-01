@@ -259,6 +259,13 @@ func _modal_visibility_changed(layer: Control) -> void:
 
 
 func _process(_delta: float) -> void:
+	# V15 P0:短弹层高度自适应的确定性执行点——show 函数挂标记,次帧布局落定后量(同步量虚高,deferred 在
+	# headless --script 下实测不落,走本路径必达)
+	if _fit_pending != null:
+		var fl: Control = _fit_pending
+		_fit_pending = null
+		if is_instance_valid(fl):
+			_fit_modal_height(fl)
 	_focus_top_modal()
 	var dim: Node = get_node_or_null("ModalDim")
 	if dim == null:
@@ -3284,7 +3291,24 @@ func _overlay_stack(layer: Control) -> VBoxContainer:
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 12)
 	card.add_child(stack)
+	layer.set_meta("card", card)   # V15 P0:高度自适应用(_fit_modal_height;短弹层收空白,审计 V5 重做)
+	layer.set_meta("stack", stack)
 	return stack
+
+
+## V15 P0(审计 V5「弹层下半 60% 空白」重做·收窄版):短弹层(选择/冲动)卡片高度按内容自适应——
+## 固定 604 在冲动层≈65% 空白。只在本函数调用点覆盖的层用(ChoiceLayer/ImpulseLayer);
+## KeepLayer/ExamReview 长菜单维持固定 604(自适应曾把「不选免修」挤出视区的回归教训,见 _overlay_stack 注释)。
+func _fit_modal_height(layer: Control) -> void:
+	if not (layer.has_meta("card") and layer.has_meta("menu")):
+		return
+	var card: Control = layer.get_meta("card")
+	var menu_c: Control = layer.get_meta("menu")
+	if menu_c == null or menu_c.get_parent() == null:
+		return
+	var content_vb := menu_c.get_parent()   # _scroll_column 的内容 VBox(menu HBox 的父)
+	var need := float(content_vb.get_combined_minimum_size().y) + 96.0   # 标题行+内外边距
+	card.custom_minimum_size.y = clampf(need, 330.0, 604.0)
 
 
 func _build_choice_layer(layer: Control) -> void:
@@ -3452,6 +3476,8 @@ func _choice_show() -> void:
 				detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if is_day_plan:
 		_day_plan_preview_panel(host)   # UiKit.panel 内部已挂 parent，外层不可再 add_child
+	_fit_pending = layer   # V15 P0:短弹层高度自适应收空白(审计 V5)——_process 下帧兜底执行
+	#（deferred 实测在 headless --script 下未落,改走 _process 确定性路径;同步量会被未布局 label 虚估顶满,必须下一帧）
 	layer.modulate.a = 1.0
 	layer.visible = true
 
@@ -3526,18 +3552,38 @@ func _impulse_show() -> void:
 	(layer.get_meta("tip") as Label).text = "今天冒出来的冲动——应对一次；不应对：心情 -1、压力 +2（压一天）"   # V14 批4：口径对齐 M3a（IMPULSE_UNHANDLED_STRESS——旧文案漏压力 +2 与引擎不一致）
 	var menu: Control = layer.get_meta("menu")
 	for c in menu.get_children():
-		c.queue_free()
+		menu.remove_child(c)   # V15 P0:remove_child 先行(对齐 _choice_show)——仅 queue_free 时旧子节点滞留到帧末,
+		c.queue_free()         # _fit_modal_height 量到虚高(实测 1611→clamp 顶 604,自适应失效)
+	# V15 P0(评审 1.5-a,五阶段无条件复现):menu 自 T18 起是 HBox(横排卡容器),旧代码仍按竖排
+	# 直塞「按钮+长 desc 标签」进 HBox——全部横向挤进一行,被压成 1 字宽竖条/逐字换行,选项不可读。
+	# 修法:与 _choice_show 卡片布局对齐——content VBox(占满) → options HBox → 每选项一张卡
+	# (按钮 + desc 在卡内竖排,autowrap 不再逐字换行)。
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu.add_child(content)
+	var cards := HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 12)
+	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(cards)
 	for oi in range(opts.size()):
 		var o: Dictionary = opts[oi]
 		var olabel := str(o.get("label", ""))
 		var odesc := str(o.get("desc", ""))
-		var btn := _button(menu, olabel, 16, C_BTN_DARK, C_FG_LIGHT)
+		var card := VBoxContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size.y = 96.0
+		cards.add_child(card)
+		var btn := _button(card, olabel, 15, C_BTN_DARK, C_FG_LIGHT)
+		btn.custom_minimum_size = Vector2(0, 44)
 		btn.clip_text = true
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		btn.pressed.connect(func(): _impulse_pick(oi))
 		if odesc != "":
-			var detail := _label(menu, odesc, 14, C_DIM_FG)
+			var detail := _label(card, odesc, 13, C_DIM_FG)
 			detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fit_pending = layer   # V15 P0:短弹层高度自适应收空白(审计 V5)——_process 下帧兜底执行
+	#（deferred 实测在 headless --script 下未落,改走 _process 确定性路径;同步量会被未布局 label 虚估顶满,必须下一帧）
 	layer.modulate.a = 1.0
 	layer.visible = true
 
@@ -5173,13 +5219,20 @@ func _refresh() -> void:
 				_show_stage_event("📝 今天是%s——盘上 📝 格=考题，今天结出成绩" % nm_a, "item")
 	# V14 批3：Boss 预告页——真 Boss 大考（中考/高考）开局先看日程（每日科目/满分口径/紧张提示），点「开考」继续；
 	# 仅 examType∈{zhongkao,gaokao} 触发——phase=exam 的非 Boss 夹具/模考不误弹（不抢顶层弹层、不拦结算主按钮）；
-	# 读档进考试局再看一遍无害；非考试相位复位标记（下一场 Boss 重新预告）
+	# 读档进考试局再看一遍无害；非考试相位复位标记（下一场 Boss 重新预告）。
+	# V15 P0(评审 1.5-j,帧 v15w2_08/10/19 实证):旧 else 分支只复位标记不关层——中考后 result→start_next_run
+	# 全程残留遮挡(跨学段 6 相位+结局层被压);显隐改相位驱动单一来源:离开考试相位即强制关层。
 	if str(s.get("phase")) == "exam" and (str(s.get("examType")) == "zhongkao" or str(s.get("examType")) == "gaokao"):
 		if not _boss_preview_done:
 			$BossPreviewLayer.visible = true
 			_boss_preview_refresh($BossPreviewLayer)
 	else:
 		_boss_preview_done = false
+		if $BossPreviewLayer.visible:
+			$BossPreviewLayer.visible = false
+	# V15 P0(learn_card 互斥续弹):选择/冲动层关闭 → state_changed → 此处续弹挂起的首获卡
+	if not _learn_queue.is_empty() and not _learn_showing and not _modal_choice_open():
+		_learn_pop_next()
 	# R3 面板开着时同步刷新（state_changed 全量刷新链）
 	if $ShopLayer.visible:
 		_shop_refresh($ShopLayer)
@@ -5261,6 +5314,7 @@ var _learn_queue: Array = []
 var _learn_showing := false
 var _exam_day_key := ""   # V14 批3：考试族日开场播报去重键（W{r}D{d}）
 var _boss_preview_done := false   # V14 批3：Boss 预告页本局已看标记（UI 本地量，不写 state——sim/parity 零涉）
+var _fit_pending: Control = null   # V15 P0：短弹层高度自适应待执行层（_process 次帧兜底）
 
 
 func _show_learn_card(card: Dictionary) -> void:
@@ -5270,9 +5324,25 @@ func _show_learn_card(card: Dictionary) -> void:
 	_learn_pop_next()
 
 
+## V15 P0(评审 1.5-b,帧 v15_walk_choice_phone):learn_card 盖住周事件选项区——
+## choice_pending / impulseChoice 在场时弹卡挂起,选择层关闭后由 _refresh 续弹。
+## 按 ui_flags+state 判(emit 时选择层可能尚未 visible,层可见性会滞后一拍)
+func _modal_choice_open() -> bool:
+	var cp = Game.ui_flags.get("choice_pending")
+	if cp is Dictionary and not (cp as Dictionary).is_empty():
+		return true
+	var ic = Game.state.get("impulseChoice")
+	if ic is Dictionary and not (ic as Dictionary).is_empty() and (ic as Dictionary).get("chosen") == null:
+		return true
+	return false
+
+
 func _learn_pop_next() -> void:
 	if _learn_queue.is_empty():
 		_learn_showing = false
+		return
+	if _modal_choice_open():
+		_learn_showing = false   # 队列挂起;选择层关闭后的 state_changed → _refresh 续弹
 		return
 	_learn_showing = true
 	var card: Dictionary = _learn_queue.pop_front()

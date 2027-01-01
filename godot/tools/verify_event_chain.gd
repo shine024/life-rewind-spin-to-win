@@ -81,7 +81,12 @@ func _run() -> void:
 	_mock_offer(reward_state, F.CHAIN_EVENTS.loveDecide)
 	check(F.apply_choice(reward_state, "love_keep").ok, "选择留在朋友位")
 	F.settle_week(reward_state, baseline)
-	check(is_equal_approx(float(reward_state.stats.mood), 47.0) and is_equal_approx(float(reward_state.stats.stress), 26.0), "周结按选中项发放心情 -3、压力 -4，而非默认项")
+	# V15 P0 前定性校准(_v15_ec_probe.gd 实测 2027-01-02):组5 M3b 周缓冲(settle_week 压力向 15
+	# 回归 15%,engine.gd:6264)在选项 fx 之后叠加——stress 实测 24.4=26+(15-26)*0.15,旧期望 26 为
+	# M3b 前口径;「按选中项发放」语义不变(mood 47 实证,默认项无此 fx),批0 linkSkip 无关
+	# (54a45a0 基线同红)。沿 f0b9040 修即校准先例。
+	var stress_expect := F.r1(26.0 + (15.0 - 26.0) * 0.15)
+	check(is_equal_approx(float(reward_state.stats.mood), 47.0) and is_equal_approx(float(reward_state.stats.stress), stress_expect), "周结按选中项发放心情 -3、压力 -4（含组5 M3b 周缓冲回归），而非默认项")
 	var fallback := start.duplicate(true)
 	_mock_offer(fallback, chosen_root)
 	F.settle_week(fallback, baseline)
