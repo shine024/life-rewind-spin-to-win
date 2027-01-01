@@ -9,6 +9,7 @@ extends Control
 const BoardCellScript := preload("res://scripts/ui/board_cell.gd")
 const SettlePlaybackScript := preload("res://scripts/ui/settle_playback.gd")
 const TheaterStageScript := preload("res://scripts/ui/theater_stage.gd") # --script 模式 class_name 不入全局缓存（B28 注记同款纪律）：类名引用改 preload
+const TheaterSceneMapScript := preload("res://scripts/ui/theater_scene_map.gd") # 登记项修复组4:考试日族 band 接线判 day_kind 用(#17 映射表)
 const UiKit := preload("res://scripts/ui/ui_kit.gd")
 const RulesBuilder := preload("res://scripts/ui/rules_builder.gd")
 # V13 批 4 卡片化:结局卡面/习惯徽章映射(--script 模式 class_name 不入全局缓存,preload 纪律同上)
@@ -1764,6 +1765,26 @@ func _after_daily_replay(summary: Dictionary) -> void:
 	if not is_same(summary, _day_replay_summary) or not is_same(Game.state.get("lastSummary"), summary):
 		return
 	_day_replay_summary = {}
+	# 登记项修复组4（考试族剧场接线缺口）：天结考试日结算原经 _refresh 的 settled band 分流切考试图，
+	# V14 日结改版后该分流被「daily+knowledgeGains」条件跳过——exam_monthly/exam_final/exam_zhongkao
+	# 三张产线图经真实用户路径不可达（#17 只验过 set_scene_for_event 直调，实跑缺口）。补：盘面回放
+	# 结束后按日类型分流——考试族日补演 band 流水（判卷/学力快照等 exam 线，day_kind 命中产线考试图）；
+	# 非考试日只换底图不播流水（四季教室/课型/图书馆自习随日类型/月分，防上一场考试图残留过夜）；
+	# Boss 局（phase=exam）既有 _refresh 分流不变。
+	if str(Game.state.get("phase")) == "daily" and Game.F != null and not Game.state.is_empty():
+		var dkn := str(Game.F.day_kind_of(Game.state))
+		if TheaterSceneMapScript.is_exam_kind(dkn):
+			var lines: Array = summary.get("lines") if summary.get("lines") is Array else []
+			_play_stage(lines)
+			if not bool(stage_band.get_meta("playing", false)) and stage_band.has_meta("stage_comp"):
+				# 流水无可演条目（lines 全 info/空）也要切考试图——直接按日类型换底
+				(stage_band.get_meta("stage_comp") as Control).set_scene_for_event(
+					"course", "", "", str(Game.state.get("stageId", "")), false,
+					dkn, int(Game.F.era_month(Game.state)))
+		elif stage_band.has_meta("stage_comp"):
+			(stage_band.get_meta("stage_comp") as Control).set_scene_for_event(
+				"course", "", "", str(Game.state.get("stageId", "")), false,
+				dkn, int(Game.F.era_month(Game.state)))
 	_settled_hint()
 	_refresh()
 

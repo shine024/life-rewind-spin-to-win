@@ -9,6 +9,8 @@ extends SceneTree
 ##   §C P1③ 拒载提示:last_reject 记录(version/corrupt/坏 JSON)+标题弹层文案+「开始新训练」路由+按钮路径端到端(登记项修复)
 ##   §D 考试仪表盘(senior/junior 两学段):考试态右栏独占切换+真条形+九科格(主科突出)+已解/确定性+增益按钮+主题底色
 ##   §E 主题切换:日常态还原羊皮纸+月考日(daily 相位)不套主题但盘头有徽标+日历格强调色
+##   §G 考试日剧场接线(登记项修复组4):真实链 settle→盘面回放→band——月考→exam_monthly/期末→exam_final/
+##      分班考→exam_zhongkao/Boss 高考(exam)→exam_gaokao/teach 日教室底图防残留
 ##   §F P2 静态:rules 标题/title 版本口径/V17 空档卡/V2 剧场墨底垫层/V6 截 8 字/V12 Lv 整数/V11 换课禁用
 ## 边界:W1(高一开局分班考 W1D1 空盘空判)属引擎域——只登记不测(主控定夺,本批不修)。
 
@@ -59,6 +61,7 @@ func _initialize() -> void:
 	await _d_exam_dashboard("senior_y1", "senior")
 	await _d_exam_dashboard("junior_y1", "junior")
 	await _e_theme_daily_restore()
+	await _g_exam_theater()
 	await _f_p2_statics()
 	watchdog.queue_free()
 	if is_instance_valid(current_scene):
@@ -331,7 +334,106 @@ func _c_reject_note() -> void:
 			_check(not rn2.visible, "§C 按钮路径弹层可关闭")
 
 
-# ============ §D 考试仪表盘(senior/junior 各跑一遍) ============
+# ============ §G 考试日剧场接线(登记项修复组4) ============
+## 真实链核查:G.settle_current_round→settle_playback 盘面回放(_skip 快进)→_after_daily_replay band 分流——
+## 月考→exam_monthly / 期末→exam_final / 分班考→exam_zhongkao / 非考试日教室底图;Boss 高考走 _refresh 既有分流。
+func _g_exam_theater() -> void:
+	# 月考:junior_y1 W3D5
+	if not await _load_main("junior_y1"):
+		return
+	var s: Dictionary = G.state
+	s.round = 3.0
+	s.dayIndex = 5.0
+	G.F.setup_day(s, G.rng)
+	_check(str(G.F.day_kind_of(s)) == "monthly", "§G junior W3D5=月考日")
+	if not await _g_settle_band("exam_monthly", "月考"):
+		return
+	await _shot("v14_exam_theater_monthly.png")
+	# 期末:junior_y1 W6D4
+	if not await _load_main("junior_y1"):
+		return
+	s = G.state
+	s.round = 6.0
+	s.dayIndex = 4.0
+	G.F.setup_day(s, G.rng)
+	_check(str(G.F.day_kind_of(s)) == "final", "§G junior W6D4=期末日")
+	if not await _g_settle_band("exam_final", "期末"):
+		return
+	await _shot("v14_exam_theater_final.png")
+	# 分班考:senior_y1 W1D1(组2 修复后有题格+判卷线)
+	if not await _load_main("senior_y1"):
+		return
+	s = G.state
+	_check(str(G.F.day_kind_of(s)) == "placement", "§G senior W1D1=分班考日")
+	if not await _g_settle_band("exam_zhongkao", "分班考"):
+		return
+	await _shot("v14_exam_theater_placement.png")
+	# Boss 高考:senior_y3 unit2(phase=exam)走 _refresh settled 分流(既有路径,day_kind=exam→gaokao 图)
+	if not await _load_main("senior_y3"):
+		return
+	_exam_fixture()
+	s = G.state
+	s.unitIndex = 2.0
+	s.settled = true
+	s.lastSummary = {"lines": [{"type": "exam", "text": "📝 高考作答：已解 2/5 题", "tone": "info"}]}
+	(main.get("stage_band") as Control).set_meta("played", "")
+	main._refresh()
+	await process_frame
+	_check(str(G.F.day_kind_of(s)) == "exam", "§G senior_y3 unit2=exam Boss 日型")
+	var comp_g: Control = (main.get("stage_band") as Control).get_meta("stage_comp")
+	_check(comp_g.current_scene_id == "exam_gaokao", "§G Boss 高考(exam)→exam_gaokao(实际 %s)" % comp_g.current_scene_id)
+	await _shot("v14_exam_theater_gaokao.png")
+	# 非考试日:teach 日只换教室底图(防考试图残留过夜;月分四季/课型/晚自习走 #17 映射)
+	if not await _load_main("junior_y1"):
+		return
+	s = G.state
+	s.round = 3.0
+	s.dayIndex = 2.0
+	G.F.setup_day(s, G.rng)
+	_check(str(G.F.day_kind_of(s)) == "teach", "§G junior W3D2=teach 日")
+	(main.get("stage_band") as Control).get_meta("stage_comp").set_scene_for_event(
+		"course", "", "", str(s.get("stageId", "")), false, "monthly", int(G.F.era_month(s)))   # 先摆考试图当残留现场
+	if not await _g_settle_band_classroom("teach 日"):
+		return
+	await _shot("v14_exam_theater_teach.png")
+
+
+## 结算→快进回放→断 band 场景(考试族)——走真实 UI 链 main._on_daily_action
+func _g_settle_band(expected: String, label: String) -> bool:
+	var band: Control = main.get("stage_band")
+	var comp: Control = band.get_meta("stage_comp")
+	G.state.hand = []   # 清负向手牌(开局盘可能掷负卡,拦结算)
+	main._on_daily_action()
+	if not _check(G.state.get("settled") == true, "§G[%s] settle_current_round 成功" % label):
+		return false
+	var playback = main.get("settle_playback")
+	_check(playback != null and playback.playing, "§G[%s] 盘面回放播放中" % label)
+	if playback != null and playback.playing:
+		playback._skip()   # 快进=自然收尾路径(_fire_done→_after_daily_replay)
+		await process_frame
+		await process_frame
+	_check(comp.current_scene_id == expected, "§G[%s] 剧场带场景→%s(实际 %s)" % [label, expected, comp.current_scene_id])
+	return comp.current_scene_id == expected
+
+
+## 结算→快进回放→断 band 场景(非考试日:教室族底图,防考试图残留)
+func _g_settle_band_classroom(label: String) -> bool:
+	var band: Control = main.get("stage_band")
+	var comp: Control = band.get_meta("stage_comp")
+	_check(comp.current_scene_id == "exam_monthly", "§G[%s] 前置:考试日图残留现场(实际 %s)" % [label, comp.current_scene_id])
+	G.state.hand = []
+	main._on_daily_action()
+	if not _check(G.state.get("settled") == true, "§G[%s] settle_current_round 成功" % label):
+		return false
+	var playback = main.get("settle_playback")
+	if playback != null and playback.playing:
+		playback._skip()
+		await process_frame
+		await process_frame
+	var sid := str(comp.current_scene_id)
+	var classroom_ok := sid in ["classroom_spring", "classroom_summer", "classroom_autumn", "classroom_winter", "lesson_math", "lesson_english", "lab_science", "evening_selfstudy"]
+	_check(classroom_ok, "§G[%s] 底图换教室族(实际 %s,不再残留考试图)" % [label, sid])
+	return classroom_ok
 func _d_exam_dashboard(stage_id: String, key: String) -> void:
 	if not await _load_main(stage_id):
 		return
