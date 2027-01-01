@@ -885,6 +885,7 @@ func _build_right(right: Control) -> void:
 	right.set_meta("exam_panel", ex_panel)
 	var ex_title := _label(ex_panel, "───  考试统计  ───", 15, C_INK)
 	ex_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	right.set_meta("exam_title", ex_title)   # 登记项修复(fixexamui §八②):刷新时按主题 ink 重挂字色
 	# 真条形×2（体力/逻辑）：轨道 Panel + 填充 ColorRect（比 ProgressBar 省主题接线），数值 Label 右置
 	var ex_bars := VBoxContainer.new()
 	ex_bars.add_theme_constant_override("separation", 3)
@@ -917,7 +918,7 @@ func _build_right(right: Control) -> void:
 		track.add_child(fill)
 		var val := _label(row, "0", 13, C_INK)
 		val.custom_minimum_size = Vector2(30, 0)
-		ex_bar_meta.append({"track": track, "fill": fill, "val": val})
+		ex_bar_meta.append({"track": track, "fill": fill, "val": val, "nm": nm})
 	right.set_meta("exam_bars", ex_bar_meta)
 	# 九科知识快照格（3×3 Grid：icon+数值，主科语数英金框突出）——数据=bars.k 快照
 	var ex_grid := GridContainer.new()
@@ -1418,10 +1419,19 @@ func _exam_panel_refresh(s: Dictionary) -> void:
 	if sb != null:
 		sb.bg_color = Color(str(t.get("panel_bg")))
 		sb.border_color = Color(str(t.get("panel_border")))
+	# 登记项修复(fixexamui §八②):build 期硬编码 C_INK 的 4 处标签(面板标题/条形行名/条形端数值/
+	# 已解·答对率行)按主题 ink 重挂字色——senior 深底(#1a1f30)上深墨字近不可读;junior 浅底两色皆可读。
+	# ex_check(检查/思考行)本就 C_GRAY 可读,不动。
+	var ink_col := Color(str(t.get("ink")))
+	(right.get_meta("exam_title") as Label).add_theme_color_override("font_color", ink_col)
+	var bar_meta: Array = right.get_meta("exam_bars")
+	for m0 in bar_meta:
+		(m0["nm"] as Label).add_theme_color_override("font_color", ink_col)
+		(m0["val"] as Label).add_theme_color_override("font_color", ink_col)
+	(right.get_meta("exam_prog") as Label).add_theme_color_override("font_color", ink_col)
 	# 体力/逻辑真条形（0-100 量程；anchor_right=进度）
 	var stm := clampf(float(bars.get("s", 0.0)), 0.0, 100.0)
 	var lgc := clampf(maxf(0.0, float(bars.get("l", 0.0)) + float(bars.get("lUse", 0.0))), 0.0, 100.0)
-	var bar_meta: Array = right.get_meta("exam_bars")
 	var bar_fill := Color(str(t.get("bar_fill")))
 	var bar_track := Color(str(t.get("bar_track")))
 	var bar_vals := [stm, lgc]
@@ -1441,7 +1451,6 @@ func _exam_panel_refresh(s: Dictionary) -> void:
 	var kb: Dictionary = bars.get("k") if bars.get("k") is Dictionary else {}
 	var ku: Dictionary = bars.get("kUse") if bars.get("kUse") is Dictionary else {}
 	var exps: Dictionary = s.get("exp") if s.get("exp") is Dictionary else {}
-	var ink_col := Color(str(t.get("ink")))
 	var grid_tip: Array = []
 	for sid in Game.F.SUBJECT_IDS:
 		var sub: Dictionary = Game.F.SUBJECTS[sid]

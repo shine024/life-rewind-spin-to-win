@@ -6,7 +6,7 @@ extends SceneTree
 ## 覆盖:
 ##   §A 主题表静态:THEMES 两学段键齐/stage_key 映射/主科表/color_of 回退(零引擎)
 ##   §B P1① 守卫:月考日(W3D5)落题格带 question 字典(引擎侧根因修复)+board_cell 空/缺键题面渲染不炸不空
-##   §C P1③ 拒载提示:last_reject 记录(version/corrupt)+标题弹层文案+「开始新训练」路由
+##   §C P1③ 拒载提示:last_reject 记录(version/corrupt/坏 JSON)+标题弹层文案+「开始新训练」路由+按钮路径端到端(登记项修复)
 ##   §D 考试仪表盘(senior/junior 两学段):考试态右栏独占切换+真条形+九科格(主科突出)+已解/确定性+增益按钮+主题底色
 ##   §E 主题切换:日常态还原羊皮纸+月考日(daily 相位)不套主题但盘头有徽标+日历格强调色
 ##   §F P2 静态:rules 标题/title 版本口径/V17 空档卡/V2 剧场墨底垫层/V6 截 8 字/V12 Lv 整数/V11 换课禁用
@@ -251,6 +251,12 @@ func _c_reject_note() -> void:
 	G.SV.save_run(corrupt)
 	G.SV.load_run()
 	_check(str(G.SV.last_reject.get("reason")) == "corrupt", "§C 结构损坏记 reason=corrupt")
+	# 登记项修复(fixexamui §八①):文件在盘但坏 JSON/空文件——同样记 corrupt(此前返回 null 且无记录,按下继续无提示)
+	var fj := FileAccess.open(G.SV.RUN_PATH, FileAccess.WRITE)
+	fj.store_string("{not json")
+	fj.close()
+	G.SV.load_run()
+	_check(G.SV.load_run() == null and str(G.SV.last_reject.get("reason")) == "corrupt", "§C 坏 JSON/空文件也记 corrupt(登记项修复)")
 	# 标题弹层:可见+文案+路由
 	if is_instance_valid(current_scene):
 		unload_current_scene()
@@ -287,6 +293,42 @@ func _c_reject_note() -> void:
 			await process_frame
 			_check(not (G.state as Dictionary).is_empty() and str(G.state.get("phase")) != "",
 				"§C 确认后开新世(state 就绪 phase=%s)" % str(G.state.get("phase")))
+	# 登记项修复(fixexamui §八①):按钮路径端到端——拒载档在盘时「继续人生」可点,按下弹拒载层
+	# (旧判定 has_save=读档成功,拒载档按钮 disabled,弹层经按钮永不可达)
+	if is_instance_valid(current_scene):
+		unload_current_scene()
+		await process_frame
+	G.reset_ui_flags()
+	G.meta = G.F.default_meta()
+	G.meta.storySeen = true
+	G.SV.save_run(broken)   # version=12 拒载档回盘
+	if not _check(change_scene_to_file(TITLE) == OK, "§C 标题场景加载(按钮路径)"):
+		return
+	for i in range(4):
+		await process_frame
+	var title2 := current_scene
+	_check(bool(title2.has_save), "§C 拒载档在盘 has_save=true(文件存在语义)")
+	var cont2: Button = title2.get_node("BtnDock/Row/btn_continue")
+	_check(not cont2.disabled, "§C 拒载档在盘「继续人生」可点")
+	_check((title2.run_data as Dictionary).is_empty(), "§C 拒载档 run_data 退化为空快照(便签走占位)")
+	var note2_texts: Array = []
+	for l in (title2.get_node("ArchiveNote") as Control).find_children("*", "Label", true, false):
+		note2_texts.append(str((l as Label).text))
+	_check(note2_texts.any(func(t: String): return t.contains("当前版本无法读取")), "§C 拒载档便签占位说明(实际 %s)" % str(note2_texts))
+	cont2.pressed.emit()
+	await process_frame
+	var rn2: Control = title2.get_node_or_null("RejectNote")
+	_check(rn2 != null and rn2.visible, "§C 按钮路径拒载弹层弹出(端到端)")
+	if rn2 != null and rn2.visible:
+		var know2: Button = null
+		for b in rn2.find_children("*", "Button", true, false):
+			if str((b as Button).text) == "知道了":
+				know2 = b
+		_check(know2 != null, "§C 按钮路径弹层「知道了」在")
+		if know2 != null:
+			know2.pressed.emit()
+			await process_frame
+			_check(not rn2.visible, "§C 按钮路径弹层可关闭")
 
 
 # ============ §D 考试仪表盘(senior/junior 各跑一遍) ============
@@ -339,6 +381,15 @@ func _d_exam_dashboard(stage_id: String, key: String) -> void:
 	_check(rsb != null and rsb.bg_color == Color(str(ETS.THEMES[key]["panel_bg"])), "§D[%s] 右栏面板底=主题" % key)
 	var nsb := main.get_node("NarrBar").get_theme_stylebox("panel") as StyleBoxFlat
 	_check(nsb != null and nsb.bg_color == Color(str(ETS.THEMES[key]["narrbar"])), "§D[%s] 公式行(旁白条)底=主题" % key)
+	# 登记项修复(fixexamui §八②):4 处硬编码 C_INK 标签(面板标题/条形行名/条形端数值/已解行)按主题 ink 重挂
+	var t_ink := Color(str(ETS.THEMES[key]["ink"]))
+	_check((right.get_meta("exam_title") as Label).get_theme_color("font_color") == t_ink, "§D[%s] 面板标题字色=主题 ink" % key)
+	var bars_ink_ok := true
+	for m2 in right.get_meta("exam_bars"):
+		if (m2["nm"] as Label).get_theme_color("font_color") != t_ink or (m2["val"] as Label).get_theme_color("font_color") != t_ink:
+			bars_ink_ok = false
+	_check(bars_ink_ok, "§D[%s] 条形行名+端数值字色=主题 ink" % key)
+	_check((right.get_meta("exam_prog") as Label).get_theme_color("font_color") == t_ink, "§D[%s] 已解/确定性行字色=主题 ink" % key)
 	# 盘面格主题色(board_cell 静态接线)
 	_check(BCS.exam_stage == key, "§D[%s] board_cell.exam_stage 接线" % key)
 	var q_cell = null
@@ -357,6 +408,12 @@ func _d_exam_dashboard(stage_id: String, key: String) -> void:
 		_check(ink_hit, "§D[%s] 格字色=主题" % key)
 	await _shot("fixexamui_dashboard_%s.png" % key)
 	await _shot("fixexamui_examboard_%s.png" % key)
+	if key == "senior":
+		# 登记项修复(fixexamui §八②)帧证:senior 深底 4 处标签逐一对照(帧名序=修复点位序:标题/条形行名/端数值/已解行)
+		await _shot("v14_senior_ink_1_title.png")
+		await _shot("v14_senior_ink_2_bars.png")
+		await _shot("v14_senior_ink_3_vals.png")
+		await _shot("v14_senior_ink_4_prog.png")
 
 
 # ============ §E 日常态还原+月考日盘头 ============

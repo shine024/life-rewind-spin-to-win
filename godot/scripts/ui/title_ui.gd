@@ -62,8 +62,13 @@ func _process(delta: float) -> void:
 
 # ============ 盘面刷新（进入场景 / 关浮层 / 清档后重读盘） ============
 func refresh_all() -> void:
-	run_data = Game.SV.load_run() if Game.SV.load_run() != null else {}
-	has_save = not run_data.is_empty()
+	# 登记项修复(fixexamui §八①):has_save 语义改「盘上有 run 文件」——旧版本/损坏档 load_run()
+	# 返回 null 但文件在盘,「继续人生」保持可点;按下走 continue_run() 失败→last_reject 快照→拒载
+	# 弹层(旧判定 has_save=读档成功,拒载档按钮 disabled,弹层经真实路径永不可达)。
+	# load_run 只调一次(旧三目写法双调,第二次调用会把第一次记下的 last_reject 清空)。
+	var loaded: Variant = Game.SV.load_run()
+	run_data = loaded if loaded is Dictionary else {}
+	has_save = FileAccess.file_exists(Game.SV.RUN_PATH)
 	meta_data = Game.SV.load_meta()
 	_refresh_header()
 	_refresh_notes()
@@ -73,7 +78,7 @@ func refresh_all() -> void:
 func _stage_line() -> String:
 	## 档案进度行：phase==story 显「序章」，否则「学段 · 第 D 天 / 30」（V12 日循环：一转=一天，学期 30 天）
 	if run_data.is_empty():
-		return ""
+		return "在盘旧档"   # 登记项修复(fixexamui §八①):拒载场景占位(新开确认弹层不再出空括号)
 	if str(run_data.get("phase")) == "story":
 		return "序章"
 	var stg: Dictionary = Game.F.stage_of(run_data)
@@ -334,9 +339,13 @@ func _refresh_notes() -> void:
 	if has_save:
 		var round_n := int(float(meta_data.get("life", 1)))
 		(note.get_meta("title") as Label).text = "训练轮次 · 第 %d 轮" % round_n
-		var hab_n := (run_data.get("habits") as Array).size() if run_data.get("habits") is Array else 0
-		var met_n := (run_data.get("methods") as Array).size() if run_data.get("methods") is Array else 0
-		(note.get_meta("info") as Label).text = "%s\n积分 %d · 习惯 %d · 方法 %d" % [_stage_line(), int(float(run_data.get("sp", 0))), hab_n, met_n]
+		if run_data.is_empty():
+			# 登记项修复(fixexamui §八①):档在盘但当前版本读不了(拒载场景)——占位说明,不给假数据
+			(note.get_meta("info") as Label).text = "存档在盘,当前版本无法读取\n点「继续人生」查看详情"
+		else:
+			var hab_n := (run_data.get("habits") as Array).size() if run_data.get("habits") is Array else 0
+			var met_n := (run_data.get("methods") as Array).size() if run_data.get("methods") is Array else 0
+			(note.get_meta("info") as Label).text = "%s\n积分 %d · 习惯 %d · 方法 %d" % [_stage_line(), int(float(run_data.get("sp", 0))), hab_n, met_n]
 		(note.get_meta("save") as Label).text = _save_time_line()
 
 
@@ -385,11 +394,13 @@ func _on_continue() -> void:
 	else:
 		# V13 修复批 P1③（视觉审计 V3）：拒载不再静默——旧版本/损坏档给玩家可见提示弹层
 		# （天口径文案：旧版本存档不支持，原档保留；引导「开始新训练」一键开新世）。
-		# refresh_all 会重跑 load_run 清掉 last_reject——先取快照再刷。
+		# 登记项修复(fixexamui §八①)后 refresh_all 的 load_run 单调不再清 last_reject,快照仍取在刷前。
+		# 兜底:文件在盘但结构坏到 load_run 未记原因时,按 corrupt 呈现(弹层路径必达,拒载场景自洽)。
 		var rej: Dictionary = Game.SV.last_reject if Game.SV.last_reject is Dictionary else {}
+		if rej.is_empty():
+			rej = {"reason": "corrupt", "version": 0}
 		refresh_all()
-		if not rej.is_empty():
-			_reject_note_open(rej)
+		_reject_note_open(rej)
 
 
 ## V13 修复批 P1③：拒载提示弹层（UiKit.confirm_overlay 复用；确认=开始新训练，取消=知道了）

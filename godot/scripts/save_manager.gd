@@ -195,6 +195,10 @@ func load_run():
 		if int(sd.get("version")) == F.VERSION and sd.get("board") is Array and sd.board.size() == 25 and sd.get("phase") != null:
 			return sd
 		last_reject = {"reason": "version" if int(sd.get("version")) != F.VERSION else "corrupt", "version": int(sd.get("version", 0))}
+	elif FileAccess.file_exists(RUN_PATH):
+		# 登记项修复(fixexamui §八①):文件在盘但 JSON 解析失败/空文件——同样记 corrupt,
+		# 让标题拒载弹层覆盖全部拒载路径(此前这类文件 load_run 返回 null 且 last_reject 为空,按下继续无提示)。
+		last_reject = {"reason": "corrupt", "version": 0}
 	return null
 
 
