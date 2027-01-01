@@ -16,6 +16,8 @@ const EXAM_ROUNDS := 6
 const SHOP_EVERY := 4
 const WEEK_EVENT_RATE := 0.35
 const NEG_EVENT_RATE := 0.30 # 批 3：0.15→0.30（burnout/负面供给方向面；实测对 sim 负卡落盘频率无效，登记报告 §5.2，值保留）
+const MATH_SUPPLY_SHARE := 1.45 # 登记项修复组5（§5.1-A 数学单科供给份额，守恒形式）：compute_daily 内数学经验行 ×1.45、其余科目按因子缩回——当日经验总量逐位不变（一世 WEEK_SCALE 总量锚/D3 天周恒等式两侧同变换不受影响），数学相对供给加权（顶尖 req math A 590+ 的主供杠杆；动因=v13 批 3 报告 §5.1 数学 A smart/random 同质稀缺）
+const IMPULSE_UNHANDLED_STRESS := 2.0 # 登记项修复组5（§5.2 burnout 供给锚·焦虑面）：未应对冲动=焦虑滞留——settle_day 压力 +2（旧只 mood -1+negPlacedCount；现实教育立意：回避的冲动不会消失，变成压力）
 const PREP_MAX := 20.0
 const PREP_SPRINT_COST := 3.0
 const DRAW_FREE_PER_WEEK := 3 # V11 R11-6：每周免费定向抽取 3 次
@@ -2884,7 +2886,7 @@ func spin_daily_board(state: Dictionary, rng: Callable, events: Array) -> Array:
 
 # ============ V12 日循环：周/日两设置（原 setup_daily_round 三拆——§9.3 实施地图 T1.3） ============
 func _empty_week_accum() -> Dictionary:
-	return {"totalExp": 0.0, "negPlacedCount": 0.0, "exclaimCount": 0.0, "gainsBySubject": {}, "statDelta": {}, "spGain": 0.0, "thinkingGain": 0.0, "logicGain": 0.0, "mathThinkGain": 0.0, "morningPlaced": 0.0}
+	return {"totalExp": 0.0, "negPlacedCount": 0.0, "exclaimCount": 0.0, "gainsBySubject": {}, "statDelta": {}, "spGain": 0.0, "thinkingGain": 0.0, "logicGain": 0.0, "mathThinkGain": 0.0, "morningPlaced": 0.0, "impulseUnhandled": 0.0}
 
 
 ## 周一（周设置=唯一重决策日，§3.2）：事件判定/课表周驻留（spin_daily_board 全盘=含事件/锁定/爱好/替换首轮/land_behaviors）/
@@ -4561,6 +4563,24 @@ func compute_daily(state: Dictionary, share: float = 1.0, record_playback: bool 
 	if pers_ids.has("nerd"):
 		d_think *= 1.15
 
+	# 登记项修复组5（§5.1-A 数学单科供给份额，守恒形式）：数学经验 ×MATH_SUPPLY_SHARE、其余科目按因子
+	# f=(T−M×W)/(T−M) 缩回——当日经验总量逐位不变（顶层后处理：覆盖课时/自习/行为邻接/吸收全部来源；
+	# 天结摊派与周公式两侧同变换，D3 天周恒等式/一世 WEEK_SCALE 总量锚不受影响）
+	if MATH_SUPPLY_SHARE != 1.0:
+		var m_raw: float = float(d_exp.get("math", 0.0))
+		var t_raw := 0.0
+		for s9 in SUBJECT_IDS:
+			t_raw += float(d_exp.get(s9, 0.0))
+		var rest_raw := t_raw - m_raw
+		if m_raw > 0.0 and rest_raw > 0.0:
+			var f_back: float = (t_raw - m_raw * MATH_SUPPLY_SHARE) / rest_raw
+			if f_back < 0.0:
+				f_back = 0.0
+			for s10 in SUBJECT_IDS:
+				if s10 != "math":
+					d_exp[s10] = float(d_exp[s10]) * f_back
+			d_exp["math"] = m_raw * MATH_SUPPLY_SHARE
+
 	# 日志（学科课时汇总）
 	for cid in active_subjects:
 		var a: Dictionary = agg.get(cid, {})
@@ -6109,12 +6129,17 @@ func settle_day(state: Dictionary, rng: Callable) -> Dictionary:
 		summary.statDelta.stress = r1(float(_or0(summary.statDelta.get("stress"))) - 3.0)
 		summary.totalExp = float(summary.get("totalExp", 0.0))
 	# V12 批 2 §15.1.2：冲动未应对=「冲动压了一天」（小额心情 -1+负面累积 weekAccum.negPlacedCount；已应对 fx 已在 compute_daily 落账）
+	# 登记项修复组5（§5.2 burnout 供给锚·焦虑面）：未应对再加压力 +2+周计数 weekAccum.impulseUnhandled
+	# （现实立意：回避的冲动不会消失，滞留成焦虑——周线在 settle_week 接 burnout 判定）
 	var ic_end: Dictionary = state.get("impulseChoice") if state.get("impulseChoice") is Dictionary else {}
 	if not ic_end.is_empty() and ic_end.get("chosen") == null:
 		state.stats.mood = clamp(r1(float(state.stats.mood) - 1.0), 0.0, 100.0)
 		summary.statDelta.mood = r1(float(_or0(summary.statDelta.get("mood"))) - 1.0)
+		state.stats.stress = clamp(r1(float(state.stats.stress) + IMPULSE_UNHANDLED_STRESS), 0.0, 100.0)
+		summary.statDelta.stress = r1(float(_or0(summary.statDelta.get("stress"))) + IMPULSE_UNHANDLED_STRESS)
 		state.weekAccum.negPlacedCount = float(_or0(state.weekAccum.get("negPlacedCount"))) + 1.0
-		state.roundNotes.append({"type": "impulse", "text": "⚡ 冲动压了一天（心情 -1）", "tone": "bad"})
+		state.weekAccum.impulseUnhandled = float(_or0(state.weekAccum.get("impulseUnhandled"))) + 1.0
+		state.roundNotes.append({"type": "impulse", "text": "⚡ 冲动压了一天（心情 -1，压力 +2）", "tone": "bad"})
 	_settle_interest_class(state, summary)
 	_observe_traits(state, events)
 	# V12 批 2 §15.2.3：昨日快照写入（明日状态格零 rng 映射输入——期待感 #6 前后日耦合）
@@ -6216,6 +6241,9 @@ func settle_week(state: Dictionary, rng: Callable) -> Array:
 	reclaim_hand(state) # V11 R11-2：结算后手牌/盘上行为回池
 	var wk_lines: Array = pseudo.get("lines") if pseudo.get("lines") is Array else []
 	state.sessionLog.append({"round": state.round, "title": "第 %s 周 · 周结算" % str(int(state.round)), "lines": wk_lines.slice(0, 6), "summary": {"totalExp": pseudo.totalExp, "spGain": pseudo.spGain, "statDelta": pseudo.statDelta, "thinkingGain": pseudo.thinkingGain, "gains": pseudo.gains}})
+	# 登记项修复组5（§5.2 burnout 供给锚·周缓冲）：周末压力均值回归（向 15 回归 15%——V11 压力经济
+	# 有周级回落带，V13 天循环换源后缺失；无回落=压力棘轮，任何供给锚都会推全员穿线）
+	state.stats.stress = clamp(r1(float(state.stats.stress) + (15.0 - float(state.stats.stress)) * 0.15), 0.0, 100.0)
 	# V12 R12-1 透支暗线：压力 ≥50 或体力 ≤35 的周 +1（封顶 7）——B27 阈值照用
 	if float(state.stats.stress) >= 50.0 or float(state.stats.stamina) <= 35.0:
 		state.burnout = minf(7.0, float(_or0(state.get("burnout"))) + 1.0)
