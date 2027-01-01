@@ -73,7 +73,10 @@ func _redraw() -> void:
 	if kind == "play":
 		bg = Color("f5dfcf")
 	elif kind == "question":
-		bg = Color("f7efd9")
+		# V15 P1a(评审 1.5-g/1.3-c):daily 相位题格旧纸色与行为格不可辨——改 junior 主题题格底+accent 蓝描边,
+		# 任意相位一眼可辨;Boss 局考试主题覆盖分支在其后(th != null),不受影响
+		bg = Color("eaf1fa")
+		border = Color("2c6cb0")
 	elif kind == "behavior":
 		bg = Color("efe7d6") if bclass == "gen" else Color("ebe6cf")   # gen 淡暖 / long 淡绿（长期行为）
 	elif kind == "interest":

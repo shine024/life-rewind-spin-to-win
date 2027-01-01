@@ -351,10 +351,10 @@ func _build_top(top: Control) -> void:
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hb.add_theme_constant_override("separation", 6)
 	top.add_child(hb)
-	var stage_lbl := _label(hb, "初一·七年级\n第1天/共%d · 第1轮" % int(Game.F.DAYS_PER_SEMESTER), 15, C_FG_LIGHT) # V13 日循环：初始串天口径（真值由 _refresh 按 era_unit_day_of/_unit_days 动态刷）
+	var stage_lbl := _label(hb, "初一·七年级\n第1天/共%d · 第1世" % int(Game.F.DAYS_PER_SEMESTER), 15, C_FG_LIGHT) # V13 日循环：初始串天口径（真值由 _refresh 按 era_unit_day_of/_unit_days 动态刷；V15 P2 轮→世）
 	stage_lbl.custom_minimum_size = Vector2(150, 0)
 	stage_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	stage_lbl.tooltip_text = "一学年=上·下两学期，各约 30 个天回合；学期末结算后升学\n「第 N 轮」=第 N 世（走到结局后可转生重来）"   # V14 批1：试玩反馈「顶栏没悬浮」
+	stage_lbl.tooltip_text = "一学年=上·下两学期，各约 30 个天回合；学期末结算后升学\n「第 N 世」=走到结局后转生重来的次数（跨世保留方法/习惯/背包）"   # V14 批1：试玩反馈「顶栏没悬浮」；V15 P2:「轮」措辞随主显示改「世」
 	# 五属性胶囊（stats 像素贴图 v9；越阈数值砖红见 _refresh）
 	var stat_lbls: Array = []
 	# V14 批1：顶栏 tooltip 补足——原只写资源名两个字≈没标（试玩反馈「最上一行没标也没悬浮」），补含义与警戒线
@@ -746,6 +746,9 @@ func _show_cell_tooltip(idx: int, data: Dictionary) -> void:
 		else:
 			var def: Dictionary = BoardCellScript.behaviors_cache.get(str(b.get("id")), {})
 			txt = "%s %s（%s）：%s" % [str(def.get("icon", "")), str(def.get("name", "")), ("正向" if def.get("positive") else "负向"), str(def.get("desc", ""))]
+			# V15 P2(评审 1.5-i):「·通用」后缀首见即释——通用=邻接任意科目课时都生效(相对专属科目行为)
+			if str(def.get("name", "")).contains("·通用"):
+				txt += "\n·通用：邻接任意科目课时都生效（专属行为只加成特定科目）"
 	elif data.kind == "course":
 		txt = "%s：%s" % [BoardCellScript.subject_name(str(data.get("content", ""))), "与相邻行为卡产生加成（8 邻域）"]
 	elif data.kind == "play":
@@ -891,6 +894,19 @@ func _build_right(right: Control) -> void:
 		var lb: VBoxContainer = right.get_meta("log_body")
 		lb.visible = not lb.visible
 		_daylog_refresh(right))
+	# V15 P1a(评审 1.2-a「月考成绩存活 <3 秒」):上次成绩折叠卡——考试出分的常驻回看入口;
+	# 数据=UI 进程内缓存(_exam_last,考试日天结后抓取 lastSummary 的 exam 线;纯读零引擎)
+	var exlast_head := _seg_head(vb, "【📈 上次成绩】", "—")
+	var exlast_body := VBoxContainer.new()
+	exlast_body.add_theme_constant_override("separation", 2)
+	exlast_body.visible = false
+	vb.add_child(exlast_body)
+	right.set_meta("exlast_head", exlast_head)
+	right.set_meta("exlast_body", exlast_body)
+	exlast_head.pressed.connect(func():
+		var eb: VBoxContainer = right.get_meta("exlast_body")
+		eb.visible = not eb.visible
+		_exam_last_refresh(right))
 	# 修（UI 审计 2026-12-29）：督导仪毒舌气泡——此前建成 0×0 且 visible=false 的根级面板，_show_sys_bubble 只改文字从不显示，
 	# 全部 13 处 sys_line 台词（接单/结算/买道具/留级/高分/换课…）在游戏里从未露出过。改挂进周事件卡正文：
 	# 常驻显示最近一句（墨底浅字），既补回人格化反馈，也用掉该卡下方的大片空白；mouse_filter 全 IGNORE 不挡点击
@@ -1109,7 +1125,30 @@ func _driver_chips_refresh(right: Control) -> void:
 		n += 1
 	# 习惯：已点亮（绿，满点）+ 积累中（米，habitTrack x/4）
 	# V13 批 4:已点亮习惯挂豪华版徽章图(Button.icon,档位=引擎 habit_lv_of);缺图回退 emoji 旧链
+	# V15 P1b(评审 1.5-f:中局 20+ 徽章溢出首屏):习惯类(点亮+积累+负面)合计 >6 枚时默认折叠为
+	# 「💡 习惯 ×N ▸」展开钮,展开后可收起;≤6 或 batch4 §E 夹具量(5)不受影响(断言直遍 chiprow)
 	var habits: Array = Game.state.get("habits", []) if Game.state.get("habits") is Array else []
+	var negs: Array = Game.state.get("negativeHabits", []) if Game.state.get("negativeHabits") is Array else []
+	var acc_n := 0
+	for bid in Game.F.HABIT_SOURCE_ORDER:
+		if not habits.has(str(bid)) and int(Game.F.habit_track_of(Game.state, str(bid))) > 0:
+			acc_n += 1
+	var hab_total: int = habits.size() + acc_n + negs.size()
+	var hab_fold: bool = hab_total > 6 and not _chips_hab_open
+	if hab_fold:
+		var fold_btn := _chip_btn("💡 习惯/负面 ×%d ▸ 展开" % hab_total,
+			Color("f6efdd"), Color("a3843a"), Color("6b4e0e"),
+			"习惯与负面固化徽章已折叠——点开逐枚查看(点方法/习惯 chips 本身开方法面板)")
+		fold_btn.disabled = false
+		fold_btn.pressed.connect(func():
+			_chips_hab_open = true
+			_driver_chips_refresh(right))
+		chiprow.add_child(fold_btn)
+		n += 1
+		chiprow.set_meta("chip_n", n)
+		if n == 0:
+			_label(chiprow, "（暂无方法/习惯）", 11, C_GRAY)
+		return
 	for hid in habits:
 		var hd: Dictionary = Game.F.HABITS.get(str(hid), {})
 		var lv: int = Game.F.habit_lv_of(Game.state, str(hid))
@@ -1142,12 +1181,21 @@ func _driver_chips_refresh(right: Control) -> void:
 		chiprow.add_child(chip3)
 		n += 1
 	# 负面固化（红）
-	var negs: Array = Game.state.get("negativeHabits", []) if Game.state.get("negativeHabits") is Array else []
+	#（negs 已在折叠判定区声明——V15 P1b）
 	for nid in negs:
 		var nd: Dictionary = Game.F.NEG_HABITS.get(str(nid), {})
 		var chip4 := _chip_btn("%s %s" % [str(nd.get("icon", "💢")), str(nd.get("name", nid))],
 			Color("f6e0dc"), Color("c9403a"), Color("8c2a24"), str(nd.get("desc", "")))
 		chiprow.add_child(chip4)
+		n += 1
+	# V15 P1b:展开态且超阈值 → 尾部「收起」钮(习惯区可再折叠)
+	if hab_total > 6 and _chips_hab_open:
+		var fold_close := _chip_btn("▴ 收起习惯区", Color("f6efdd"), Color("a3843a"), Color("6b4e0e"), "收起习惯/负面徽章带,腾出右栏首屏")
+		fold_close.disabled = false
+		fold_close.pressed.connect(func():
+			_chips_hab_open = false
+			_driver_chips_refresh(right))
+		chiprow.add_child(fold_close)
 		n += 1
 	chiprow.set_meta("chip_n", n)
 	if n == 0:
@@ -1204,7 +1252,7 @@ func _itemrow_refresh(right: Control) -> void:
 	draw_card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	draw_card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	draw_card.disabled = true if (s.get("settled") or draw_armed) else false
-	draw_card.tooltip_text = "定向抽取：抽 1 张行为入池（每周 %d 次免费，之后 %d 积分/次）；池满 12 张时点池中一张替换完成抽取" % [int(Game.F.DRAW_FREE_PER_WEEK), int(Game.F.DRAW_PRICE)]   # P1-1：tooltip 改 V10 真语义；审计：免费次数改读引擎常量（原写死「1 次」，引擎为每周 3 次）
+	draw_card.tooltip_text = "定向抽取：抽 1 张行为入池（每周 %d 次免费，之后 %d 积分/次）；池满 12 张时点池中一张替换完成抽取\n抽取的卡下周随机落进盘面（落哪格不受直接控制）——想调整落位形态可用重摇" % [int(Game.F.DRAW_FREE_PER_WEEK), int(Game.F.DRAW_PRICE)]   # V15 P1c(评审 1.2-b):两层随机明示——「抽了会怎样」至少有说明;P1-1 原语义保留
 	draw_card.custom_minimum_size = Vector2(104, 60)   # v4 改6：核心行动点扩尺寸
 	draw_card.pressed.connect(_on_draw_pressed)
 	row.add_child(draw_card)
@@ -2357,6 +2405,12 @@ func _stage_head_refresh(s: Dictionary) -> void:
 			var dk0 := str(Game.F.day_kind_of(s))
 			var dk_name: String = {"monthly": "📝 月考日", "final": "📝 期末考试日", "placement": "📝 分班考日", "rest": "🌙 喘息日"}.get(dk0, "📖 上课日")
 			corner_l.text = "第 %d/%d 天 · %s" % [int(Game.F.era_unit_day_of(s)), int(Game.F._unit_days(Game.F.unit_of(s), str(s.get("stageId", "")))), dk_name]
+	# V15 P1b(评审 1.5-c):剧场带空置态降存在感——非演出时整带压暗 28%(仅一行旁白常驻的常态);
+	# 「空置态高度 28%→12%」降级登记:全页绝对拼版(顶栏/盘面/右栏/剧场/NarrBar 皆绝对坐标),高度
+	# 联动牵连广,宜与 UI 大改批或 D 线一起拍板;本批做注意力减法不动版面
+	var th_under: Control = stage_band.get_node_or_null("TheaterUnderlay")
+	if th_under != null:
+		th_under.modulate = Color(0.72, 0.72, 0.72, 1.0) if not bool(stage_band.get_meta("playing", false)) else Color.WHITE
 	readout.text = head_left
 	readout.tooltip_text = head_left # 多科和完整课表可悬停查看，盘头宽度保持不变。
 
@@ -2422,7 +2476,7 @@ func _after_settle_stage() -> void:
 
 
 ## 考试类型 id → 中文（修：报告标题/读数窗此前直接显示内部 id「zhongkao · 稳步向上」「gaokao · 985/211」）
-const EXAM_TYPE_NAMES := {"midterm": "期中考", "final": "期末考", "mock": "模拟考", "zhongkao": "中考", "gaokao": "高考", "makeup": "补考", "placement": "入学摸底考"}
+const EXAM_TYPE_NAMES := {"midterm": "学期考", "final": "期末考", "mock": "模拟考", "zhongkao": "中考", "gaokao": "高考", "makeup": "补考", "placement": "入学摸底考"}   # V15 P2(评审 1.5-d):midterm「期中考」→「学期考」——V12 天循环下该考试=学期末收口,旧名是 V11 周结构语义残留,与「学期」认知冲突
 
 
 func _exam_type_name(t: String) -> String:
@@ -5008,8 +5062,8 @@ func _refresh() -> void:
 	var top := $TopBar
 	# V14 批1：stage 名补「上/下」学期位——「玩很久一直初一」体感根因之一=天计数按学期归 1 而无学期标识
 	var stage_nm := "%s·%s" % [str(Game.F.stage_of(s).get("name", "")), ("上" if int(Game.F._or0(s.get("unitIndex"))) == 0 else "下")]
-	(top.get_meta("stage_lbl") as Label).text = "序章\n· 第%s轮" % str(int(Game.meta.get("life", 1))) if str(s.get("phase")) == "story" else "%s\n第%s天/共%s · 第%s轮" % [
-		stage_nm, str(int(Game.F.era_unit_day_of(s))), str(int(Game.F._unit_days(Game.F.unit_of(s), str(s.get("stageId", ""))))), str(int(Game.meta.get("life", 1)))] # V12 日循环：顶栏日粒度（一转=一天）
+	(top.get_meta("stage_lbl") as Label).text = "序章\n· 第%s世" % str(int(Game.meta.get("life", 1))) if str(s.get("phase")) == "story" else "%s\n第%s天/共%s · 第%s世" % [
+		stage_nm, str(int(Game.F.era_unit_day_of(s))), str(int(Game.F._unit_days(Game.F.unit_of(s), str(s.get("stageId", ""))))), str(int(Game.meta.get("life", 1)))] # V12 日循环：顶栏日粒度（一转=一天）；V15 P2(评审 1.5-h 定性:「轮」=跨世计数,与周号/学期无关非 bug)——「轮」改「世」,与 tooltip 口径一致直白化
 	# V14 T5：目标链常驻——短目标放按钮，完整目标+今日三步放 tooltip；图鉴进度给终极方向
 	var goal_chip: Button = top.get_meta("goal_chip", null)
 	if goal_chip != null:
@@ -5208,6 +5262,7 @@ func _refresh() -> void:
 	_pool_refresh($Supervision)
 	_consume_refresh($Supervision)
 	_daylog_refresh($Supervision)   # V14 批2：今日流水折叠卡（计数随结算刷新）
+	_exam_last_refresh($Supervision)   # V15 P1a：上次成绩折叠卡（考试日天结后抓取缓存）
 	# V14 批3：考试族日开场播报——日 key 首见时旁白一条（仪式化补强；盘头徽标/剧场角标/考试底图常驻已有）
 	if str(s.get("phase")) == "daily" and not s.get("settled"):
 		var dk_a := str(Game.F.day_kind_of(s))
@@ -5315,6 +5370,7 @@ var _learn_showing := false
 var _exam_day_key := ""   # V14 批3：考试族日开场播报去重键（W{r}D{d}）
 var _boss_preview_done := false   # V14 批3：Boss 预告页本局已看标记（UI 本地量，不写 state——sim/parity 零涉）
 var _fit_pending: Control = null   # V15 P0：短弹层高度自适应待执行层（_process 次帧兜底）
+var _chips_hab_open := false   # V15 P1b：右栏习惯区折叠态（>6 枚默认折叠）
 
 
 func _show_learn_card(card: Dictionary) -> void:
@@ -5620,3 +5676,47 @@ func _boss_preview_refresh(layer: Control) -> void:
 	if stress_now > 70.0:
 		warn = "⚠ 压力 %d > 70：开局答题池正向卡全变「紧张」——先想办法降压力再进考场" % int(stress_now)
 	(layer.get_meta("bp_warn") as Label).text = warn
+
+
+## V15 P1a(评审 1.2-a):最近一次考试成绩缓存——「演出即蒸发」的回看锚。
+## 抓取:daily+settled 且 lastSummary.lines 含 type=="exam" 行(判卷产物:🔤逐科聚合/📊学力快照/🔖弱科复盘;
+## 月考无 🎓 收口行,🎓 只在 final/placement——判据按 type 不按文案,探针 _v15_q_dbg 实证);
+## 缓存 UI 进程内(不写存档/sim 零涉),重开游戏丢失可接受(诉求=考完随时回看,非跨会话)。
+var _exam_last: Dictionary = {}
+
+
+func _exam_last_refresh(right: Control) -> void:
+	if not right.has_meta("exlast_body"):
+		return
+	var s: Dictionary = Game.state
+	if str(s.get("phase")) == "daily" and s.get("settled") and s.get("lastSummary") is Dictionary:
+		var ls: Dictionary = s.lastSummary
+		var ex_lines: Array = []
+		if ls.get("lines") is Array:
+			for l in ls.lines:
+				if l is Dictionary and str(l.get("type")) == "exam":
+					ex_lines.append(l)
+		if not ex_lines.is_empty():
+			var dk := str(Game.F.day_kind_of(s))
+			_exam_last = {"kind": {"monthly": "月考", "final": "期末", "placement": "分班考"}.get(dk, dk),
+				"when": "W%d·D%d" % [int(s.get("round", 1)), int(s.get("dayIndex", 1))],
+				"lines": ex_lines.duplicate(true)}
+	var head: Button = right.get_meta("exlast_head")
+	var body: VBoxContainer = right.get_meta("exlast_body")
+	for c in body.get_children():
+		c.queue_free()
+	if _exam_last.is_empty():
+		head.text = "【📈 上次成绩】（还没有考试成绩）"
+		body.visible = false
+		return
+	var tag := "%s（%s）" % [str(_exam_last.kind), str(_exam_last.when)]
+	head.text = tag + ("· ▾ 收起" if body.visible else "· ▸ 展开")
+	for l in (_exam_last.get("lines") as Array):
+		var row_h := HBoxContainer.new()
+		row_h.add_theme_constant_override("separation", 4)
+		var txt := str((l as Dictionary).get("text", ""))
+		_label(row_h, "🎓" if txt.begins_with("🎓") else "📊", 11, C_GRAY)
+		var tl := _label(row_h, txt, 11, C_INK)
+		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body.add_child(row_h)
