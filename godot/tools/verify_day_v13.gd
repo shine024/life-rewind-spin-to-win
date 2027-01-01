@@ -41,6 +41,7 @@ func _initialize() -> void:
 	_day_replay_effects()
 	_day_replay_play()
 	_day_replay_exam()
+	_d15_placement_w1()
 
 	print("")
 	print("==== V12 日循环批 1 验收: %d PASS / %d FAIL ====" % [pass_n, fail_n])
@@ -780,6 +781,52 @@ func _day_replay_exam() -> void:
 
 func _cnt(d: Dictionary, k: String) -> int:
 	return int(d.get(k, 0))
+
+
+# D15（登记项修复组2，视觉审计 W1）高一 W1D1 分班考：周一盘直接落考题格+判卷非空
+## 旧行为：W1D1 盘面走 setup_week（spin_daily_board），从不进 setup_day 考试分支 → 零考题格 +
+## settle_day/_exam_day_judge 空盘 0 题（判卷恒空、placement 收口 ftotal 恒 0）。
+## 新行为：setup_week 对 dayKind==placement 补 _setup_exam_day(pre_spun=true) 落题格——判卷出分。
+func _d15_placement_w1() -> void:
+	var s := new_state(5000, "senior_y1")
+	check(str(F.day_kind_of(s)) == "placement", "D15 senior_y1 W1D1=分班考日(dayKind=%s)" % str(F.day_kind_of(s)))
+	check(str(s.get("dayKind")) == "placement", "D15 setup_week 落 dayKind=placement")
+	check(str(s.get("examDay")) == "placement", "D15 setup_week 落 examDay 标记")
+	var q_idx: Array = []
+	var with_q := 0
+	for i in range(25):
+		if str(s.board[i].get("kind")) == "question":
+			q_idx.append(i)
+			if s.board[i].get("question") is Dictionary and not (s.board[i].question as Dictionary).is_empty():
+				with_q += 1
+	check(q_idx.size() >= 1, "D15 W1D1 盘上有考题格(实际 %d)" % q_idx.size())
+	check(q_idx.size() == with_q, "D15 考题格全带 question 字典(%d/%d)——V1 守卫同口径" % [with_q, q_idx.size()])
+	var subs_ok := true
+	for i in q_idx:
+		if not F.SUBJECT_IDS.has(str(s.board[i].get("content"))):
+			subs_ok = false
+	check(subs_ok, "D15 考题格 content=合法科目(分班考抽语数英物化∩课表)")
+	# 判卷非空：settle_day → _exam_day_judge（rng 0.5 恒答对：p_确认≥0.55）
+	var notes0: int = (s.roundNotes as Array).size()
+	var r: Dictionary = F.settle_day(s, func() -> float: return 0.5)
+	check(bool(r.get("ok")), "D15 分班考日可结算")
+	var judge_notes := 0
+	var hit_notes := 0
+	for n in s.roundNotes.slice(notes0):
+		var t := str((n as Dictionary).get("text", ""))
+		if t.contains("分班考·"):
+			judge_notes += 1
+		if t.contains("答对"):
+			hit_notes += 1
+	check(judge_notes == q_idx.size(), "D15 判卷逐题出-notes(%d/%d)——恒空已闭合" % [judge_notes, q_idx.size()])
+	check(hit_notes >= 1, "D15 判卷出「答对（+1 经验）」行(rng=0.5 恒命中)")
+	check(s.get("finalResult") is Dictionary and not (s.finalResult as Dictionary).is_empty()
+		and str((s.finalResult as Dictionary).get("examType")) == "placement", "D15 placement 收口 finalResult(examType=placement)")
+	check(float((s.finalResult as Dictionary).get("total", 0.0)) > 0.0, "D15 分班考总分>0(旧恒 0;实际 %s)" % str((s.finalResult as Dictionary).get("total", 0.0)))
+	var gained := 0.0
+	for sid in F.SUBJECT_IDS:
+		gained += float(s.exp.get(sid, 0.0))
+	check(gained > 0.0, "D15 判卷答对发经验(+1/题)")
 
 
 func fx(v, d: int) -> String:

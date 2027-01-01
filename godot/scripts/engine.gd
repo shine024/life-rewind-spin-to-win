@@ -2915,6 +2915,13 @@ func setup_week(state: Dictionary, rng: Callable) -> Array:
 		for sid in SUBJECT_IDS:
 			state.exp[sid] = r1(float(state.exp.get(sid, 0.0)) + SUBJECT_BASE_GRANT)
 		state.roundNotes.append({"type": "event", "text": "📖 学期开学：每科基础保底 +%s 经验（积累可超考试封顶，溢出学期末转评价分）" % to_fixed(SUBJECT_BASE_GRANT, 0), "tone": "gain"})
+	# 登记项修复组2（视觉审计 W1，引擎域双路径闭合）：高一 W1D1 分班考=周一日——盘面走 setup_week
+	# （spin_daily_board 全摇），此前从不进 setup_day 的考试日分支 _setup_exam_day → 零考题格 +
+	# settle_day/_exam_day_judge 判卷恒空（空盘 0 题面，placement 收口 ftotal 恒 0）。补：周一盘已摇，
+	# pre_spun=true 只落考题格不重摇软内容（语义=半考半课盘，与月考/期末同构）；惯性卡落格在题格之后，
+	# 只落剩余空白格不再被题格吞掉。
+	if str(state.dayKind) == "placement":
+		_setup_exam_day(state, rng, events, "placement", true)
 	state.quest = state.get("quest")
 	for e in draw_quest_offer(state, rng):
 		events.append(e)
@@ -2983,8 +2990,10 @@ func _setup_rest_day(state: Dictionary, events: Array) -> void:
 
 ## 考试日（月考/期末/分班考=天结形态，红线：考试局不动）：在当日盘上落考题格（kind="question"，复用 exam 盘格种）——
 ## 月考=半考半课 1 天制（3 考题格+课表照常缩）；期末=考题格盘（day1 语数英/day2 综合）；分班考=高一 S7 第 1 天
-func _setup_exam_day(state: Dictionary, rng: Callable, events: Array, kind: String) -> void:
-	spin_extra_board(state, rng) # 先照常日摇（课格驻留+软内容），再把部分格转考题格
+## pre_spun=true：调用方已自摇日盘（setup_week 分班考=周一日 spin_daily_board 已摇）——只落题格不重摇软内容
+func _setup_exam_day(state: Dictionary, rng: Callable, events: Array, kind: String, pre_spun := false) -> void:
+	if not pre_spun:
+		spin_extra_board(state, rng) # 先照常日摇（课格驻留+软内容），再把部分格转考题格
 	var subs: Array = []
 	if kind == "monthly":
 		var sch := schedule_of(state)
