@@ -4,34 +4,34 @@
     "calmStreak2": 1,
     "contestEvents": 0,
     "crashCount": 3,
-    "evolveCount": 6,
-    "examFailFinal": 0,
-    "examFailMonth": 0,
-    "examPassFinal": 8,
-    "examPassMonth": 8,
-    "examsTaken": 16,
-    "handupPlaced": 52,
-    "homeworkPlaced": 53,
-    "listenHomework": 111,
-    "morningPlaced": 56,
+    "evolveCount": 1,
+    "examFailFinal": 5,
+    "examFailMonth": 5,
+    "examPassFinal": 1,
+    "examPassMonth": 1,
+    "examsTaken": 12,
+    "handupPlaced": 0,
+    "homeworkPlaced": 0,
+    "listenHomework": 33,
+    "morningPlaced": 0,
     "negCleared": 0,
     "negClearedThisWeek": 0,
     "notesPlaced": 0,
-    "readingPlaced": 0,
-    "retakes": 0,
-    "solidCount": 1,
-    "starredCount": 5,
-    "weeksPlayed": 83
+    "readingPlaced": 26,
+    "retakes": 5,
+    "solidCount": 5,
+    "starredCount": 1,
+    "weeksPlayed": 51
   },
-  "decisions_per_min_assuming_40s_per_turn": 2.47590361445783,
-  "elapsed_probe_sec": 288.599,
+  "decisions_per_min_assuming_40s_per_turn": 1.97058823529412,
+  "elapsed_probe_sec": 166.172,
   "game_over": true,
   "game_over_reason": "burnout",
-  "per_turn_decisions": 1.65060240963855,
-  "points": 2302,
-  "seed": 111,
-  "semesters_started": 9,
-  "total_decisions": 137,
+  "per_turn_decisions": 1.31372549019608,
+  "points": 1781,
+  "seed": 222,
+  "semesters_started": 2,
+  "total_decisions": 67,
   "turns_log": [
     {
       "at": "S1W1",
@@ -45,7 +45,7 @@
     },
     {
       "at": "S1W2",
-      "decisions": 0,
+      "decisions": 1,
       "next": "S1W3"
     },
     {
@@ -110,11 +110,6 @@
     },
     {
       "at": "S2W2",
-      "decisions": 1,
-      "next": "S2W2"
-    },
-    {
-      "at": "S2W2",
       "decisions": 2,
       "next": "S2W3"
     },
@@ -140,439 +135,194 @@
     },
     {
       "at": "S2W5",
-      "decisions": 2,
-      "next": "S3W1"
+      "decisions": 0,
+      "next": "S2W1"
     },
     {
-      "at": "S3W1",
+      "at": "S2W1",
+      "decisions": 0,
+      "next": "S2W2"
+    },
+    {
+      "at": "S2W2",
+      "decisions": 2,
+      "next": "S2W2"
+    },
+    {
+      "at": "S2W2",
       "decisions": 1,
-      "next": "S3W2"
+      "next": "S2W2"
     },
     {
-      "at": "S3W2",
+      "at": "S2W2",
       "decisions": 2,
-      "next": "S3W2"
+      "next": "S2W3"
     },
     {
-      "at": "S3W2",
+      "at": "S2W3",
       "decisions": 0,
-      "next": "S3W3"
+      "next": "S2W4"
     },
     {
-      "at": "S3W3",
+      "at": "S2W4",
       "decisions": 2,
-      "next": "S3W3"
+      "next": "S2W4"
     },
     {
-      "at": "S3W3",
-      "decisions": 2,
-      "next": "S3W4"
-    },
-    {
-      "at": "S3W4",
+      "at": "S2W4",
       "decisions": 1,
-      "next": "S3W5"
+      "next": "S2W5"
     },
     {
-      "at": "S3W5",
+      "at": "S2W5",
       "decisions": 2,
-      "next": "S3W5"
+      "next": "S2W5"
     },
     {
-      "at": "S3W5",
+      "at": "S2W5",
+      "decisions": 0,
+      "next": "S2W1"
+    },
+    {
+      "at": "S2W1",
+      "decisions": 0,
+      "next": "S2W2"
+    },
+    {
+      "at": "S2W2",
+      "decisions": 2,
+      "next": "S2W2"
+    },
+    {
+      "at": "S2W2",
+      "decisions": 2,
+      "next": "S2W3"
+    },
+    {
+      "at": "S2W3",
+      "decisions": 0,
+      "next": "S2W4"
+    },
+    {
+      "at": "S2W4",
+      "decisions": 2,
+      "next": "S2W4"
+    },
+    {
+      "at": "S2W4",
+      "decisions": 0,
+      "next": "S2W5"
+    },
+    {
+      "at": "S2W5",
+      "decisions": 2,
+      "next": "S2W5"
+    },
+    {
+      "at": "S2W5",
+      "decisions": 0,
+      "next": "S2W1"
+    },
+    {
+      "at": "S2W1",
+      "decisions": 0,
+      "next": "S2W2"
+    },
+    {
+      "at": "S2W2",
+      "decisions": 2,
+      "next": "S2W2"
+    },
+    {
+      "at": "S2W2",
+      "decisions": 2,
+      "next": "S2W3"
+    },
+    {
+      "at": "S2W3",
+      "decisions": 0,
+      "next": "S2W4"
+    },
+    {
+      "at": "S2W4",
+      "decisions": 2,
+      "next": "S2W4"
+    },
+    {
+      "at": "S2W4",
       "decisions": 1,
-      "next": "S3W6"
+      "next": "S2W5"
     },
     {
-      "at": "S3W6",
+      "at": "S2W5",
       "decisions": 2,
-      "next": "S3W6"
+      "next": "S2W5"
     },
     {
-      "at": "S3W6",
+      "at": "S2W5",
+      "decisions": 0,
+      "next": "S2W1"
+    },
+    {
+      "at": "S2W1",
+      "decisions": 0,
+      "next": "S2W2"
+    },
+    {
+      "at": "S2W2",
       "decisions": 2,
-      "next": "S4W1"
+      "next": "S2W2"
     },
     {
-      "at": "S4W1",
+      "at": "S2W2",
       "decisions": 1,
-      "next": "S4W2"
+      "next": "S2W2"
     },
     {
-      "at": "S4W2",
+      "at": "S2W2",
       "decisions": 2,
-      "next": "S4W2"
+      "next": "S2W3"
     },
     {
-      "at": "S4W2",
+      "at": "S2W3",
       "decisions": 0,
-      "next": "S4W3"
+      "next": "S2W4"
     },
     {
-      "at": "S4W3",
+      "at": "S2W4",
       "decisions": 2,
-      "next": "S4W3"
+      "next": "S2W4"
     },
     {
-      "at": "S4W3",
-      "decisions": 1,
-      "next": "S4W3"
-    },
-    {
-      "at": "S4W3",
-      "decisions": 2,
-      "next": "S4W4"
-    },
-    {
-      "at": "S4W4",
+      "at": "S2W4",
       "decisions": 0,
-      "next": "S4W5"
+      "next": "S2W5"
     },
     {
-      "at": "S4W5",
+      "at": "S2W5",
       "decisions": 2,
-      "next": "S4W5"
+      "next": "S2W5"
     },
     {
-      "at": "S4W5",
+      "at": "S2W5",
       "decisions": 0,
-      "next": "S4W6"
+      "next": "S2W1"
     },
     {
-      "at": "S4W6",
-      "decisions": 2,
-      "next": "S4W6"
-    },
-    {
-      "at": "S4W6",
-      "decisions": 2,
-      "next": "S5W1"
-    },
-    {
-      "at": "S5W1",
+      "at": "S2W1",
       "decisions": 0,
-      "next": "S5W2"
+      "next": "S2W2"
     },
     {
-      "at": "S5W2",
+      "at": "S2W2",
       "decisions": 2,
-      "next": "S5W2"
+      "next": "S2W2"
     },
     {
-      "at": "S5W2",
-      "decisions": 0,
-      "next": "S5W3"
-    },
-    {
-      "at": "S5W3",
+      "at": "S2W2",
       "decisions": 2,
-      "next": "S5W3"
-    },
-    {
-      "at": "S5W3",
-      "decisions": 2,
-      "next": "S5W4"
-    },
-    {
-      "at": "S5W4",
-      "decisions": 0,
-      "next": "S5W5"
-    },
-    {
-      "at": "S5W5",
-      "decisions": 2,
-      "next": "S5W5"
-    },
-    {
-      "at": "S5W5",
-      "decisions": 0,
-      "next": "S5W6"
-    },
-    {
-      "at": "S5W6",
-      "decisions": 2,
-      "next": "S5W6"
-    },
-    {
-      "at": "S5W6",
-      "decisions": 1,
-      "next": "S5W7"
-    },
-    {
-      "at": "S5W7",
-      "decisions": 2,
-      "next": "S5W7"
-    },
-    {
-      "at": "S5W7",
-      "decisions": 2,
-      "next": "S6W1"
-    },
-    {
-      "at": "S6W1",
-      "decisions": 0,
-      "next": "S6W2"
-    },
-    {
-      "at": "S6W2",
-      "decisions": 2,
-      "next": "S6W2"
-    },
-    {
-      "at": "S6W2",
-      "decisions": 0,
-      "next": "S6W3"
-    },
-    {
-      "at": "S6W3",
-      "decisions": 2,
-      "next": "S6W3"
-    },
-    {
-      "at": "S6W3",
-      "decisions": 2,
-      "next": "S6W4"
-    },
-    {
-      "at": "S6W4",
-      "decisions": 0,
-      "next": "S6W5"
-    },
-    {
-      "at": "S6W5",
-      "decisions": 2,
-      "next": "S6W5"
-    },
-    {
-      "at": "S6W5",
-      "decisions": 1,
-      "next": "S6W6"
-    },
-    {
-      "at": "S6W6",
-      "decisions": 2,
-      "next": "S6W6"
-    },
-    {
-      "at": "S6W6",
-      "decisions": 0,
-      "next": "S6W7"
-    },
-    {
-      "at": "S6W7",
-      "decisions": 2,
-      "next": "S6W7"
-    },
-    {
-      "at": "S6W7",
-      "decisions": 1,
-      "next": "S6W7"
-    },
-    {
-      "at": "S6W7",
-      "decisions": 2,
-      "next": "S7W1"
-    },
-    {
-      "at": "S7W1",
-      "decisions": 0,
-      "next": "S7W2"
-    },
-    {
-      "at": "S7W2",
-      "decisions": 2,
-      "next": "S7W2"
-    },
-    {
-      "at": "S7W2",
-      "decisions": 0,
-      "next": "S7W3"
-    },
-    {
-      "at": "S7W3",
-      "decisions": 2,
-      "next": "S7W3"
-    },
-    {
-      "at": "S7W3",
-      "decisions": 0,
-      "next": "S7W4"
-    },
-    {
-      "at": "S7W4",
-      "decisions": 2,
-      "next": "S7W4"
-    },
-    {
-      "at": "S7W4",
-      "decisions": 1,
-      "next": "S7W4"
-    },
-    {
-      "at": "S7W4",
-      "decisions": 2,
-      "next": "S7W5"
-    },
-    {
-      "at": "S7W5",
-      "decisions": 0,
-      "next": "S7W6"
-    },
-    {
-      "at": "S7W6",
-      "decisions": 2,
-      "next": "S7W6"
-    },
-    {
-      "at": "S7W6",
-      "decisions": 0,
-      "next": "S7W7"
-    },
-    {
-      "at": "S7W7",
-      "decisions": 2,
-      "next": "S7W7"
-    },
-    {
-      "at": "S7W7",
-      "decisions": 0,
-      "next": "S7W8"
-    },
-    {
-      "at": "S7W8",
-      "decisions": 2,
-      "next": "S7W8"
-    },
-    {
-      "at": "S7W8",
-      "decisions": 1,
-      "next": "S7W8"
-    },
-    {
-      "at": "S7W8",
-      "decisions": 2,
-      "next": "S8W1"
-    },
-    {
-      "at": "S8W1",
-      "decisions": 0,
-      "next": "S8W2"
-    },
-    {
-      "at": "S8W2",
-      "decisions": 2,
-      "next": "S8W2"
-    },
-    {
-      "at": "S8W2",
-      "decisions": 1,
-      "next": "S8W3"
-    },
-    {
-      "at": "S8W3",
-      "decisions": 2,
-      "next": "S8W3"
-    },
-    {
-      "at": "S8W3",
-      "decisions": 0,
-      "next": "S8W4"
-    },
-    {
-      "at": "S8W4",
-      "decisions": 2,
-      "next": "S8W4"
-    },
-    {
-      "at": "S8W4",
-      "decisions": 2,
-      "next": "S8W5"
-    },
-    {
-      "at": "S8W5",
-      "decisions": 0,
-      "next": "S8W6"
-    },
-    {
-      "at": "S8W6",
-      "decisions": 2,
-      "next": "S8W6"
-    },
-    {
-      "at": "S8W6",
-      "decisions": 0,
-      "next": "S8W7"
-    },
-    {
-      "at": "S8W7",
-      "decisions": 2,
-      "next": "S8W7"
-    },
-    {
-      "at": "S8W7",
-      "decisions": 0,
-      "next": "S8W8"
-    },
-    {
-      "at": "S8W8",
-      "decisions": 2,
-      "next": "S8W8"
-    },
-    {
-      "at": "S8W8",
-      "decisions": 2,
-      "next": "S9W1"
-    },
-    {
-      "at": "S9W1",
-      "decisions": 0,
-      "next": "S9W2"
-    },
-    {
-      "at": "S9W2",
-      "decisions": 2,
-      "next": "S9W2"
-    },
-    {
-      "at": "S9W2",
-      "decisions": 2,
-      "next": "S9W3"
-    },
-    {
-      "at": "S9W3",
-      "decisions": 2,
-      "next": "S9W3"
-    },
-    {
-      "at": "S9W3",
-      "decisions": 0,
-      "next": "S9W4"
-    },
-    {
-      "at": "S9W4",
-      "decisions": 2,
-      "next": "S9W4"
-    },
-    {
-      "at": "S9W4",
-      "decisions": 2,
-      "next": "S9W5"
-    },
-    {
-      "at": "S9W5",
-      "decisions": 0,
-      "next": "S9W6"
-    },
-    {
-      "at": "S9W6",
-      "decisions": 2,
-      "next": "S9W6"
-    },
-    {
-      "at": "S9W6",
-      "decisions": 1,
-      "next": "S9W6"
+      "next": "S2W3"
     }
   ],
-  "weeks_played": 83
+  "weeks_played": 51
 }

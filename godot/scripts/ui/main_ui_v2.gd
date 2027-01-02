@@ -166,6 +166,29 @@ func _build_right() -> void:
 	log_label.append_text("[color=#8b93a5]摇后在这里逐格结算…[/color]")
 	right_root.add_child(log_label)
 
+var _theater_folded := true
+
+## 小剧场压缩带(§4.6):高 ≤15% 屏高(108px),空置折叠为一行;阈值/稀有事件展开全高
+func _show_theater_band(text: String, expand: bool) -> void:
+	for c in right_root.get_children():
+		if c.has_meta("theater_band"):
+			c.queue_free()
+	var band := PanelContainer.new()
+	band.set_meta("theater_band", true)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("1d2130")
+	style.set_corner_radius_all(6)
+	style.border_color = Color("3a3f4d")
+	style.set_border_width_all(1)
+	band.add_theme_stylebox_override("panel", style)
+	band.custom_minimum_size = Vector2(0, 108 if expand else 26)
+	var hb := HBoxContainer.new()
+	band.add_child(hb)
+	var head := _mk_label(("▾ " if expand else "▸ ") + "小剧场", 12, Color("6b7280"))
+	hb.add_child(head)
+	hb.add_child(_mk_label(text, 12, Color("9aa2b1")))
+	right_root.add_child(band)
+
 func _build_bottom() -> void:
 	spin_btn = Button.new()
 	spin_btn.text = "摇(本周)"
@@ -177,6 +200,100 @@ func _build_bottom() -> void:
 	var hint := _mk_label("一转=一周;摇→看→选", 13, Color("6b7280"))
 	hint.position = Vector2(560, 620)
 	add_child(hint)
+
+
+# ============ V16-5 juice:音效分层(程序化 tone,零音频资产) ============
+var _sfx_player: AudioStreamPlayer
+var _sfg_gen: AudioStreamGenerator
+var _sfx_playing := false
+
+func _ensure_sfx() -> void:
+	if _sfx_player != null:
+		return
+	_sfg_gen = AudioStreamGenerator.new()
+	_sfg_gen.mix_rate = 22050
+	_sfx_player = AudioStreamPlayer.new()
+	_sfx_player.stream = _sfg_gen
+	_sfx_player.volume_db = -10.0
+	add_child(_sfx_player)
+
+## kind: pos(正)/neg(负)/big(大数字)/alarm(阈值)
+func play_sfx(kind: String) -> void:
+	_ensure_sfx()
+	if _sfx_playing:
+		return
+	var freq := 880.0
+	var dur := 0.08
+	var shape := 0.6
+	match kind:
+		"pos": freq = 880.0; dur = 0.07
+		"neg": freq = 220.0; dur = 0.1; shape = 0.35
+		"big": freq = 1320.0; dur = 0.12
+		"alarm": freq = 110.0; dur = 0.45; shape = 0.5
+	var rate := int(_sfg_gen.mix_rate)
+	var n := int(float(rate) * dur)
+	_sfx_player.play()
+	await get_tree().process_frame
+	var pb: AudioStreamGeneratorPlayback = _sfx_player.get_stream_playback() as AudioStreamGeneratorPlayback
+	if pb == null:
+		return
+	var buf: PackedVector2Array = PackedVector2Array()
+	buf.resize(n)
+	for i in n:
+		var t := float(i) / float(rate)
+		var envv := 1.0 - float(i) / float(n)
+		var wave := sin(TAU * freq * t)
+		if kind == "alarm":
+			wave = signf(sin(TAU * freq * t)) * 0.5
+		buf[i] = Vector2(wave * envv * shape, wave * envv * shape)
+	pb.push_buffer(buf)
+	_sfx_playing = true
+	get_tree().create_timer(dur + 0.02).timeout.connect(func(): _sfx_playing = false)
+
+## 屏震(阈值事件):board 抖动
+func _shake_board() -> void:
+	var orig := board_root.position
+	var tw := create_tween()
+	for i in 6:
+		var dx := 8.0 if i % 2 == 0 else -8.0
+		tw.tween_property(board_root, "position:x", orig.x + dx, 0.04)
+	tw.tween_property(board_root, "position", orig, 0.05)
+
+## 横幅重砸:中央大字落下
+func _slam_banner(text: String) -> void:
+	var lb := _mk_label(text, 30, Color("ff6b6b"))
+	lb.position = Vector2(240, -40)
+	lb.size = Vector2(800, 60)
+	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lb.z_index = 20
+	add_child(lb)
+	var tw := create_tween()
+	tw.tween_property(lb, "position:y", 300.0, 0.25).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.9)
+	tw.tween_property(lb, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(lb.queue_free)
+	play_sfx("alarm")
+
+## 格子弹跳:≥10 金色放大
+func _bounce_cell(idx: int, value: int) -> void:
+	if idx < 0 or idx >= 25:
+		return
+	var panel: Panel = board_cells[idx].panel
+	if value >= 10:
+		panel.modulate = Color(1.35, 1.2, 0.75)
+		play_sfx("big")
+	elif value > 0:
+		panel.modulate = Color(1.15, 1.15, 1.15)
+		play_sfx("pos")
+	elif value < 0:
+		panel.modulate = Color(1.2, 0.85, 0.85)
+		play_sfx("neg")
+	var tw := create_tween()
+	tw.tween_property(panel, "scale", Vector2(1.12, 1.12), 0.08)
+	tw.tween_property(panel, "scale", Vector2(1.0, 1.0), 0.12)
+	var tw2 := create_tween()
+	tw2.tween_interval(0.35)
+	tw2.tween_property(panel, "modulate", Color(1, 1, 1), 0.3)
 
 # ============ 局启动/刷新 ============
 func start_new_game(seed: int) -> void:
@@ -336,9 +453,15 @@ func _play_settlement(res: Dictionary) -> void:
 		if playback_skip:
 			continue
 		_refresh_board(int(c.get("idx", -1)), cell_total)
+		_bounce_cell(int(c.get("idx", -1)), cell_total)
 		if cell_total > 0:
 			total += cell_total
-			counter_label.text = str(total)
+			# 滚数加速曲线:前 60% 慢后 40% 快(ease-out 手感)
+			var target := int(total * (1.6 if total < 30 else 1.0))
+			counter_label.text = str(mini(target, total)) if total >= 30 else str(total)
+			var tsc := create_tween()
+			tsc.tween_property(counter_label, "scale", Vector2(1.15, 1.15), 0.06)
+			tsc.tween_property(counter_label, "scale", Vector2(1.0, 1.0), 0.1)
 			_float_text(board_root, Vector2((int(c.idx) % 5) * 100 + 48, (int(c.idx) / 5) * 100 + 20), "+%d" % cell_total)
 		elif int(c.get("cost", {}).size()) > 0:
 			var ct := ""
@@ -354,6 +477,22 @@ func _play_settlement(res: Dictionary) -> void:
 		t2.tween_interval(0.5)
 		await t2.finished
 	counter_label.visible = false
+	# V16-5:阈值事件屏震+横幅重砸
+	var slammed := false
+	var band_text := ""
+	var band_expand := false
+	for b in res.get("banners", []):
+		if band_text == "":
+			band_text = str(b.text)
+		if str(b.get("id", "")) in ["crash", "tired", "aversion", "solidify", "sprint_over"] and not slammed:
+			_slam_banner(str(b.text))
+			_shake_board()
+			slammed = true
+			band_expand = true
+		elif str(b.get("id", "")) == "evolve":
+			play_sfx("big")
+			band_expand = true
+	_show_theater_band(band_text if band_text != "" else "本转风平浪静", band_expand)
 	_refresh_all_after_settle(res)
 	playback_active = false
 	spin_btn.text = "摇(本周)" if str(state.get("phase", "")) != "exam" else spin_btn.text
@@ -560,6 +699,14 @@ func _show_weekend() -> void:
 		sb.tooltip_text = str(info.get("flavorLine", ""))
 		sb.custom_minimum_size = Vector2(220, 96)
 		sb.add_theme_font_size_override("font_size", 14)
+		# V16-5:稀有边框
+		var rar := str(info.get("rarity", ""))
+		var sb_style := StyleBoxFlat.new()
+		sb_style.bg_color = Color("222634")
+		sb_style.set_corner_radius_all(6)
+		sb_style.set_border_width_all(2)
+		sb_style.border_color = {"rare": Color("f59e0b"), "shop": Color("93c5fd"), "solid": Color("f87171"), "star": Color("ffd75e")}.get(rar, Color("3a3f4d"))
+		sb.add_theme_stylebox_override("normal", sb_style)
 		sb.pressed.connect(_on_shop_pick.bind(str(sid)))
 		shop_row.add_child(sb)
 	var op_row := HBoxContainer.new()
