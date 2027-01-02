@@ -262,6 +262,15 @@ func settle_step(state: Dictionary, rng: Callable, smart: bool) -> void:
 # ============ 一整世（对齐 sim_v9.js playLife） ============
 ## probe_counters（P1-2 修复验证用，可空）：传入 Dictionary 则只读回填 seat 命中周数（seatWeeks），
 ## 零 rng 消费/零行为影响——parity_dump.gd 不传参，基线生成行为不变
+## V15 D1 复测指标：双 A 局=终点核心 3 科（语/数/英）中 ≥2 科达 A（idx5=550+）——纯读最终 state，零 rng
+func _two_core_a(state: Dictionary) -> bool:
+	var n := 0
+	for sid in ["chinese", "math", "english"]:
+		if F.level_of_exp(float(state.exp.get(sid, 0.0))) >= 5:
+			n += 1
+	return n >= 2
+
+
 func play_life(seed: int, policy: String, probe_counters = null) -> Dictionary:
 	var rng_obj := RngScript.new(seed)
 	var rng := Callable(rng_obj, "next")
@@ -317,7 +326,7 @@ func play_life(seed: int, policy: String, probe_counters = null) -> Dictionary:
 		var after = state.get("stageAfter")
 		if after == "ending":
 			var ending: Dictionary = F.compute_ending(state, meta)
-			return {"ending": ending, "meta": meta, "stages": stages, "retainedTotal": retained_total}
+			return {"ending": ending, "meta": meta, "stages": stages, "retainedTotal": retained_total, "twoCoreA": _two_core_a(state)}
 		# 选校节点
 		if after == "school":
 			var opts: Array = []
@@ -370,6 +379,6 @@ func play_life(seed: int, policy: String, probe_counters = null) -> Dictionary:
 		else:
 			var nid = F.next_stage_id(meta.stageId)
 			if nid == null:
-				return {"ending": null, "meta": meta, "stages": stages, "retainedTotal": retained_total}
+				return {"ending": null, "meta": meta, "stages": stages, "retainedTotal": retained_total, "twoCoreA": _two_core_a(state)}
 			meta.stageId = nid
-	return {"ending": null, "meta": meta, "stages": stages, "retainedTotal": retained_total}
+	return {"ending": null, "meta": meta, "stages": stages, "retainedTotal": retained_total, "twoCoreA": false} # guard 耗尽兜底：state 循环作用域不可见，ending 已为 null

@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_v12_link_pick()
 	_v13_spin_count()
 	_v14_supply_gap()
+	_v15_tier_dsl()
 
 	print("")
 	print("==== V11 盘面经济验收: %d PASS / %d FAIL ====" % [pass_n, fail_n])
@@ -458,3 +459,36 @@ func _v14_supply_gap() -> void:
 		if sub5.is_empty() or sub5.has("chinese"):
 			sup_chi += 1
 	check(sup_math == 2 and sup_chi == 1, "V14 镜像供给计数：math=2 / chinese=1（实际 %d/%d）" % [sup_math, sup_chi])
+
+
+# V15 D1-B：tier req DSL 扩展验收（subjectsCount.of 科目域 + subjectsExp 原始经验门——math A 门拆档 550/650/750）
+func _tier_fixture(exp_map: Dictionary, thinking: float) -> Dictionary:
+	var s := new_state()
+	s.stageId = "senior_y3"
+	s.thinking = thinking
+	for k in exp_map:
+		s.exp[k] = float(exp_map[k])
+	return s
+
+
+func _v15_tier_dsl() -> void:
+	var full := 750.0
+	# ① 顶尖改「核心 3 科中 2 科达 A」：语文 A + 数学 A（英语 C）→ u_top（旧规则=数学+英语双 A 不可达）
+	var r1: Dictionary = F.rank_by_ratio(_tier_fixture({"chinese": 560.0, "math": 560.0, "english": 300.0}, 65.0), F.GAOKAO_TIERS, 0.70 * full, full)
+	check(str(r1.get("tier", {}).get("id")) == "u_top", "V15 顶尖 2of3A：语数双 A 英语 C → u_top（实际 %s）" % str(r1.get("tier", {}).get("id")))
+	# ② 单 A 不可入顶尖（需 2 科）：数学 A + 语文 C → u_985
+	var r2: Dictionary = F.rank_by_ratio(_tier_fixture({"chinese": 400.0, "math": 560.0, "english": 200.0}, 65.0), F.GAOKAO_TIERS, 0.70 * full, full)
+	check(str(r2.get("tier", {}).get("id")) == "u_985", "V15 顶尖需 2 科 A：单数学 A → u_985（实际 %s）" % str(r2.get("tier", {}).get("id")))
+	# ③ 清北线（0.72）：数学 650+ 双 A → u_qh（A 门拆档 650 档）
+	var r3: Dictionary = F.rank_by_ratio(_tier_fixture({"chinese": 560.0, "math": 660.0, "english": 300.0}, 65.0), F.GAOKAO_TIERS, 0.73 * full, full)
+	check(str(r3.get("tier", {}).get("id")) == "u_qh", "V15 清北线：数学 660+语数双 A → u_qh（实际 %s）" % str(r3.get("tier", {}).get("id")))
+	# ④ 巅峰线（0.78）：数学 750+（S 溢出可达）双 A → u_peak（A 门拆档 750 档）
+	var r4: Dictionary = F.rank_by_ratio(_tier_fixture({"chinese": 560.0, "math": 755.0, "english": 300.0}, 65.0), F.GAOKAO_TIERS, 0.79 * full, full)
+	check(str(r4.get("tier", {}).get("id")) == "u_peak", "V15 巅峰线：数学 755+语数双 A → u_peak（实际 %s）" % str(r4.get("tier", {}).get("id")))
+	# ⑤ 档间深度不足：数学 660 撞 0.79 分数线 → 巅峰 750 门拒 → 落 u_qh
+	var r5: Dictionary = F.rank_by_ratio(_tier_fixture({"chinese": 560.0, "math": 660.0, "english": 300.0}, 65.0), F.GAOKAO_TIERS, 0.79 * full, full)
+	check(str(r5.get("tier", {}).get("id")) == "u_qh", "V15 巅峰 750 门拒 660：→ u_qh（实际 %s）" % str(r5.get("tier", {}).get("id")))
+	# ⑥ 旧语义零漂移：subjectsCount 无 of=全科计数（u_985 物理生物 idx4 计入 2 科）
+	var r6: Dictionary = F.rank_by_ratio(_tier_fixture({"physics": 400.0, "biology": 400.0, "chinese": 200.0, "math": 200.0, "english": 200.0}, 65.0), F.GAOKAO_TIERS, 0.56 * full, full)
+	check(str(r6.get("tier", {}).get("id")) == "u_985", "V15 旧语义零漂移：全科 2 科 idx4（物生）→ u_985（实际 %s）" % str(r6.get("tier", {}).get("id")))
+
