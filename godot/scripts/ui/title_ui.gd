@@ -561,7 +561,7 @@ func _build_gallery() -> void:
 	# 底提示条
 	var foot := _ink_bar(layer, "Foot", Vector2(0, 684), Vector2(1280, 36))
 	UiKit.label(foot, "← → 切换条目　Esc 返回标题", 12, UiKit.C_DIM_FG).position = Vector2(16, 6)
-	UiKit.label(foot, "图鉴跨轮次保留 · 重复达成计入次数", 12, UiKit.C_GOLD_HI).position = Vector2(1020, 6)
+	UiKit.label(foot, "图鉴跨轮次保留 · 重复达成计入次数", 12, UiKit.C_GOLD_HI).position = Vector2(1002, 6)   # V15 D3-C(评审 1.5-k):右下角贴边截断感修——1020→1002 留 14px 右余量(12px×20 字≈250px→尾缘 1262<1280)
 	var prev_page := UiKit.button(foot, "上一页", 12, UiKit.C_BTN_DARK, UiKit.C_FG_LIGHT, true)
 	prev_page.position = Vector2(510, 3)
 	prev_page.pressed.connect(func(): _gallery_page_move(-1))
