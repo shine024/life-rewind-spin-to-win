@@ -275,6 +275,8 @@ func _initialize() -> void:
 		var sms: Dictionary = sm.get("state", {})
 		ok(int(sms.get("counters", {}).get("weeksPlayed", 0)) >= 16, "附:seed %d 3 学期周转≥16(实得 %d)" % [seed_v, int(sms.get("counters", {}).get("weeksPlayed", 0))])
 		ok(int(sms.get("counters", {}).get("examPassFinal", 0)) + int(sms.get("counters", {}).get("examFailFinal", 0)) >= 1, "附:seed %d 至少 1 场期末" % seed_v)
+		var month_games := int(sms.get("counters", {}).get("examPassMonth", 0)) + int(sms.get("counters", {}).get("examFailMonth", 0))
+		ok(month_games <= 2 + int(sms.get("counters", {}).get("retakes", 0)), "附:seed %d 月考场数≤2+留级数(实得 %d,留级 %d)" % [seed_v, month_games, int(sms.get("counters", {}).get("retakes", 0))])
 
 	# ---------- 结果 ----------
 	print("=== verify_v2_core: %d checks, %d fails ===" % [checks, fails.size()])
