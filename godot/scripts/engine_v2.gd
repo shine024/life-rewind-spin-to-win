@@ -108,6 +108,11 @@ static func new_state() -> Dictionary:
 		"shop_offer": [],
 		"trackSubjects": [],
 		"pendingTrackChoose": false,
+		"passives": [],
+		"pendingLock": {},
+		"endSemesterShop": false,
+		"mission_current": {},
+		"mission_result": {},
 		"phase": "week",
 		"game_over": false,
 		"game_over_reason": "",
@@ -233,7 +238,20 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 		state.consumables._pendingReroll = false
 		state.consumables.rerollTicket = int(state.consumables.rerollTicket) - 1
 		res.rerolled = true
+	# 锁定券:洗盘前记录该符号的格
+	var lock_sid := str((state.get("pendingLock", {}) as Dictionary).get("sid", ""))
+	var lock_cell := int((state.get("pendingLock", {}) as Dictionary).get("cell", -1))
 	shuffle_board(state, rng)
+	# 锁定券生效:符号回到原格(占位则与占格者交换)
+	if lock_cell >= 0 and lock_cell < 25 and not lock_sid.is_empty():
+		var boardL: Array = state.get("board", [])
+		var new_cell := boardL.find(lock_sid)
+		if new_cell >= 0 and new_cell != lock_cell:
+			var occ := str(boardL[lock_cell])
+			boardL[lock_cell] = lock_sid
+			boardL[new_cell] = occ
+			res.banners.append({"id": "lock", "text": "锁定券:%s 落回原位" % str(sym(lock_sid).get("name", lock_sid))})
+	state.pendingLock = {}
 	var board: Array = state.get("board", [])
 	var stats: Dictionary = state.get("stats", {})
 	var flags: Dictionary = state.get("flags", {})
@@ -514,6 +532,24 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 	while wl.size() > 8:
 		wl.pop_front()
 
+	# —— 装备被动(§4.4):expFlat/statsPerWeek ——
+	for pid in state.get("passives", []):
+		var pe: Dictionary = ((meta().get("shop", {}) as Dictionary).get("equipPassives", {}) as Dictionary).get("items", {}).get(str(pid), {}).get("effect", {})
+		if (pe as Dictionary).has("expFlat"):
+			var ef: Dictionary = pe.expFlat
+			for sub in ef.keys():
+				var ev := int(ef[sub])
+				state.knowledge[str(sub)] = int((state.get("knowledge", {}) as Dictionary).get(str(sub), 0)) + ev
+				res.expBySub[str(sub)] = int(res.expBySub.get(str(sub), 0)) + ev
+				res.totalExp += ev
+		if (pe as Dictionary).has("statsPerWeek"):
+			var sp: Dictionary = pe.statsPerWeek
+			for k in sp.keys():
+				stats[str(k)] = clamp_stat(int(stats.get(str(k), 0)) + int(sp[k]))
+				res.statsDelta[str(k)] = int(res.statsDelta.get(str(k), 0)) + int(sp[k])
+	# —— 督导任务检定(§4.4) ——
+	settle_mission(state, res)
+	state.counters.negClearedThisWeek = 0
 	# —— 阈值事件(D-05,结算尾判定) ——
 	_threshold_check(state, res)
 
@@ -766,6 +802,7 @@ static func apply_neg_clear(state: Dictionary, sid: String) -> Dictionary:
 			board[i] = ""
 	var cnt: Dictionary = state.get("counters", {})
 	cnt.negCleared = int(cnt.get("negCleared", 0)) + 1
+	cnt.negClearedThisWeek = int(cnt.get("negClearedThisWeek", 0)) + 1
 	var solid_src := {"grind_addict": "nightgrind", "phone_addict": "phone", "daydream_lost": "daydream"}
 	if solid_src.has(sid):
 		var src := str(solid_src[sid])
@@ -788,6 +825,80 @@ static func use_correction(state: Dictionary, sid: String) -> Dictionary:
 	var r := apply_neg_clear(state, sid)
 	r["ok"] = bool(r.get("removed", false))
 	return r
+
+## 锁定券(§4.4):指定 1 符号下转洗盘后落原位
+static func use_lock_ticket(state: Dictionary, sid: String) -> Dictionary:
+	if int((state.get("consumables", {}) as Dictionary).get("lockTicket", 0)) <= 0:
+		return {"ok": false, "reason": "no_item"}
+	var roster: Array = state.get("roster", [])
+	var board: Array = state.get("board", [])
+	var cell := board.find(sid)
+	if cell < 0:
+		return {"ok": false, "reason": "not_on_board"}
+	state.consumables.lockTicket = int(state.consumables.lockTicket) - 1
+	state.pendingLock = {"sid": str(sid), "cell": cell}
+	return {"ok": true, "sid": str(sid), "cell": cell}
+
+## 装备被动购买(§4.4 章末大商店):3 槽
+static func buy_passive(state: Dictionary, pid: String) -> Dictionary:
+	_load_all()
+	var items: Dictionary = (meta().get("shop", {}) as Dictionary).get("equipPassives", {}).get("items", {})
+	var item: Dictionary = items.get(str(pid), {})
+	if (item as Dictionary).is_empty():
+		return {"ok": false, "reason": "no_item"}
+	var passives: Array = state.get("passives", [])
+	if passives.has(str(pid)):
+		return {"ok": false, "reason": "owned"}
+	if passives.size() >= int((meta().get("shop", {}) as Dictionary).get("equipPassives", {}).get("slots", 3)):
+		return {"ok": false, "reason": "slots_full"}
+	var price := int(item.get("price", 0))
+	if int(state.get("points", 0)) < price:
+		return {"ok": false, "reason": "points"}
+	state.points = int(state.points) - price
+	passives.append(str(pid))
+	state.passives = passives
+	return {"ok": true, "passive": str(pid)}
+
+## 督导任务(§4.4):周末发 1 条
+static func offer_mission(state: Dictionary, rng: Callable) -> Dictionary:
+	_load_all()
+	var list: Array = (meta().get("missions", {}) as Dictionary).get("list", [])
+	if list.is_empty():
+		return {}
+	var m: Dictionary = list[int(float(rng.call()) * float(list.size())) % list.size()]
+	state.mission_current = {"id": str(m.get("id", "")), "name": str(m.get("name", "")), "desc": str(m.get("desc", "")), "check": str(m.get("check", ""))}
+	return state.mission_current
+
+## 督导任务检定(spin 结算尾):达成+积分
+static func settle_mission(state: Dictionary, res: Dictionary) -> void:
+	var cur: Dictionary = state.get("mission_current", {})
+	if (cur as Dictionary).is_empty():
+		return
+	var check := str(cur.get("check", ""))
+	var cnt: Dictionary = state.get("counters", {})
+	var met := false
+	match check:
+		"rosterRecoverGe2":
+			var rc := 0
+			for sid in state.get("roster", []):
+				if str(sym(str(sid)).get("type", "")) == "recover":
+					rc += 1
+			met = rc >= 2
+		"kpiMet": met = bool(res.get("kpiMet", false))
+		"negClearedGe1": met = int(cnt.get("negClearedThisWeek", 0)) >= 1
+		"evolvedThisWeek": met = (res.get("evolved", []) as Array).size() >= 1
+		"examCardsGe2": met = int(state.get("exam_cards", 0)) >= 2
+		"pointsGe50": met = int(state.get("points", 0)) >= 50
+		"rosterLe20": met = (state.get("roster", []) as Array).size() <= 20
+		"methodsGe2": met = (state.get("methods_equipped", []) as Array).size() >= 2
+	var reward := int((meta().get("missions", {}) as Dictionary).get("reward", 15))
+	if met:
+		state.points = int(state.get("points", 0)) + reward
+		res.banners.append({"id": "mission", "text": "督导任务达成:%s(积分 +%d)" % [str(cur.get("name", "")), reward]})
+	else:
+		res.banners.append({"id": "mission_fail", "text": "督导任务未达成:%s" % str(cur.get("name", ""))})
+	state.mission_result = {"id": str(cur.get("id", "")), "met": met, "reward": reward if met else 0}
+	state.mission_current = {}
 
 ## 重摇券:标记,下次 spin 结算前重洗盘
 static func queue_reroll(state: Dictionary) -> bool:
@@ -1471,6 +1582,9 @@ static func exam_next(state: Dictionary) -> Dictionary:
 		out.action = "exam_weekend"
 		out.text = "%s通过!" % str(exam.get("name", ""))
 		state.examWeekend = true
+		# 章末大商店(§4.4):期末通过 → 免费删 1 标记
+		if etype == "final":
+			state.endSemesterShop = true
 		state.exam = {}
 		state.phase = "weekend"
 	else:

@@ -526,7 +526,13 @@ func _show_weekend() -> void:
 	vb.add_theme_constant_override("separation", 10)
 	overlay.add_child(vb)
 	var gates: Array = EngineV2.gate_options(state)
-	vb.add_child(_mk_label("周末安排(选一门)", 22, Color("ffd75e")))
+	# 督导任务条(§4.4)
+	var mission: Dictionary = state.get("mission_current", {})
+	if (mission as Dictionary).is_empty():
+		mission = EngineV2.offer_mission(state, rng)
+	vb.add_child(_mk_label("督导任务:%s —— %s(下周末检定,达成积分 +15)" % [str(mission.get("name", "")), str(mission.get("desc", ""))], 14, Color("93c5fd")))
+	var endshop := " | 章末大商店:免费删 1" if bool(state.get("endSemesterShop", false)) else ""
+	vb.add_child(_mk_label("周末安排(选一门)" + endshop, 22, Color("ffd75e")))
 	var gate_row := HBoxContainer.new()
 	gate_row.add_theme_constant_override("separation", 12)
 	vb.add_child(gate_row)
@@ -575,6 +581,39 @@ func _show_weekend() -> void:
 	buy_r.text = "重摇券 15 分(下转重洗盘)"
 	buy_r.pressed.connect(_on_buy_consumable.bind("rerollTicket"))
 	op_row.add_child(buy_r)
+	var buy_l := Button.new()
+	buy_l.text = "锁定券 20 分(指定符号落原位)"
+	buy_l.pressed.connect(_on_buy_consumable.bind("lockTicket"))
+	op_row.add_child(buy_l)
+	if int(state.get("consumables", {}).get("lockTicket", 0)) > 0:
+		var use_l := Button.new()
+		use_l.text = "用锁定券(点盘上符号)"
+		use_l.pressed.connect(_on_lock_mode)
+		op_row.add_child(use_l)
+	if bool(state.get("endSemesterShop", false)):
+		var free_rm := Button.new()
+		free_rm.text = "章末免费删 1(点盘上符号)"
+		free_rm.pressed.connect(func():
+			overlay.visible = false
+			_free_remove_mode = true
+			log_label.append_text("\n[color=#ffd75e]章末免费删:点盘上一个符号[/color]"))
+		op_row.add_child(free_rm)
+	var passive_row := HBoxContainer.new()
+	vb.add_child(passive_row)
+	passive_row.add_child(_mk_label("装备(3 槽,%d/3):" % int((state.get("passives", []) as Array).size()), 13, Color("9aa2b1")))
+	for pid in ["study_corner", "fitness_corner", "mood_lamp", "error_board", "word_wall", "tea_set"]:
+		var pdef: Dictionary = ((meta_data.get("shop", {}) as Dictionary).get("equipPassives", {}) as Dictionary).get("items", {}).get(str(pid), {}) if (pid == "x" and false) else ((meta_data.get("shop", {}) as Dictionary).get("equipPassives", {}) as Dictionary).get("items", {}).get(str(pid), {})
+		if (pdef as Dictionary).is_empty():
+			continue
+		var pb2 := Button.new()
+		var owned: bool = (state.get("passives", []) as Array).has(str(pid))
+		pb2.text = "%s %s %d 分
+%s" % [str(pdef.get("icon", "")), str(pdef.get("name", "")), int(pdef.get("price", 0)), str(pdef.get("desc", ""))]
+		pb2.tooltip_text = str(pdef.get("desc", ""))
+		pb2.disabled = owned
+		pb2.add_theme_font_size_override("font_size", 11)
+		pb2.pressed.connect(_on_buy_passive.bind(str(pid)))
+		passive_row.add_child(pb2)
 	if int(state.get("consumables", {}).get("correction", 0)) > 0:
 		var use_c := Button.new()
 		use_c.text = "用订正贴(选盘上负向)"
@@ -693,6 +732,27 @@ func _on_use_correction_mode() -> void:
 	log_label.append_text("\n[color=#ffd75e]点选盘上的负向/固化符号使用订正贴[/color]")
 
 var _correction_mode := false
+
+var _free_remove_mode := false
+
+func _on_lock_mode() -> void:
+	overlay.visible = false
+	_lock_mode = true
+	log_label.append_text("\n[color=#ffd75e]锁定券模式:点盘上一个符号(下转落回原位)[/color]")
+
+var _lock_mode := false
+
+func _on_buy_passive(pid: String) -> void:
+	decision_count += 1
+	var r: Dictionary = EngineV2.buy_passive(state, pid)
+	_show_weekend()
+	if bool(r.get("ok", false)):
+		refresh_all()
+		log_label.append_text("\n[color=#4ade80]装备:%s[/color]" % str(pid))
+	elif str(r.get("reason", "")) == "slots_full":
+		log_label.append_text("\n[color=#f87171]装备槽已满(3)[/color]")
+	else:
+		log_label.append_text("\n[color=#f87171]积分不足[/color]")
 
 func _on_weekend_done() -> void:
 	if bool(state.get("examWeekend", false)):
@@ -889,6 +949,32 @@ func _on_board_click(idx: int) -> void:
 		if sid != "" and EngineV2.shop_remove(state, sid):
 			decision_count += 1
 			_remove_mode = false
+			refresh_all()
+			_show_weekend()
+		return
+	if _lock_mode:
+		if sid != "":
+			var lr: Dictionary = EngineV2.use_lock_ticket(state, sid)
+			_lock_mode = false
+			if bool(lr.get("ok", false)):
+				log_label.append_text("\n[color=#4ade80]锁定:%s 下转落回原位[/color]" % str(EngineV2.sym(sid).get("name", sid)))
+			else:
+				log_label.append_text("\n[color=#f87171]锁定券不可用(%s)[/color]" % str(lr.get("reason", "")))
+			refresh_all()
+			_show_weekend()
+		return
+	if _free_remove_mode:
+		if sid != "":
+			var rosterF: Array = state.get("roster", [])
+			while rosterF.has(sid):
+				rosterF.erase(sid)
+			var boardF: Array = state.get("board", [])
+			for i in boardF.size():
+				if str(boardF[i]) == sid:
+					boardF[i] = ""
+			_free_remove_mode = false
+			state.endSemesterShop = false
+			decision_count += 1
 			refresh_all()
 			_show_weekend()
 		return
