@@ -293,7 +293,7 @@ func _build_main() -> void:
 	disabled_style.border_color = Color("625b50")
 	b_cont.add_theme_color_override("font_disabled_color", UiKit.C_DIM_FG)
 	b_cont.pressed.connect(_on_continue)
-	var b_new := UiKit.button(row, "系统绑定 · 开始模拟训练", 18, UiKit.C_RED, UiKit.C_CARD, true)
+	var b_new := UiKit.button(row, "开始新人生", 18, UiKit.C_RED, UiKit.C_CARD, true)
 	b_new.name = "btn_new"
 	b_new.pressed.connect(_on_new_life)
 	var b_cert := UiKit.button(row, "领取轮回许可", 16, UiKit.C_CARD, PAPER_GOLD, true)
@@ -390,7 +390,8 @@ func _on_continue() -> void:
 	if not has_save:
 		return
 	if Game.continue_run():
-		get_tree().change_scene_to_file("res://scenes/main.tscn")
+		# V16-6:旧档不迁移(D-15),续玩也进 V16 新局
+		get_tree().change_scene_to_file("res://scenes/v2_slice.tscn")
 	else:
 		# V13 修复批 P1③（视觉审计 V3）：拒载不再静默——旧版本/损坏档给玩家可见提示弹层
 		# （天口径文案：旧版本存档不支持，原档保留；引导「开始新训练」一键开新世）。
@@ -415,8 +416,8 @@ func _reject_note_open(rej: Dictionary) -> void:
 	(rn["cancel"] as Button).text = "知道了"
 	(rn["ok"] as Button).pressed.connect(func():
 		rn["layer"].hide()
-		Game.start_new_life()
-		get_tree().change_scene_to_file("res://scenes/main.tscn"))
+		# V16-6:入口一律进 V16(旧 main 归档不可达)
+		get_tree().change_scene_to_file("res://scenes/v2_slice.tscn"))
 	(rn["cancel"] as Button).pressed.connect(func(): rn["layer"].hide())
 	_show_modal(rn["layer"], get_node("BtnDock/Row/btn_continue"))
 
@@ -424,8 +425,8 @@ func _reject_note_open(rej: Dictionary) -> void:
 func _on_open_certificate() -> void:
 	if _training_certificate().is_empty():
 		return
-	Game.open_reincarnation = true
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	# V16-6:轮回许可(旧成就页)入口一并进 V16;图鉴见判官复盘页
+	get_tree().change_scene_to_file("res://scenes/v2_slice.tscn")
 
 
 func _on_new_life() -> void:
@@ -436,8 +437,8 @@ func _on_new_life() -> void:
 		(cf.get_meta("info") as Label).text = "第 %d 轮训练（%s）尚未完成。\n新开训练会覆盖当前自动存档；累计进度与结局图鉴保留。" % [round_n, _stage_line()]
 		_show_modal(cf, get_node("BtnDock/Row/btn_new"))
 	else:
-		Game.start_new_life()
-		get_tree().change_scene_to_file("res://scenes/main.tscn")
+		# V16-6(唯一解冻点):新训练进 V16 核心循环(v2_slice);旧 main 归档不可达
+		get_tree().change_scene_to_file("res://scenes/v2_slice.tscn")
 
 
 func _sfx(key: String) -> void:
@@ -511,8 +512,8 @@ func _build_confirm_new() -> void:
 	layer.set_meta("ok", r.ok)
 	(r.ok as Button).pressed.connect(func():
 		layer.visible = false
-		Game.start_new_life()
-		get_tree().change_scene_to_file("res://scenes/main.tscn"))
+		# V16-6:入口一律进 V16(旧 main 归档不可达)
+		get_tree().change_scene_to_file("res://scenes/v2_slice.tscn"))
 	(r.cancel as Button).pressed.connect(_close_modal.bind(layer))
 
 
