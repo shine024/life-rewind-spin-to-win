@@ -1,28 +1,36 @@
 {
   "counters": {
-    "calmStreak": 0,
+    "calmStreak": 16,
+    "calmStreak2": 16,
     "contestEvents": 0,
     "crashCount": 0,
-    "evolveCount": 4,
-    "examFailFinal": 1,
+    "evolveCount": 3,
+    "examFailFinal": 0,
     "examFailMonth": 2,
     "examPassFinal": 3,
-    "examPassMonth": 1,
-    "morningPlaced": 19,
+    "examPassMonth": 0,
+    "examsTaken": 5,
+    "handupPlaced": 0,
+    "homeworkPlaced": 11,
+    "listenHomework": 27,
+    "morningPlaced": 1,
     "negCleared": 0,
-    "retakes": 1,
-    "solidCount": 2,
-    "weeksPlayed": 33
+    "notesPlaced": 0,
+    "readingPlaced": 15,
+    "retakes": 0,
+    "solidCount": 1,
+    "starredCount": 3,
+    "weeksPlayed": 24
   },
-  "decisions_per_min_assuming_40s_per_turn": 2.13636363636364,
-  "elapsed_probe_sec": 108.049,
+  "decisions_per_min_assuming_40s_per_turn": 2.875,
+  "elapsed_probe_sec": 78.639,
   "game_over": true,
   "game_over_reason": "slice_complete",
-  "per_turn_decisions": 1.42424242424242,
-  "points": 357,
+  "per_turn_decisions": 1.91666666666667,
+  "points": 926,
   "seed": 222,
   "semesters_started": 4,
-  "total_decisions": 47,
+  "total_decisions": 46,
   "turns_log": [
     {
       "at": "S1W1",
@@ -46,7 +54,7 @@
     },
     {
       "at": "S1W3",
-      "decisions": 0,
+      "decisions": 1,
       "next": "S1W4"
     },
     {
@@ -56,12 +64,17 @@
     },
     {
       "at": "S1W4",
-      "decisions": 0,
+      "decisions": 1,
       "next": "S1W5"
     },
     {
       "at": "S1W5",
       "decisions": 2,
+      "next": "S1W5"
+    },
+    {
+      "at": "S1W5",
+      "decisions": 1,
       "next": "S1W5"
     },
     {
@@ -81,7 +94,7 @@
     },
     {
       "at": "S2W1",
-      "decisions": 0,
+      "decisions": 1,
       "next": "S2W2"
     },
     {
@@ -91,7 +104,7 @@
     },
     {
       "at": "S2W2",
-      "decisions": 0,
+      "decisions": 1,
       "next": "S2W3"
     },
     {
@@ -111,7 +124,7 @@
     },
     {
       "at": "S2W4",
-      "decisions": 0,
+      "decisions": 1,
       "next": "S2W5"
     },
     {
@@ -126,7 +139,7 @@
     },
     {
       "at": "S3W1",
-      "decisions": 0,
+      "decisions": 1,
       "next": "S3W2"
     },
     {
@@ -146,52 +159,7 @@
     },
     {
       "at": "S3W3",
-      "decisions": 2,
-      "next": "S3W4"
-    },
-    {
-      "at": "S3W4",
-      "decisions": 0,
-      "next": "S3W5"
-    },
-    {
-      "at": "S3W5",
-      "decisions": 2,
-      "next": "S3W5"
-    },
-    {
-      "at": "S3W5",
-      "decisions": 0,
-      "next": "S3W6"
-    },
-    {
-      "at": "S3W6",
-      "decisions": 2,
-      "next": "S3W6"
-    },
-    {
-      "at": "S3W6",
-      "decisions": 0,
-      "next": "S3W1"
-    },
-    {
-      "at": "S3W1",
-      "decisions": 0,
-      "next": "S3W2"
-    },
-    {
-      "at": "S3W2",
-      "decisions": 2,
-      "next": "S3W2"
-    },
-    {
-      "at": "S3W2",
-      "decisions": 0,
-      "next": "S3W3"
-    },
-    {
-      "at": "S3W3",
-      "decisions": 2,
+      "decisions": 1,
       "next": "S3W3"
     },
     {
@@ -201,7 +169,7 @@
     },
     {
       "at": "S3W4",
-      "decisions": 0,
+      "decisions": 1,
       "next": "S3W5"
     },
     {
@@ -225,5 +193,5 @@
       "next": "S4W1"
     }
   ],
-  "weeks_played": 33
+  "weeks_played": 24
 }

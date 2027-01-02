@@ -186,11 +186,11 @@
     "targetFormula": {
       "month": {
         "recentWeeks": 4,
-        "mult": 0.75
+        "mult": 1.0
       },
       "final": {
         "recentWeeks": 6,
-        "mult": 1.2
+        "mult": 1.5
       },
       "comment": "目标=近 N 轮该科均产出×倍率,取 5 的倍数(四舍五入到 5);整除后取整"
     },

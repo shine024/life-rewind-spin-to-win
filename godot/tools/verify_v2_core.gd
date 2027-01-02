@@ -210,14 +210,14 @@ func _initialize() -> void:
 		{"week": 5, "totalExp": 50, "inExam": false, "expBySub": {"math": 50}},
 		{"week": 6, "totalExp": 60, "inExam": false, "expBySub": {"math": 60}},
 	]
-	# 月考:近 4 轮(最新 4 条)math=(30+40+50+60)/4=45 ×meta.mult→5 倍数
+	# 目标=学期初快照均产×meta 倍率→5 倍数(V16-1 修:快照防成长死亡螺旋)
+	E.snapshot_exam_targets(s6)
 	var tf_m: Dictionary = E.meta().get("exam", {}).get("targetFormula", {}).get("month", {})
-	var exp_m := int(round(45.0 * float(tf_m.get("mult", 1.0)) / 5.0)) * 5
-	eq(int(E.exam_target(s6, "month", "math")), exp_m, "⑥月考目标=近4轮均×meta 倍率→5 倍数(=%d)" % exp_m)
-	# 期末:近 6 轮均 35 ×meta.mult
+	var exp_m := int(round(35.0 * float(tf_m.get("mult", 1.0)) / 5.0)) * 5
+	eq(int(E.exam_target(s6, "month", "math")), exp_m, "⑥月考目标=快照均×meta 倍率(=%d)" % exp_m)
 	var tf_f: Dictionary = E.meta().get("exam", {}).get("targetFormula", {}).get("final", {})
 	var exp_f := int(round(35.0 * float(tf_f.get("mult", 1.0)) / 5.0)) * 5
-	eq(int(E.exam_target(s6, "final", "math")), exp_f, "⑥期末目标=近6轮均×meta 倍率(=%d)" % exp_f)
+	eq(int(E.exam_target(s6, "final", "math")), exp_f, "⑥期末目标=快照均×meta 倍率(=%d)" % exp_f)
 	# 无数据保底
 	var s6b: Dictionary = E.new_state()
 	eq(int(E.exam_target(s6b, "month", "math")), 5, "⑥无数据保底 5")

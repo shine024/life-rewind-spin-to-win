@@ -50,6 +50,14 @@ static func sym(id: String) -> Dictionary:
 	_load_all()
 	return (_sym_data.get("symbols", {}) as Dictionary).get(id, {})
 
+static func method_def(mid: String) -> Dictionary:
+	_load_all()
+	return (_method_data.get("methods", {}) as Dictionary).get(mid, {})
+
+static func method_slots() -> int:
+	_load_all()
+	return int(_method_data.get("slots", 4))
+
 static func habit_rules() -> Dictionary:
 	_load_all()
 	return _sym_data.get("habits", {})
@@ -81,10 +89,13 @@ static func new_state() -> Dictionary:
 		"methods_unlocked": (start.get("methods", []) as Array).duplicate(),
 		"methods_equipped": (start.get("methods", []) as Array).duplicate(),
 		"counters": {
-			"calmStreak": 0, "contestEvents": 0, "morningPlaced": 0,
+			"calmStreak": 0, "calmStreak2": 0, "contestEvents": 0, "morningPlaced": 0,
+			"readingPlaced": 0, "listenHomework": 0, "handupPlaced": 0, "notesPlaced": 0,
+			"homeworkPlaced": 0, "examsTaken": 0,
 			"negCleared": 0, "crashCount": 0, "retakes": 0, "weeksPlayed": 0,
-			"examPassMonth": 0, "examFailMonth": 0, "examPassFinal": 0, "examFailFinal": 0, "evolveCount": 0, "solidCount": 0,
+			"examPassMonth": 0, "examFailMonth": 0, "examPassFinal": 0, "examFailFinal": 0, "evolveCount": 0, "solidCount": 0, "starredCount": 0,
 		},
+		"starred": [],
 		"consumables": {"correction": 0, "rerollTicket": 0},
 		"exam_cards": int(start.get("examCards", 0)),
 		"flags": {"tired": false, "aversion": false, "crashed": false},
@@ -235,6 +246,10 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 	gains.resize(25)
 	for i in 25:
 		gains[i] = {}
+	var gains_raw: Array = []  # 裸产出(不含方法乘区):快照口径=知识底盘
+	gains_raw.resize(25)
+	for i in 25:
+		gains_raw[i] = {}
 	var cell_meta: Array = []
 	cell_meta.resize(25)
 	for i in 25:
@@ -253,8 +268,8 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 		cell_meta[i].skipped = blocked
 		if blocked:
 			continue
-		# 课程产出
-		if stype == "course":
+		# 课程产出(课程+含产出的恢复类,如课外阅读;负向除外)
+		if stype != "negative" and not (fx.get("exp", {}) as Dictionary).is_empty():
 			var exp_fx: Dictionary = fx.get("exp", {})
 			var g: Dictionary = {}
 			for sub in exp_fx.keys():
@@ -267,17 +282,41 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 					if nid == "nightgrind" or nid == "grind_addict":
 						if not mults.has(2):
 							mults.append(2)
-				if (equipped as Array).has("pomodoro") and int(stats.get("stress", 100)) <= 50:
-					if not mults.has(2):
-						mults.append(2)
-				if (equipped as Array).has("contest") and str(sub) == "math":
-					if not mults.has(2):
-						mults.append(2)
+				# 方法乘区(calm_mult/subject_mult/symbol_mult):mults 全量入账,method_mults 留差集=裸产出
+				var method_mults: Array = []
+				for mid in equipped:
+					var meff: Dictionary = method_def(str(mid)).get("effect", {})
+					var mk := str(meff.get("kind", ""))
+					if mk == "calm_mult" and int(stats.get("stress", 100)) <= 50:
+						mults.append(int(meff.get("mult", 2)))
+						method_mults.append(int(meff.get("mult", 2)))
+					elif mk == "subject_mult" and str(meff.get("subject", "")) == str(sub):
+						mults.append(int(meff.get("mult", 2)))
+						method_mults.append(int(meff.get("mult", 2)))
+					elif mk == "symbol_mult" and str(meff.get("symbolId", "")) == sid:
+						mults.append(int(meff.get("mult", 2)))
+						method_mults.append(int(meff.get("mult", 2)))
 				while mults.size() > 3:
-					mults.pop_back()
+					# 从尾部裁剪:优先裁方法乘区(裸底盘优先保留)
+					var trimmed := false
+					for j in range(method_mults.size() - 1, -1, -1):
+						if mults.has(method_mults[j]):
+							mults.erase(method_mults[j])
+							method_mults.erase(method_mults[j])
+							trimmed = true
+							break
+					if not trimmed:
+						mults.pop_back()
 				var v2 := v
 				for m in mults:
 					v2 = v2 * int(m)
+				# 裸乘区=mults 去掉 method_mults 各一份实例
+				var raw_mults: Array = mults.duplicate()
+				for mm in method_mults:
+					raw_mults.erase(int(mm))
+				var v2raw := v
+				for m in raw_mults:
+					v2raw = v2raw * int(m)
 				if neg_bonus > 0:
 					v2 += 2 * neg_bonus  # 清负奖励:+2 加成(非乘区)
 				if aversion:
@@ -285,6 +324,11 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 				if crashed:
 					v2 = v2 / 2  # 崩溃减半(int 整除,D-05)
 				g[str(sub)] = v2
+				var graw: Dictionary = gains_raw[i]
+				var v2r := v2raw
+				if neg_bonus > 0:
+					v2r += 2 * neg_bonus
+				graw[str(sub)] = v2r
 			gains[i] = g
 		# 自身 stats(pe/play/ballgame 恢复;phone 心情)
 		var sfx: Dictionary = fx.get("stats", {})
@@ -320,8 +364,24 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 				res.sprintExpired.append(sid)
 		# 习惯进度
 		habit_progress_tick(state, sid, board, i, res)
+		# 错题本符号特效:每转 30% 清 1 固化进度(purgeChance,§4.2 稀有)
+		var purge := int(fx.get("purgeChance", 0))
+		if purge > 0 and float(rng.call()) * 100.0 < float(purge):
+			var hb2: Dictionary = state.get("habits", {})
+			var best_sid := ""
+			var best_p := 0
+			for hsid in hb2.keys():
+				var hrule: Dictionary = habit_rules().get(str(hsid), {})
+				if str(hrule.get("kind", "")) == "solidify" and int(hb2[hsid]) > best_p:
+					best_p = int(hb2[hsid])
+					best_sid = str(hsid)
+			if best_sid != "":
+				hb2[best_sid] = best_p - 1
+				if int(hb2[best_sid]) <= 0:
+					hb2.erase(best_sid)
+				res.banners.append({"id": "purge", "text": "错题本符号:清 1 段固化进度(%s)" % str(sym(best_sid).get("name", best_sid))})
 
-	# —— 第二遍:邻接加成/减益(行为/负向 → 课程格) ——
+	# —— 第二遍:邻接加成/减益(行为/负向 → 课程格)+方法 adj_bonus ——
 	for i in 25:
 		var sid2 := str(board[i])
 		if sid2.is_empty():
@@ -335,6 +395,15 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 		var fx2: Dictionary = info2.get("fx", {})
 		var adj_all := int(fx2.get("adjCourse", 0))
 		var adj_subj: Dictionary = fx2.get("adjSubject", {})
+		# 方法 adj_bonus:作用于该行为(含⭐版,from 链)
+		var base_id := sid2
+		for mid in equipped:
+			var meff2: Dictionary = method_def(str(mid)).get("effect", {})
+			if str(meff2.get("kind", "")) == "adj_bonus":
+				var beh := str(meff2.get("behavior", ""))
+				var star_of := str(sym(sid2).get("from", ""))
+				if beh == base_id or beh == star_of:
+					adj_all += int(meff2.get("add", 0))
 		if adj_all == 0 and adj_subj.is_empty():
 			continue
 		for nidx in neighbors(i):
@@ -357,7 +426,8 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 					continue
 				g2[str(sub)] = int(g2.get(str(sub), 0)) + bonus
 
-	# —— 第三遍:汇总入账 ——
+	# —— 第三遍:汇总入账(全量+裸产出双通道) ——
+	res.rawBySub = {}
 	for i in 25:
 		var sid3 := str(board[i])
 		if sid3.is_empty():
@@ -371,6 +441,12 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 				state.knowledge[str(sub)] = int((state.get("knowledge", {}) as Dictionary).get(str(sub), 0)) + v3
 				res.expBySub[str(sub)] = int(res.expBySub.get(str(sub), 0)) + v3
 				res.totalExp += v3
+			var g3r: Dictionary = gains_raw[i]
+			for sub in g3r.keys():
+				var v3r := int(g3r[sub])
+				if v3r == 0:
+					continue
+				res.rawBySub[str(sub)] = int(res.rawBySub.get(str(sub), 0)) + v3r
 		if not cell_meta[i].sid.is_empty():
 			res.cells.append({
 				"idx": i, "sid": sid3, "kind": str(sym(sid3).get("type", "")),
@@ -398,11 +474,31 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 		if cv > max_cell:
 			max_cell = cv
 	res.maxCell = max_cell
+	# ziceshi:结算后最低科 +3(有产出的科中取最低)
+	for mid in equipped:
+		var meff3: Dictionary = method_def(str(mid)).get("effect", {})
+		if str(meff3.get("kind", "")) == "lowest_subject_flat" and not res.expBySub.is_empty():
+			var lo_sub := ""
+			var lo_v := 2147483647
+			for sub in res.expBySub.keys():
+				if int(res.expBySub[sub]) < lo_v:
+					lo_v = int(res.expBySub[sub])
+					lo_sub = str(sub)
+			if lo_sub != "":
+				var add_lo := int(meff3.get("flat", 3))
+				state.knowledge[lo_sub] = int(state.knowledge.get(lo_sub, 0)) + add_lo
+				res.expBySub[lo_sub] = lo_v + add_lo
+				res.totalExp += add_lo
+				res.banners.append({"id": "lowest_flat", "text": "自我测试:%s +%d" % [lo_sub, add_lo]})
 	# —— KPI 对账(D-10) ——
 	var kpi := int(res.kpi)
 	if res.totalExp >= kpi:
 		res.kpiMet = true
 		res.pointsGained = res.totalExp - kpi
+		for mid in equipped:
+			var meff4: Dictionary = method_def(str(mid)).get("effect", {})
+			if str(meff4.get("kind", "")) == "kpi_point_mult":
+				res.pointsGained *= int(meff4.get("mult", 2))
 		state.points = int(state.get("points", 0)) + res.pointsGained
 	else:
 		res.stressKpi = int(meta().get("thresholds", {}).get("stressPerKpiMiss", 5))
@@ -411,7 +507,7 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 
 	# —— 周流水(目标分近 N 轮数据源) ——
 	var wl: Array = state.get("week_log", [])
-	wl.append({"week": int(state.get("week", 0)), "totalExp": int(res.totalExp), "inExam": false, "expBySub": (res.expBySub as Dictionary).duplicate()})
+	wl.append({"week": int(state.get("week", 0)), "totalExp": int(res.totalExp), "inExam": false, "expBySub": (res.expBySub as Dictionary).duplicate(), "rawBySub": (res.get("rawBySub", {}) as Dictionary).duplicate()})
 	while wl.size() > 8:
 		wl.pop_front()
 
@@ -425,8 +521,29 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 		cnt.calmStreak = int(cnt.get("calmStreak", 0)) + 1
 	else:
 		cnt.calmStreak = 0
+	if int(stats.get("stress", 100)) <= 60:
+		cnt.calmStreak2 = int(cnt.get("calmStreak2", 0)) + 1
+	else:
+		cnt.calmStreak2 = 0
 	if board.has("morning") or board.has("morning_star"):
 		cnt.morningPlaced = int(cnt.get("morningPlaced", 0)) + 1
+	if board.has("reading"):
+		cnt.readingPlaced = int(cnt.get("readingPlaced", 0)) + 1
+	if board.has("listen") or board.has("listen_star"):
+		cnt.listenHomework = int(cnt.get("listenHomework", 0)) + 1
+	if board.has("homework") or board.has("homework_star"):
+		cnt.listenHomework = int(cnt.get("listenHomework", 0)) + 1
+		cnt.homeworkPlaced = int(cnt.get("homeworkPlaced", 0)) + 1
+	if board.has("handup") or board.has("handup_star"):
+		cnt.handupPlaced = int(cnt.get("handupPlaced", 0)) + 1
+	if board.has("notes") or board.has("notes_star"):
+		cnt.notesPlaced = int(cnt.get("notesPlaced", 0)) + 1
+	# 方法佩戴代价(每转一次)
+	for mid in equipped:
+		var mcost: Dictionary = method_def(str(mid)).get("effect", {}).get("cost", {})
+		for k in mcost.keys():
+			stats[str(k)] = clamp_stat(int(stats.get(str(k), 0)) + int(mcost[k]))
+			res.statsDelta[str(k)] = int(res.statsDelta.get(str(k), 0)) + int(mcost[k])
 	_check_method_unlocks(state, res)
 	_advance_calendar(state, res)
 	state.last_spin = res
@@ -478,6 +595,11 @@ static func habit_progress_tick(state: Dictionary, sid: String, board: Array, id
 				res.evolved.append(entry)
 				var cs1: Dictionary = state.get("counters", {})
 				cs1.evolveCount = int(cs1.get("evolveCount", 0)) + 1
+				var starred: Array = state.get("starred", [])
+				if not starred.has(sid):
+					starred.append(sid)
+				state.starred = starred
+				cs1.starredCount = starred.size()
 				res.banners.append({"id": "evolve", "text": "进化:%s → %s" % [str(sym(sid).get("name", sid)), str(sym(to).get("name", to))]})
 			habits.erase(sid)
 
@@ -542,6 +664,12 @@ static func _check_method_unlocks(state: Dictionary, res: Dictionary) -> void:
 		for k in cg.keys():
 			if int(cnt.get(str(k), 0)) < int(cg[k]):
 				ok = false
+		# thinking 门:全局思考累计
+		if cond.has("thinking") and int(state.get("think", 0)) < int(cond.thinking):
+			ok = false
+		# starred 门:某符号已进化 ⭐
+		if cond.has("starred") and not (state.get("starred", []) as Array).has(str(cond.starred)):
+			ok = false
 		# level 门:知识值→等级序(0=F,1=E,2=D,3=C…),need 即该序
 		var lv: Dictionary = cond.get("level", {})
 		for sub in lv.keys():
@@ -554,15 +682,37 @@ static func _check_method_unlocks(state: Dictionary, res: Dictionary) -> void:
 				ok = false
 		if ok:
 			unlocked.append(mid)
+			# 解锁即挂待选池(三选一佩戴事件数据层,§4.2)
+			var pend: Array = state.get("method_choice_pending", [])
+			if not pend.has(mid):
+				pend.append(mid)
+			state.method_choice_pending = pend
 			if res != null and res.has("banners"):
-				res.banners.append({"id": "method_unlock", "text": "方法解锁:%s(去右栏佩戴)" % str(m.get("name", mid))})
+				res.banners.append({"id": "method_unlock", "text": "方法解锁:%s" % str(m.get("name", mid))})
+
+## 三选一佩戴(§4.2):从待选池选 1 佩戴(槽满须先卸);返回佩戴/失败原因
+static func resolve_method_choice(state: Dictionary, mid: String, unequip_first := "") -> Dictionary:
+	var pend: Array = state.get("method_choice_pending", [])
+	if not pend.has(mid):
+		return {"ok": false, "reason": "not_pending"}
+	var equipped: Array = state.get("methods_equipped", [])
+	if not equipped.has(mid) and equipped.size() >= method_slots():
+		if unequip_first != "" and equipped.has(unequip_first):
+			equipped.erase(unequip_first)
+		else:
+			return {"ok": false, "reason": "slots_full"}
+	if not equipped.has(mid):
+		equipped.append(mid)
+	pend.erase(mid)
+	state.method_choice_pending = pend
+	return {"ok": true, "equipped": mid, "unequipped": unequip_first}
 
 static func equip_method(state: Dictionary, mid: String) -> bool:
 	var unlocked: Array = state.get("methods_unlocked", [])
 	var equipped: Array = state.get("methods_equipped", [])
 	if not unlocked.has(mid) or equipped.has(mid):
 		return false
-	if equipped.size() >= int(meta().get("start", {}).get("methodSlots", 2)):
+	if equipped.size() >= method_slots():
 		return false
 	equipped.append(mid)
 	return true
@@ -856,6 +1006,10 @@ static func _advance_calendar(state: Dictionary, res: Dictionary) -> void:
 	var final: Dictionary = exam.get("final", {}) if exam.get("final") is Dictionary else {}
 	# 学段爬坡:新学期第 1 摇前加课程符号(§2.2)
 	var addc: Dictionary = sd.get("addCourse", {}) if sd.get("addCourse") is Dictionary else {}
+	if week == 1 and bool(state.get("_retakeFlag", false)):
+		state._retakeFlag = false  # 重读:不重拍目标快照
+	elif week == 1:
+		snapshot_exam_targets(state)
 	if week == 1 and int(state.get("semester_idx", 0)) > 0:
 		for sid in addc.keys():
 			for i in int(addc[sid]):
@@ -908,6 +1062,8 @@ static func start_exam(state: Dictionary, rng: Callable) -> Dictionary:
 		exam.targets[str(sub)] = exam_target(state, etype, str(sub))
 		exam.examAcc[str(sub)] = 0
 	state.exam = exam
+	var cntx: Dictionary = state.get("counters", {})
+	cntx.examsTaken = int(cntx.get("examsTaken", 0)) + 1
 	state.pending_exam = ""
 	_start_exam_round(state, rng)
 	return exam
@@ -927,12 +1083,19 @@ static func _pick_boss(state: Dictionary, etype: String, pool: Array, rng: Calla
 	var idx := int(float(rng.call()) * float(avail.size())) % avail.size()
 	return avail[idx]
 
-## 考试目标分(§2.6):近 N 轮该科均产出×倍率,取 5 的倍数
-static func exam_target(state: Dictionary, etype: String, subject: String) -> int:
+## 考试目标分(§2.6 + V16-1 修):学期初快照均产×倍率,取 5 的倍数。
+## 动态定标原公式(近 N 轮实时的)在方法加成后目标追涨→成长死亡螺旋(V16-1 sim smart 留级 89% 实证),
+## 改为学期开始时快照(examTargetBase),期末考兑现成长;留级重读沿用同快照(KPI 不变,目标同稳)。
+static func snapshot_exam_targets(state: Dictionary) -> void:
+	var base: Dictionary = state.get("examTargetBase", {})
+	for sub in ["chinese", "math", "english", "physics"]:
+		base[str(sub)] = _recent_subject_avg(state, str(sub))
+	state.examTargetBase = base
+
+static func _recent_subject_avg(state: Dictionary, subject: String) -> int:
 	_load_all()
-	var tf: Dictionary = (meta().get("exam", {}) as Dictionary).get("targetFormula", {}).get(etype, {})
-	var weeks := int(tf.get("recentWeeks", 4))
-	var mult := float(tf.get("mult", 1.0))
+	var tf: Dictionary = (meta().get("exam", {}) as Dictionary).get("targetFormula", {})
+	var weeks := 8
 	var wl: Array = state.get("week_log", [])
 	var sum := 0
 	var n := 0
@@ -940,7 +1103,7 @@ static func exam_target(state: Dictionary, etype: String, subject: String) -> in
 		var row: Dictionary = wl[i]
 		if bool(row.get("inExam", false)):
 			continue
-		var by: Dictionary = row.get("expBySub", {})
+		var by: Dictionary = row.get("rawBySub", {}) if (row.get("rawBySub", {}) as Dictionary).is_empty() == false else row.get("expBySub", {})
 		if by.has(subject):
 			sum += int(by[subject])
 			n += 1
@@ -948,7 +1111,17 @@ static func exam_target(state: Dictionary, etype: String, subject: String) -> in
 			break
 	if n == 0:
 		return 5
-	var raw := float(sum) / float(n) * mult
+	return maxi(5, int(round(float(sum) / float(n))))
+
+static func exam_target(state: Dictionary, etype: String, subject: String) -> int:
+	_load_all()
+	var tf: Dictionary = (meta().get("exam", {}) as Dictionary).get("targetFormula", {}).get(etype, {})
+	var mult := float(tf.get("mult", 1.0))
+	var base: Dictionary = state.get("examTargetBase", {})
+	var avg := float(int(base.get(subject, 0)))
+	if avg <= 0.0:
+		avg = float(_recent_subject_avg(state, subject))
+	var raw := avg * mult
 	var t := int(round(raw / 5.0)) * 5
 	return maxi(t, 5)
 
@@ -1044,6 +1217,8 @@ static func exam_spin(state: Dictionary, rng: Callable) -> Dictionary:
 				any_sub = true
 		if not any_sub:
 			continue
+		if str(cell_subject(sid)) == "multi":
+			continue  # 自习课非考试科目:考试轮不产知识(§2.6 只摇考试科目格)
 		var v := 0
 		for sub in exp_fx.keys():
 			if subjects.has(str(sub)):
@@ -1054,12 +1229,11 @@ static func exam_spin(state: Dictionary, rng: Callable) -> Dictionary:
 			if nid3 == "nightgrind" or nid3 == "grind_addict":
 				if not mults.has(2):
 					mults.append(2)
-		if (equipped as Array).has("pomodoro") and int(stats.get("stress", 100)) <= 50:
-			if not mults.has(2):
-				mults.append(2)
-		if (equipped as Array).has("contest") and subjects.has("math") and exp_fx.has("math"):
-			if not mults.has(2):
-				mults.append(2)
+		# 方法乘区(calm_mult/subject_mult/exam_subject_mult/symbol_mult)
+		for mid in equipped:
+			var meff: Dictionary = method_def(str(mid)).get("effect", {})
+			if str(meff.get("kind", "")) == "exam_subject_mult" and str(meff.get("subject", "")) == str(cell_subject(sid)):
+				mults.append(int(meff.get("mult", 2)))
 		if mult_cells.has(i) and not mults.has(int(mult_cells[i])):
 			mults.append(int(mult_cells[i]))
 		while mults.size() > 3:
@@ -1068,6 +1242,10 @@ static func exam_spin(state: Dictionary, rng: Callable) -> Dictionary:
 			v = v * int(m)
 		if bonus_cells.has(i):
 			v += int(bonus_cells[i])
+		for mid in equipped:
+			var meff2: Dictionary = method_def(str(mid)).get("effect", {})
+			if str(meff2.get("kind", "")) == "exam_cell_flat":
+				v += int(meff2.get("flat", 3))
 		g[str(cell_subject(sid))] = v
 		gains[i] = g
 	# 第二遍:行为/负向邻接(作用于考试科格)
@@ -1216,6 +1394,7 @@ static func exam_next(state: Dictionary) -> Dictionary:
 			state.exam = {}
 			state.phase = "week"  # 留级立即重开,精简周末屏取消
 			state.event_gate_used = false
+			state._retakeFlag = true  # 重读沿用学期初目标快照
 		else:
 			stats.stress = clamp_stat(int(stats.get("stress", 0)) + 5)
 			out.action = "exam_weekend"

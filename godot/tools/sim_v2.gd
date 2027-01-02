@@ -59,6 +59,7 @@ func _run_batch(n: int, policy: String) -> Dictionary:
 							var oi := _pick_event(policy, s, ev, rng)
 							E.resolve_event(s, ev, oi)
 				"weekend":
+					_do_methods(policy, s)
 					_do_gate(policy, s, rng)
 					E.shop_offer(s, rng)
 					_do_shop(policy, s, rng)
@@ -112,6 +113,23 @@ func _pick_event(policy: String, s: Dictionary, ev: Dictionary, rng) -> int:
 			return i
 	return opts.size() - 1
 
+func _do_methods(policy: String, s: Dictionary) -> void:
+	var pend: Array = s.get("method_choice_pending", [])
+	if (pend as Array).is_empty() or policy == "random":
+		return
+	for mid0 in pend.duplicate():
+		var equipped: Array = s.get("methods_equipped", [])
+		var uneq := ""
+		if (equipped as Array).size() >= 4 and not (equipped as Array).has(str(mid0)):
+			# 卸非核心(cuotiben/pomodoro 保;卸其余第一个),全核心则卸末位
+			for eq0 in equipped:
+				if str(eq0) != "cuotiben" and str(eq0) != "pomodoro":
+					uneq = str(eq0)
+					break
+			if uneq == "":
+				uneq = str(equipped[(equipped as Array).size() - 1])
+		E.resolve_method_choice(s, str(mid0), uneq)
+
 func _do_gate(policy: String, s: Dictionary, rng) -> void:
 	var gates: Array = E.gate_options(s)
 	var avail: Array = []
@@ -125,15 +143,15 @@ func _do_gate(policy: String, s: Dictionary, rng) -> void:
 		var g0: Dictionary = avail[int(float(rng.call()) * float(avail.size())) % avail.size()]
 		_apply_gate(g0, s, rng)
 		return
-	# smart 启发式:压力>65→一般时间;距考≤2→备考;正向习惯 progress≥2→习惯推;否则事件门
+	# smart 启发式:压力>50→一般时间(保番茄钟 ×2 压力线);距考≤2→备考;正向习惯 progress≥2→习惯推;否则事件门
 	var stats: Dictionary = s.get("stats", {})
 	var pick: Dictionary = avail[avail.size() - 1]
 	for g in avail:
 		var gate := str(g.get("gate", ""))
-		if int(stats.get("stress", 0)) > 65 and gate == "general":
+		if int(stats.get("stress", 0)) > 45 and gate == "general":
 			pick = g
 			break
-		if gate == "exam_prep":
+		if int(stats.get("stress", 0)) <= 45 and gate == "exam_prep":
 			pick = g
 			break
 		if gate == "habit":
@@ -189,7 +207,7 @@ func _do_shop(policy: String, s: Dictionary, rng) -> void:
 			E.shop_pick(s, str(offer[idx]))
 		return
 	# smart:优先序(行为>课程补充>恢复);负向/诱惑不选
-	var pref := ["notes", "handup", "morning", "homework", "ballgame", "selfstudy", "pe", "sprint", "play"]
+	var pref := ["notes", "handup", "morning", "homework", "selfstudy", "reading", "ballgame", "nap", "pe", "play"]
 	for pid in pref:
 		if (offer as Array).has(pid) and E.shop_pick(s, str(pid)):
 			return

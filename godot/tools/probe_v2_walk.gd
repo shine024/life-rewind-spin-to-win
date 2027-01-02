@@ -37,6 +37,7 @@ func _initialize() -> void:
 		if phase == "week":
 			ui._on_spin()
 			await _wait_settle()
+			await _handle_method_choice_if_any()
 			await _handle_event_if_any()
 			await _shot_once("03_settle_tail")
 		elif phase == "weekend":
@@ -94,6 +95,13 @@ func _wait_settle() -> void:
 		g += 1
 		await process_frame
 	await process_frame
+
+func _handle_method_choice_if_any() -> void:
+	if not (ui.state.get("method_choice_pending", []) as Array).is_empty() and ui.overlay.visible:
+		await _shot_once("05b_method")
+		var pend: Array = ui.state.get("method_choice_pending", [])
+		ui._on_method_choice(str(pend[0]))
+		await process_frame
 
 func _handle_event_if_any() -> void:
 	if not (ui.pending_event as Dictionary).is_empty():

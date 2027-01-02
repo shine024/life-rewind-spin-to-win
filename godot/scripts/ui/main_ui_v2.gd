@@ -208,6 +208,12 @@ func refresh_all() -> void:
 func _refresh_methods() -> void:
 	for c in method_box.get_children():
 		c.queue_free()
+	var slot_lb := _mk_label("方法 %d/4" % int((state.get("methods_equipped", []) as Array).size()), 13, Color("9aa2b1"))
+	method_box.add_child(slot_lb)
+	var pending_ct := (state.get("method_choice_pending", []) as Array).size()
+	if pending_ct > 0:
+		var pend_lb := _mk_label("待佩戴 %d" % pending_ct, 13, Color("ffd75e"))
+		method_box.add_child(pend_lb)
 	for mid in state.get("methods_equipped", []):
 		var m: Dictionary = _method_def(str(mid))
 		var b := Button.new()
@@ -365,6 +371,10 @@ func _refresh_all_after_settle(res: Dictionary) -> void:
 	log_label.append_text("\n".join(lines) + "\n")
 
 func _after_settlement(res: Dictionary) -> void:
+	# 方法解锁三选一佩戴(§4.2:待选池非空先弹)
+	if not (state.get("method_choice_pending", []) as Array).is_empty():
+		_show_method_choice()
+		return
 	# 事件 30%(≤1/周;与周末事件门共享 weekly 限制)
 	if not bool(state.get("event_gate_used", false)):
 		var rate := float((meta_data.get("weekend_gate", {}) as Dictionary).get("eventRate", 0.30))
@@ -374,6 +384,47 @@ func _after_settlement(res: Dictionary) -> void:
 				state.event_gate_used = true
 				_show_event(ev)
 				return
+	_to_weekend_or_exam()
+
+## 方法三选一佩戴弹窗(待选池 → 选 1 佩戴;槽满先卸最旧)
+func _show_method_choice() -> void:
+	overlay.visible = true
+	for c in overlay.get_children():
+		c.queue_free()
+	var pend: Array = state.get("method_choice_pending", [])
+	var vb := VBoxContainer.new()
+	vb.position = Vector2(340, 200)
+	vb.size = Vector2(600, 320)
+	vb.add_theme_constant_override("separation", 10)
+	overlay.add_child(vb)
+	vb.add_child(_mk_label("方法解锁(%d/4 槽,三选一佩戴)" % int(state.get("methods_equipped", []).size()), 22, Color("ffd75e")))
+	for mid in pend:
+		var m: Dictionary = _method_def(str(mid))
+		var b := Button.new()
+		var full: bool = int(state.get("methods_equipped", []).size()) >= 4 and not (state.get("methods_equipped", []) as Array).has(mid)
+		b.text = "%s %s\n%s%s" % [str(m.get("icon", "")), str(m.get("name", "")), str(m.get("effectLine", "")), "(槽满,佩戴将卸下最旧)" if full else ""]
+		b.add_theme_font_size_override("font_size", 15)
+		b.disabled = false
+		b.pressed.connect(_on_method_choice.bind(str(mid)))
+		vb.add_child(b)
+	var skip := Button.new()
+	skip.text = "暂不佩戴(留在待选池)"
+	skip.pressed.connect(func():
+		overlay.visible = false
+		_to_weekend_or_exam())
+	vb.add_child(skip)
+
+func _on_method_choice(mid: String) -> void:
+	decision_count += 1
+	var equipped: Array = state.get("methods_equipped", [])
+	var uneq := ""
+	if int(equipped.size()) >= 4 and not equipped.has(mid):
+		uneq = str(equipped[0])  # 卸最旧
+	var r: Dictionary = EngineV2.resolve_method_choice(state, mid, uneq)
+	overlay.visible = false
+	refresh_all()
+	if bool(r.get("ok", false)):
+		log_label.append_text("\n[color=#4ade80]佩戴:%s%s[/color]" % [str(_method_def(mid).get("name", mid)), ("(卸下 " + str(_method_def(str(r.get("unequipped", ""))).get("name", "")) + ")") if uneq != "" else ""])
 	_to_weekend_or_exam()
 
 func _show_event(ev: Dictionary) -> void:
