@@ -1,0 +1,14 @@
+{
+  "_comment": "V16 考试表切片(§2.6 最小版):月考 1 轮 2 科/期末 2 轮 3 科;考试牌 4 张;Boss 规则 3 条。目标分公式在 meta_v2。中高考/选科 V16-2。",
+  "order": ["month", "final"],
+  "exams": {
+    "month": {
+      "id": "month", "name": "月考", "icon": "📝", "rounds": 1, "subjectsPerRound": 2,
+      "bossPick": "exam_nerves"
+    },
+    "final": {
+      "id": "final", "name": "期末", "icon": "🎓", "rounds": 2, "subjectsPerRound": 3,
+      "bossPick": "rotate"
+    }
+  }
+}

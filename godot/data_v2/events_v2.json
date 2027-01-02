@@ -1,0 +1,106 @@
+{
+  "_comment": "V16 事件表切片 12 条(§2.9):冲动 8+同学 2+家庭 2,文案沿旧引擎池改写。fx 白名单:add_symbol/remove_symbol/transform_symbol/add_consumable/stats(±5-15)/add_method_progress。概率 30%,每转 ≤1 次。",
+  "rate": 0.30,
+  "order": [
+    "comic_tempt", "game_tempt", "net_tempt", "lib_news", "contest_msg", "buddy_ball",
+    "teased", "lost_item", "note_lend", "duty_together", "mom_call", "family_storm"
+  ],
+  "events": {
+    "comic_tempt": {
+      "id": "comic_tempt", "name": "新漫画到了", "icon": "📖", "w": 2, "kind": "冲动",
+      "text": "追了半年的漫画更新了,就压在课本下面。",
+      "options": [
+        { "label": "看", "fx": { "add_symbol": "phone" }, "fxText": "手机进阵容(诱惑)" },
+        { "label": "按住", "fx": { "stats": { "mood": -5, "stress": -5 } }, "fxText": "心情 −5 压力 −5" }
+      ]
+    },
+    "game_tempt": {
+      "id": "game_tempt", "name": "游戏机在响", "icon": "🎮", "w": 2, "kind": "冲动",
+      "text": "抽屉里的游戏机好像自己会发光。",
+      "options": [
+        { "label": "玩", "fx": { "add_symbol": "phone" }, "fxText": "手机进阵容(诱惑)" },
+        { "label": "锁抽屉", "fx": { "stats": { "mood": -5 } }, "fxText": "心情 −5" }
+      ]
+    },
+    "net_tempt": {
+      "id": "net_tempt", "name": "放学去网吧", "icon": "🕹️", "w": 2, "kind": "冲动",
+      "text": "同学说新到的联机对战,一晚上就回本。",
+      "options": [
+        { "label": "去", "fx": { "add_symbol": "phone", "stats": { "mood": 5 } }, "fxText": "手机进阵容(诱惑)心情 +5" },
+        { "label": "不去了", "fx": { "stats": { "mood": -5 } }, "fxText": "心情 −5" }
+      ]
+    },
+    "lib_news": {
+      "id": "lib_news", "name": "图书馆新书到", "icon": "📚", "w": 2, "kind": "机会",
+      "text": "借书角到了一批新书,还有早读位。",
+      "options": [
+        { "label": "去", "fx": { "add_symbol": "morning" }, "fxText": "晨读进阵容" },
+        { "label": "错过", "fx": {}, "fxText": "无事发生" }
+      ]
+    },
+    "contest_msg": {
+      "id": "contest_msg", "name": "竞赛报名截止", "icon": "🏆", "w": 1, "kind": "机会",
+      "text": "数学竞赛报名今天截止,报名表就差一个名字。",
+      "options": [
+        { "label": "报名", "fx": { "stats": { "stress": 5 }, "add_method_progress": "contest" }, "fxText": "压力 +5,刻意练习进度 +1" },
+        { "label": "放弃", "fx": { "stats": { "mood": -5 } }, "fxText": "心情 −5" }
+      ]
+    },
+    "buddy_ball": {
+      "id": "buddy_ball", "name": "同学约球", "icon": "🏀", "w": 3, "kind": "机会",
+      "text": "球场三缺一,就等你了。",
+      "options": [
+        { "label": "去", "fx": { "stats": { "mood": 5, "stamina": -5 } }, "fxText": "心情 +5 体力 −5" },
+        { "label": "婉拒", "fx": { "stats": { "mood": -5 } }, "fxText": "心情 −5" }
+      ]
+    },
+    "teased": {
+      "id": "teased", "name": "被起哄", "icon": "💢", "w": 2, "kind": "麻烦",
+      "text": "后桌起哄你和同桌,全班都在看。",
+      "options": [
+        { "label": "怼回去", "fx": { "stats": { "stress": 5, "mood": 5 } }, "fxText": "压力 +5 心情 +5" },
+        { "label": "不理", "fx": { "stats": { "mood": -5 } }, "fxText": "心情 −5" }
+      ]
+    },
+    "lost_item": {
+      "id": "lost_item", "name": "借出的书没还", "icon": "📕", "w": 1, "kind": "麻烦",
+      "text": "借同学的书两周了,TA 今天又问了一遍。",
+      "options": [
+        { "label": "回家找", "fx": { "stats": { "stamina": -5 } }, "fxText": "体力 −5" },
+        { "label": "再拖拖", "fx": { "stats": { "mood": -5 } }, "fxText": "心情 −5" }
+      ]
+    },
+    "note_lend": {
+      "id": "note_lend", "name": "同学借笔记", "icon": "📒", "w": 2, "kind": "同学",
+      "text": "同桌想借你的笔记,还回来时多了一张字条。",
+      "options": [
+        { "label": "借", "fx": { "stats": { "mood": 5 }, "add_method_progress": "kewai" }, "fxText": "心情 +5,间隔重复进度 +1" },
+        { "label": "自己要用", "fx": { "stats": { "mood": -5 } }, "fxText": "心情 −5" }
+      ]
+    },
+    "duty_together": {
+      "id": "duty_together", "name": "一起值日", "icon": "🧹", "w": 2, "kind": "同学",
+      "text": "这周和你一组值日,黑板擦得锃亮。",
+      "options": [
+        { "label": "认真干", "fx": { "stats": { "mood": 5, "stamina": -5 } }, "fxText": "心情 +5 体力 −5" },
+        { "label": "划水", "fx": { "stats": { "mood": -5 } }, "fxText": "心情 −5" }
+      ]
+    },
+    "mom_call": {
+      "id": "mom_call", "name": "妈妈来电话", "icon": "☎️", "w": 2, "kind": "家庭",
+      "text": "「最近怎么样?」——报喜还是说实话?",
+      "options": [
+        { "label": "报喜", "fx": { "stats": { "mood": 5, "stress": 5 } }, "fxText": "心情 +5 压力 +5" },
+        { "label": "说实话", "fx": { "stats": { "stress": -5, "mood": -5 } }, "fxText": "压力 −5 心情 −5" }
+      ]
+    },
+    "family_storm": {
+      "id": "family_storm", "name": "家庭变故", "icon": "⛈️", "w": 1, "kind": "家庭",
+      "text": "家里出了难处,饭桌上的沉默比争吵响。",
+      "options": [
+        { "label": "咬牙扛", "fx": { "stats": { "stress": 10 } }, "fxText": "压力 +10" },
+        { "label": "投奔同学", "fx": { "stats": { "stress": -5, "stamina": -10 } }, "fxText": "压力 −5 体力 −10" }
+      ]
+    }
+  }
+}

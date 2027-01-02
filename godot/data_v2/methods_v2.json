@@ -1,0 +1,40 @@
+{
+  "_comment": "V16 方法表切片 4 张(§2.8);解锁条件沿旧 methods.json 原样转换。效果量级按 D-08:能改变一转总产出 ±20% 以上或 ×2 级乘区。佩戴 2 槽(切片)。全整数。",
+  "slots": 2,
+  "order": ["cuotiben", "pomodoro", "contest", "kewai"],
+  "starters": ["cuotiben"],
+  "methods": {
+    "cuotiben": {
+      "id": "cuotiben", "name": "错题本", "icon": "📕", "equipped": true,
+      "unlock": { "desc": "开局自带", "cond": {} },
+      "effect": { "kind": "neg_clear_bonus", "expPerCourse": 2, "scope": "week" },
+      "effectLine": "每清 1 负向符号:本周课程 +2",
+      "flavorLine": "错因一句话,胜过抄十遍",
+      "unlockSrc": "开局自带(原表 cond={})"
+    },
+    "pomodoro": {
+      "id": "pomodoro", "name": "番茄钟", "icon": "⏱️", "equipped": true,
+      "unlock": { "desc": "连续 3 轮结算压力 ≤50", "cond": { "countersGe": { "calmStreak": 3 } } },
+      "effect": { "kind": "calm_mult", "mult": 2, "cond": "stressLe50" },
+      "effectLine": "结算压力 ≤50:全部知识 ×2",
+      "flavorLine": "25 分钟只做一件事",
+      "unlockSrc": "原表 countersGe.calmStreak=3"
+    },
+    "contest": {
+      "id": "contest", "name": "刻意练习", "icon": "🏆", "equipped": false,
+      "unlock": { "desc": "数学知识 ≥ C 级,且竞赛事件 2 次", "cond": { "level": { "math": 3 }, "countersGe": { "contestEvents": 2 } } },
+      "effect": { "kind": "subject_mult", "subject": "math", "mult": 2, "cost": { "stress": 2 } },
+      "effectLine": "数学课 ×2;每转压力 +2",
+      "flavorLine": "只练够得着的难",
+      "unlockSrc": "原表 level.math=4(B)→按 §2.8 计划表改 C(=3);countersGe.contestEvents=2 沿原表"
+    },
+    "kewai": {
+      "id": "kewai", "name": "间隔重复", "icon": "🔁", "equipped": false,
+      "unlock": { "desc": "晨读累计触发 6 转", "cond": { "countersGe": { "morningPlaced": 6 } } },
+      "effect": { "kind": "top_subject_retrigger", "mult": 1 },
+      "effectLine": "结算后最高科再触发一次",
+      "flavorLine": "明天再看一眼,才算背过",
+      "unlockSrc": "原表 readingHits+morningPlaced+语文 D 级;切片无阅读符号,收敛为晨读 6 转(登记报告 §偏差)"
+    }
+  }
+}

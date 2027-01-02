@@ -1,0 +1,160 @@
+{
+  "_comment": "V16 符号表(§2.3 切片 16 种+物理课=课程爬坡 §2.2 所需,共 17 基础+9 进化/固化)。字段契约:id/name/icon/type/verb/fx/cost/habit/rarity。全数值整数(§0.5);邻接=8 邻域;adjCourse=每个相邻课程格的加成/减益;乘区仅 nightgrind/sprint_star(考试牌冲刺 ×3 属考试局,不在本表)。",
+  "order": [
+    "chinese", "math", "english", "physics", "selfstudy", "pe",
+    "play", "listen", "notes", "handup", "morning", "homework", "ballgame",
+    "nightgrind", "phone", "daydream", "sprint",
+    "listen_star", "notes_star", "handup_star", "morning_star", "homework_star", "ballgame_star",
+    "grind_addict", "phone_addict", "daydream_lost"
+  ],
+  "shop_pool": {
+    "_comment": "商店可抽出符号(权重);进化/固化版不入池,由 habit 系统生成",
+    "weights": { "notes": 10, "handup": 10, "morning": 10, "homework": 10, "ballgame": 10, "nightgrind": 4, "sprint": 5, "play": 6, "pe": 4, "selfstudy": 5 }
+  },
+  "symbols": {
+    "chinese": {
+      "id": "chinese", "name": "语文课", "icon": "📖", "type": "course", "verb": "产出",
+      "fx": { "exp": { "chinese": 3 } }, "cost": {}, "habit": null, "rarity": "school",
+      "effectLine": "语文 +3", "flavorLine": "课文要读出声才算数"
+    },
+    "math": {
+      "id": "math", "name": "数学课", "icon": "🔢", "type": "course", "verb": "产出",
+      "fx": { "exp": { "math": 3 } }, "cost": {}, "habit": null, "rarity": "school",
+      "effectLine": "数学 +3", "flavorLine": "草稿纸不怕写满"
+    },
+    "english": {
+      "id": "english", "name": "英语课", "icon": "🔤", "type": "course", "verb": "产出",
+      "fx": { "exp": { "english": 3 } }, "cost": {}, "habit": null, "rarity": "school",
+      "effectLine": "英语 +3", "flavorLine": "单词是攒出来的"
+    },
+    "physics": {
+      "id": "physics", "name": "物理课", "icon": "🧲", "type": "course", "verb": "产出",
+      "fx": { "exp": { "physics": 3 } }, "cost": {}, "habit": null, "rarity": "school",
+      "effectLine": "物理 +3", "flavorLine": "受力分析先画图",
+      "_note": "§2.2 课程爬坡:初二上自动加入 ×2"
+    },
+    "selfstudy": {
+      "id": "selfstudy", "name": "自习课", "icon": "📓", "type": "course", "verb": "产出",
+      "fx": { "exp": { "chinese": 1, "math": 1, "english": 1 } }, "cost": {}, "habit": null, "rarity": "school",
+      "effectLine": "语数英各 +1", "flavorLine": "安静的一小时最贵"
+    },
+    "pe": {
+      "id": "pe", "name": "体育课", "icon": "⚽", "type": "course", "verb": "恢复",
+      "fx": { "exp": {}, "stats": { "stamina": 3, "mood": 2 } }, "cost": {}, "habit": null, "rarity": "school",
+      "effectLine": "体力 +3 心情 +2", "flavorLine": "出汗的课不亏"
+    },
+    "play": {
+      "id": "play", "name": "玩耍", "icon": "🎈", "type": "recover", "verb": "恢复",
+      "fx": { "exp": {}, "stats": { "mood": 3 } }, "cost": {}, "habit": null, "rarity": "open",
+      "effectLine": "心情 +3", "flavorLine": "玩是正经事"
+    },
+    "listen": {
+      "id": "listen", "name": "认真听讲", "icon": "👂", "type": "behavior", "verb": "邻接",
+      "fx": { "exp": {}, "adjCourse": 2 }, "cost": {}, "habit": null, "rarity": "open",
+      "effectLine": "相邻课程 +2", "flavorLine": "坐前排是免费外挂"
+    },
+    "notes": {
+      "id": "notes", "name": "整理笔记", "icon": "📝", "type": "behavior", "verb": "邻接",
+      "fx": { "exp": {}, "adjCourse": 1, "think": 1 }, "cost": {}, "habit": null, "rarity": "common",
+      "effectLine": "相邻课程 +1 思考 +1", "flavorLine": "好记性不如烂笔头"
+    },
+    "handup": {
+      "id": "handup", "name": "举手发言", "icon": "🙋", "type": "behavior", "verb": "邻接·定向",
+      "fx": { "exp": {}, "adjSubject": { "math": 3 } }, "cost": { "stress": 1 }, "habit": null, "rarity": "common",
+      "effectLine": "相邻数学 +3", "flavorLine": "说错了也比不说强"
+    },
+    "morning": {
+      "id": "morning", "name": "晨读", "icon": "☀️", "type": "behavior", "verb": "邻接·定向",
+      "fx": { "exp": {}, "adjSubject": { "chinese": 2, "english": 2 } }, "cost": {}, "habit": null, "rarity": "common",
+      "effectLine": "相邻语英 +2", "flavorLine": "早上的脑子最干净"
+    },
+    "homework": {
+      "id": "homework", "name": "按时作业", "icon": "✍️", "type": "behavior", "verb": "邻接·代价",
+      "fx": { "exp": {}, "adjSubject": { "chinese": 2, "math": 2, "english": 2 } }, "cost": { "stamina": -1 }, "habit": null, "rarity": "common",
+      "effectLine": "相邻语数英 +2", "flavorLine": "欠的作业会利滚利"
+    },
+    "ballgame": {
+      "id": "ballgame", "name": "课间打球", "icon": "🏀", "type": "recover", "verb": "代价",
+      "fx": { "exp": {}, "stats": { "mood": 3, "stamina": 2 }, "adjCourse": -1 }, "cost": {}, "habit": null, "rarity": "common",
+      "effectLine": "心情 +3 体力 +2 相邻课程 −1", "flavorLine": "球场喊声比铃声大"
+    },
+    "nightgrind": {
+      "id": "nightgrind", "name": "熬夜刷题", "icon": "🦉", "type": "behavior", "verb": "倍率",
+      "fx": { "exp": {}, "adjCourseMult": 2 }, "cost": { "stress": 3, "stamina": -2 }, "habit": null, "rarity": "rare",
+      "effectLine": "相邻课程 ×2", "flavorLine": "台灯是骗自己的灯"
+    },
+    "phone": {
+      "id": "phone", "name": "手机", "icon": "📱", "type": "negative", "verb": "诱惑",
+      "fx": { "exp": {}, "adjCourse": -2, "stats": { "mood": 4 } }, "cost": {}, "habit": null, "rarity": "event",
+      "effectLine": "相邻课程 −2 心情 +4", "flavorLine": "再刷一条就睡"
+    },
+    "daydream": {
+      "id": "daydream", "name": "走神", "icon": "🌫️", "type": "negative", "verb": "邻接",
+      "fx": { "exp": {}, "adjCourse": -2 }, "cost": {}, "habit": null, "rarity": "event",
+      "effectLine": "相邻课程 −2", "flavorLine": "人在教室心在操场"
+    },
+    "sprint": {
+      "id": "sprint", "name": "考前冲刺", "icon": "🔥", "type": "behavior", "verb": "倒计时",
+      "fx": { "exp": {}, "adjCourse": 3, "stats": { "stress": 2 }, "countdown": 3 }, "cost": {}, "habit": null, "rarity": "shop",
+      "effectLine": "相邻课程 +3 每转压力 +2", "flavorLine": "3 周后烧完就灭",
+      "_note": "倒计时 3 转自毁(离开阵容);本转计入"
+    },
+    "listen_star": {
+      "id": "listen_star", "name": "专注⭐", "icon": "👂", "type": "behavior", "verb": "邻接",
+      "fx": { "exp": {}, "adjCourse": 4 }, "cost": {}, "habit": null, "rarity": "star",
+      "effectLine": "相邻课程 +4", "flavorLine": "进教室就入戏", "from": "listen"
+    },
+    "notes_star": {
+      "id": "notes_star", "name": "笔记⭐", "icon": "📝", "type": "behavior", "verb": "邻接",
+      "fx": { "exp": {}, "adjCourse": 2, "think": 1 }, "cost": {}, "habit": null, "rarity": "star",
+      "effectLine": "相邻课程 +2 思考 +1", "flavorLine": "一页笔记一张网", "from": "notes"
+    },
+    "handup_star": {
+      "id": "handup_star", "name": "发言⭐", "icon": "🙋", "type": "behavior", "verb": "邻接·定向",
+      "fx": { "exp": {}, "adjSubject": { "math": 4 } }, "cost": { "stress": 1 }, "habit": null, "rarity": "star",
+      "effectLine": "相邻数学 +4", "flavorLine": "抢答成了条件反射", "from": "handup"
+    },
+    "morning_star": {
+      "id": "morning_star", "name": "晨读⭐", "icon": "☀️", "type": "behavior", "verb": "邻接·定向",
+      "fx": { "exp": {}, "adjSubject": { "chinese": 4, "english": 4 } }, "cost": {}, "habit": null, "rarity": "star",
+      "effectLine": "相邻语英 +4", "flavorLine": "读顺了开口不磕巴", "from": "morning"
+    },
+    "homework_star": {
+      "id": "homework_star", "name": "作业⭐", "icon": "✍️", "type": "behavior", "verb": "邻接·代价",
+      "fx": { "exp": {}, "adjSubject": { "chinese": 3, "math": 3, "english": 3 } }, "cost": { "stamina": -1 }, "habit": null, "rarity": "star",
+      "effectLine": "相邻语数英 +3", "flavorLine": "当晚的事当晚收尾", "from": "homework"
+    },
+    "ballgame_star": {
+      "id": "ballgame_star", "name": "运动⭐", "icon": "🏀", "type": "recover", "verb": "代价",
+      "fx": { "exp": {}, "stats": { "mood": 3, "stamina": 3 }, "adjCourse": 0 }, "cost": {}, "habit": null, "rarity": "star",
+      "effectLine": "心情 +3 体力 +3", "flavorLine": "打完球做题都顺", "from": "ballgame"
+    },
+    "grind_addict": {
+      "id": "grind_addict", "name": "熬夜成瘾", "icon": "🦉", "type": "negative", "verb": "倍率",
+      "fx": { "exp": {}, "adjCourseMult": 2 }, "cost": { "stress": 4, "stamina": -3 }, "habit": null, "rarity": "solid",
+      "effectLine": "相邻课程 ×2", "flavorLine": "睡不着也停不下", "from": "nightgrind"
+    },
+    "phone_addict": {
+      "id": "phone_addict", "name": "沉迷手机", "icon": "📱", "type": "negative", "verb": "诱惑",
+      "fx": { "exp": {}, "adjCourse": -4, "stats": { "mood": 6 } }, "cost": {}, "habit": null, "rarity": "solid",
+      "effectLine": "相邻课程 −4 心情 +6", "flavorLine": "屏幕比黑板亮", "from": "phone"
+    },
+    "daydream_lost": {
+      "id": "daydream_lost", "name": "注意力涣散", "icon": "🌫️", "type": "negative", "verb": "邻接",
+      "fx": { "exp": {}, "adjCourse": -4 }, "cost": {}, "habit": null, "rarity": "solid",
+      "effectLine": "相邻课程 −4", "flavorLine": "十分钟也坐不住", "from": "daydream"
+    }
+  },
+  "habits": {
+    "_comment": "习惯/固化规则(§2.3 进化列):progress 0/3 自动累计(盘上条件触发,每转每符号至多 +1);正向满 3 进化替换;负向满 3 固化替换;habitGate 可推(+1)/戒(−2)",
+    "listen":  { "kind": "evolve", "need": 3, "cond": "adjCourseGe1", "to": "listen_star", "condText": "转内相邻 ≥1 课程" },
+    "notes":   { "kind": "evolve", "need": 3, "cond": "adjCourseGe1", "to": "notes_star", "condText": "转内相邻 ≥1 课程" },
+    "handup":  { "kind": "evolve", "need": 3, "cond": "adjSubjectGe1:math", "to": "handup_star", "condText": "转内相邻 ≥1 数学" },
+    "morning": { "kind": "evolve", "need": 3, "cond": "adjSubjectGe1:chinese|english", "to": "morning_star", "condText": "转内相邻 ≥1 语/英" },
+    "homework":{ "kind": "evolve", "need": 3, "cond": "adjSubjectGe1:chinese|math|english", "to": "homework_star", "condText": "转内相邻 ≥1 主科" },
+    "ballgame":{ "kind": "evolve", "need": 3, "cond": "adjTypeGe1:recover|play", "to": "ballgame_star", "condText": "转内相邻 ≥1 玩耍/恢复" },
+    "nightgrind": { "kind": "solidify", "need": 3, "cond": "trig3", "to": "grind_addict", "condText": "倍率触发累计 3 转" },
+    "phone":      { "kind": "solidify", "need": 3, "cond": "adjTypeGe1:recover|play", "to": "phone_addict", "condText": "转内相邻 ≥1 玩耍/恢复,累计 3 转" },
+    "daydream":   { "kind": "solidify", "need": 3, "cond": "adjCourseGe1", "to": "daydream_lost", "condText": "转内相邻 ≥1 课程,累计 3 转" }
+  }
+}
