@@ -479,7 +479,7 @@ func handle_events(events: Array) -> void:
 			_queue_stage("💢 " + neg_text(e), "bad")
 		elif t == "methodUnlock":
 			_queue_stage("🔓 " + method_text(e), "item")
-			learn_card.emit({"kind": "method", "id": str(e.get("id"))})   # V14 批2：首获弹卡（check_method_unlocks 仅对未 owned 发=首解锁）
+			learn_card.emit({"kind": "method", "id": str(e.get("id")), "epiphany": bool(e.get("epiphany"))})   # V14 批2 首获弹卡（仅未 owned 发）；V15 反馈②：epiphany 通道实例来源随卡传递
 		elif t == "methodUp":
 			_queue_stage("🔼 " + method_text(e), "item")
 		elif t == "shopHint":
