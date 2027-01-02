@@ -1,14 +1,48 @@
 {
-  "_comment": "V16 考试表切片(§2.6 最小版):月考 1 轮 2 科/期末 2 轮 3 科;考试牌 4 张;Boss 规则 3 条。目标分公式在 meta_v2。中高考/选科 V16-2。",
-  "order": ["month", "final"],
+  "_comment": "V16 考试表全量(§2.6/§4.3):月考 1 轮 2 科/期末 2 轮 3 科/中考 3 轮 5 科/高考 3 轮 语数英+选科;考试牌 8 张;Boss 规则 12 条。目标分公式在 meta_v2(学期初快照×倍率,裸产出口径)。",
+  "order": ["month", "final", "zhongkao", "gaokao"],
   "exams": {
     "month": {
       "id": "month", "name": "月考", "icon": "📝", "rounds": 1, "subjectsPerRound": 2,
-      "bossPick": "exam_nerves"
+      "bossPick": "rotate_pool", "multKey": "month"
     },
     "final": {
       "id": "final", "name": "期末", "icon": "🎓", "rounds": 2, "subjectsPerRound": 3,
-      "bossPick": "rotate"
+      "bossPick": "rotate_pool", "multKey": "final"
+    },
+    "zhongkao": {
+      "id": "zhongkao", "name": "中考", "icon": "🏛️", "rounds": 3, "subjectsPerRound": 5,
+      "bossPick": "zhongkao_only", "multKey": "final",
+      "failAction": "retake_year"
+    },
+    "gaokao": {
+      "id": "gaokao", "name": "高考", "icon": "🚀", "rounds": 3, "subjectsPerRound": 6,
+      "bossPick": "gaokao_only", "multKey": "final",
+      "failAction": "retake_year"
     }
+  },
+  "cards": {
+    "review":   { "id": "review", "name": "审题", "icon": "🔍", "fx": { "adjExamSubject": 5 }, "fxText": "相邻考试科目 +5" },
+    "check":    { "id": "check", "name": "检查", "icon": "✅", "fx": { "retriggerTopCell": 1 }, "fxText": "重触发本次最高格" },
+    "sprintC":  { "id": "sprintC", "name": "冲刺", "icon": "🔥", "fx": { "adjExamSubjectMult": 3, "stats": { "stamina": -5 } }, "fxText": "相邻考试科目 ×3;体力 −5" },
+    "deepBreath": { "id": "deepBreath", "name": "深呼吸", "icon": "🫁", "fx": { "stats": { "stress": -15 } }, "fxText": "压力 −15" },
+    "guess":    { "id": "guess", "name": "蒙题", "icon": "🎲", "fx": { "adjWeakSubject": 2 }, "fxText": "相邻未达标科 +2" },
+    "skipCard": { "id": "skipCard", "name": "跳过", "icon": "⏭️", "fx": { "clearCell": 1, "stats": { "stamina": 3 } }, "fxText": "清除 1 格(返还体力 +3)" },
+    "parentWater": { "id": "parentWater", "name": "家长送水", "icon": "🥤", "fx": { "stats": { "stress": -10, "mood": 5 } }, "fxText": "压力 −10 心情 +5" },
+    "reviewDeep": { "id": "reviewDeep", "name": "深度审题", "icon": "📖", "fx": { "adjExamSubject": 3 }, "fxText": "相邻考试科目 +3" }
+  },
+  "bossRules": {
+    "exam_nerves":   { "id": "exam_nerves", "name": "考场紧张", "desc": "压力 >70 时行为符号 50% 触发", "apply": "behaviorHalfOnStress70", "pool": ["month", "final"] },
+    "math_exam":     { "id": "math_exam", "name": "数学考", "desc": "心情本转不恢复", "apply": "noMoodRecover", "pool": ["month", "final"] },
+    "english_listen":{ "id": "english_listen", "name": "英语听力", "desc": "负向符号必触发(邻接减益 ×2)", "apply": "negativeAlways", "pool": ["month", "final"] },
+    "chinese_classic":{ "id": "chinese_classic", "name": "古文默写", "desc": "审题/深度审题牌失效", "apply": "reviewCardsOff", "pool": ["month", "final"] },
+    "stem_speed":    { "id": "stem_speed", "name": "理科限时", "desc": "物理/化学格 −2", "apply": "stemMinus", "pool": ["month", "final"] },
+    "memory_test":   { "id": "memory_test", "name": "记忆测试", "desc": "晨读/课外阅读符号不触发", "apply": "memoryOff", "pool": ["month", "final"] },
+    "stamina_drain": { "id": "stamina_drain", "name": "体力战", "desc": "每轮开始体力 −5", "apply": "staminaDrain", "pool": ["month", "final"] },
+    "mood_swing":    { "id": "mood_swing", "name": "情绪波动", "desc": "每轮开始心情 ±10", "apply": "moodSwing", "pool": ["month", "final"] },
+    "zk_pressure":   { "id": "zk_pressure", "name": "中考重压", "desc": "压力 >60 时考试科目格 −2", "apply": "zkPressure", "pool": ["zhongkao"] },
+    "gk_marathon":   { "id": "gk_marathon", "name": "高考马拉松", "desc": "每轮开始压力 +5", "apply": "gkMarathon", "pool": ["gaokao"] },
+    "track_strict":  { "id": "track_strict", "name": "选科严格", "desc": "选科科目格:邻接行为失效", "apply": "trackNoAdj", "pool": ["gaokao"] },
+    "comsum_x2":     { "id": "comsum_x2", "name": "理综消耗", "desc": "考试牌体力代价 ×2", "apply": "cardCostX2", "pool": ["zhongkao", "gaokao"] }
   }
 }

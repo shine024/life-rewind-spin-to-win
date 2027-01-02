@@ -43,7 +43,7 @@ func _run_batch(n: int, policy: String) -> Dictionary:
 		var rng_obj = RNGS.new(100000 + g * 7919)  # 保活:Callable 弱引用
 		var rng: Callable = Callable(rng_obj, "next")
 		var turns := 0
-		while not bool(s.get("game_over", false)) and turns < 400:
+		while not bool(s.get("game_over", false)) and turns < 2000:
 			turns += 1
 			var phase := str(s.get("phase", "week"))
 			match phase:
@@ -59,6 +59,8 @@ func _run_batch(n: int, policy: String) -> Dictionary:
 							var oi := _pick_event(policy, s, ev, rng)
 							E.resolve_event(s, ev, oi)
 				"weekend":
+					if bool(s.get("pendingTrackChoose", false)):
+						E.resolve_track_choose(s, "science" if policy == "smart" else ("liberal" if rng.call() < 0.5 else "science"))
 					_do_methods(policy, s)
 					_do_gate(policy, s, rng)
 					E.shop_offer(s, rng)
@@ -221,6 +223,13 @@ func _do_shop(policy: String, s: Dictionary, rng) -> void:
 
 func _pick_card_cell(policy: String, s: Dictionary, cid: String) -> int:
 	var board: Array = s.get("board", [])
+	# 跳过牌:清有符号格(删格收益)
+	var cdef: Dictionary = (E._exam_data.get("cards", {}) as Dictionary).get(str(cid), {})
+	if (cdef.get("fx", {}) as Dictionary).has("clearCell"):
+		for i in board.size():
+			if str(board[i]) != "" and not str(board[i]).begins_with("card_"):
+				return i
+		return -1
 	# smart:审题/冲刺放考试科邻位;简化=找相邻多考试科的空格
 	var best_cell := -1
 	var best_adj := -1

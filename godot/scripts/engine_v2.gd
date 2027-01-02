@@ -77,7 +77,7 @@ static func new_state() -> Dictionary:
 		"week": 1,
 		"board": [],
 		"roster": (start.get("roster", []) as Array).duplicate(),
-		"knowledge": {"chinese": 0, "math": 0, "english": 0, "physics": 0},
+		"knowledge": {"chinese": 0, "math": 0, "english": 0, "physics": 0, "chemistry": 0, "biology": 0, "politics": 0, "history": 0, "geography": 0},
 		"stats": {
 			"stamina": int(stats.get("stamina", 60)),
 			"mood": int(stats.get("mood", 60)),
@@ -106,6 +106,8 @@ static func new_state() -> Dictionary:
 		"exam": {},
 		"examWeekend": false,
 		"shop_offer": [],
+		"trackSubjects": [],
+		"pendingTrackChoose": false,
 		"phase": "week",
 		"game_over": false,
 		"game_over_reason": "",
@@ -117,8 +119,9 @@ static func new_state() -> Dictionary:
 static func load_state(raw: Dictionary) -> Dictionary:
 	var s: Dictionary = _norm_ints(raw)
 	# 关键容器兜底(旧/残档)
-	if not (s.get("knowledge", {}) as Dictionary).has("physics"):
-		s.knowledge["physics"] = 0
+	for sub in ["chinese", "math", "english", "physics", "chemistry", "biology", "politics", "history", "geography"]:
+		if not (s.get("knowledge", {}) as Dictionary).has(sub):
+			s.knowledge[sub] = 0
 	return s
 
 static func _norm_ints(v: Variant) -> Variant:
@@ -690,6 +693,28 @@ static func _check_method_unlocks(state: Dictionary, res: Dictionary) -> void:
 			if res != null and res.has("banners"):
 				res.banners.append({"id": "method_unlock", "text": "方法解锁:%s" % str(m.get("name", mid))})
 
+## 选科(§4.3):三轨三选一,改阵容课程符号(加选科×2,移除未选科)
+static func resolve_track_choose(state: Dictionary, track_id: String) -> Dictionary:
+	_load_all()
+	var tracks: Dictionary = meta().get("tracks", {})
+	var t: Dictionary = tracks.get(str(track_id), {})
+	if (t as Dictionary).is_empty():
+		return {"ok": false, "reason": "no_track"}
+	var roster: Array = state.get("roster", [])
+	for rid in (t.get("remove", []) as Array):
+		while roster.has(str(rid)):
+			roster.erase(str(rid))
+		var board: Array = state.get("board", [])
+		for i in board.size():
+			if str(board[i]) == str(rid):
+				board[i] = ""
+	for aid in (t.get("add", []) as Array):
+		for i in int(t.get("addCount", 2)):
+			roster.append(str(aid))
+	state.trackSubjects = (t.get("add", []) as Array).duplicate()
+	state.pendingTrackChoose = false
+	return {"ok": true, "track": str(track_id), "subjects": state.trackSubjects}
+
 ## 三选一佩戴(§4.2):从待选池选 1 佩戴(槽满须先卸);返回佩戴/失败原因
 static func resolve_method_choice(state: Dictionary, mid: String, unequip_first := "") -> Dictionary:
 	var pend: Array = state.get("method_choice_pending", [])
@@ -1016,14 +1041,17 @@ static func _advance_calendar(state: Dictionary, res: Dictionary) -> void:
 				state.roster.append(str(sid))
 		if not addc.is_empty():
 			res.banners.append({"id": "new_course", "text": "新课程加入阵容:%s" % _add_course_text(addc)})
-	if not (final as Dictionary).is_empty() and week == int(sd.get("weeks", 0)):
-		state.pending_exam = "final"
-		state.phase = "exam"
-		return
-	if not (month as Dictionary).is_empty() and week == int(month.get("afterWeek", 0)):
-		state.pending_exam = "month"
-		state.phase = "exam"
-		return
+	# 选科(senior_y2s1 第 1 周前挂起,§4.3)
+	var sid_now: String = str((meta().get("slice_semesters", [])[int(state.get("semester_idx", 0))]) if int(state.get("semester_idx", 0)) < (meta().get("slice_semesters", []) as Array).size() else "")
+	if week == 1 and sid_now == str(meta().get("trackChooseAt", "##")) and (state.get("trackSubjects", []) as Array).is_empty():
+		state.pendingTrackChoose = true
+	# 多考试类型:month/final/zhongkao/gaokao 按各自 afterWeek 触发
+	for etype in ["gaokao", "zhongkao", "final", "month"]:
+		var ed2: Dictionary = exam.get(etype, {}) if exam.get(etype) is Dictionary else {}
+		if not (ed2 as Dictionary).is_empty() and week == int(ed2.get("afterWeek", -1)):
+			state.pending_exam = etype
+			state.phase = "exam"
+			return
 	state.week = week + 1
 	state.phase = "weekend"
 	state.event_gate_used = false
@@ -1048,7 +1076,11 @@ static func start_exam(state: Dictionary, rng: Callable) -> Dictionary:
 	var sd := semester_def(state)
 	var ed: Dictionary = (sd.get("exam", {}) as Dictionary).get(etype, {})
 	var ex: Dictionary = (_exam_data.get("exams", {}) as Dictionary).get(etype, {})
-	var subjects: Array = (ed.get("subjects", []) as Array).duplicate()
+	var subjects: Array = []
+	if str(ed.get("subjects", "")) == "track":
+		subjects = ["chinese", "math", "english"] + (state.get("trackSubjects", []) as Array)
+	else:
+		subjects = (ed.get("subjects", []) as Array).duplicate()
 	var boss_id := _pick_boss(state, etype, sd.get("bossPool", []), rng)
 	var exam := {
 		"type": etype, "name": str(ex.get("name", etype)), "icon": str(ex.get("icon", "")),
@@ -1058,8 +1090,9 @@ static func start_exam(state: Dictionary, rng: Callable) -> Dictionary:
 		"boss": (meta().get("exam", {}) as Dictionary).get("bossRules", {}).get(boss_id, {}),
 		"bossId": boss_id, "hand": [], "placed": {}, "finished": false, "passed": false,
 	}
+	var mult_key := str(ex.get("multKey", etype))
 	for sub in subjects:
-		exam.targets[str(sub)] = exam_target(state, etype, str(sub))
+		exam.targets[str(sub)] = exam_target(state, mult_key, str(sub))
 		exam.examAcc[str(sub)] = 0
 	state.exam = exam
 	var cntx: Dictionary = state.get("counters", {})
@@ -1068,18 +1101,16 @@ static func start_exam(state: Dictionary, rng: Callable) -> Dictionary:
 	_start_exam_round(state, rng)
 	return exam
 
-static func _pick_boss(state: Dictionary, etype: String, pool: Array, rng: Callable) -> String:
+static func _pick_boss(state: Dictionary, etype: String, _pool: Array, rng: Callable) -> String:
 	_load_all()
-	var rules: Dictionary = (meta().get("exam", {}) as Dictionary).get("bossRules", {})
+	var rules: Dictionary = (_exam_data.get("bossRules", {}) as Dictionary)
 	var avail: Array = []
-	for bid in pool:
-		if rules.has(str(bid)):
+	for bid in rules.keys():
+		var pools: Array = (rules[str(bid)] as Dictionary).get("pool", [])
+		if pools.has(etype):
 			avail.append(str(bid))
 	if avail.is_empty():
 		return "exam_nerves"
-	# 月考固定首条,期末轮换(§2.6)
-	if etype == "month":
-		return avail[0]
 	var idx := int(float(rng.call()) * float(avail.size())) % avail.size()
 	return avail[idx]
 
@@ -1088,7 +1119,7 @@ static func _pick_boss(state: Dictionary, etype: String, pool: Array, rng: Calla
 ## 改为学期开始时快照(examTargetBase),期末考兑现成长;留级重读沿用同快照(KPI 不变,目标同稳)。
 static func snapshot_exam_targets(state: Dictionary) -> void:
 	var base: Dictionary = state.get("examTargetBase", {})
-	for sub in ["chinese", "math", "english", "physics"]:
+	for sub in ["chinese", "math", "english", "physics", "chemistry", "biology", "politics", "history", "geography"]:
 		base[str(sub)] = _recent_subject_avg(state, str(sub))
 	state.examTargetBase = base
 
@@ -1128,9 +1159,18 @@ static func exam_target(state: Dictionary, etype: String, subject: String) -> in
 static func _start_exam_round(state: Dictionary, rng: Callable) -> void:
 	_load_all()
 	var exam: Dictionary = state.get("exam", {})
+	var boss0: Dictionary = exam.get("boss", {})
+	var stats0: Dictionary = state.get("stats", {})
+	if str(boss0.get("apply", "")) == "staminaDrain":
+		stats0.stamina = clamp_stat(int(stats0.get("stamina", 0)) - 5)
+	if str(boss0.get("apply", "")) == "moodSwing":
+		var swing := 10 if float(rng.call()) < 0.5 else -10
+		stats0.mood = clamp_stat(int(stats0.get("mood", 0)) + swing)
+	if str(boss0.get("apply", "")) == "gkMarathon":
+		stats0.stress = clamp_stat(int(stats0.get("stress", 0)) + 5)
 	var cards_per := int((meta().get("exam", {}) as Dictionary).get("cardsPerRound", 2))
 	shuffle_board(state, rng)
-	var card_pool: Array = ((meta().get("exam", {}) as Dictionary).get("cards", {}) as Dictionary).keys()
+	var card_pool: Array = (_exam_data.get("cards", {}) as Dictionary).keys()
 	var hand: Array = exam.get("hand", [])
 	while int(state.get("exam_cards", 0)) > 0:
 		state.exam_cards = int(state.exam_cards) - 1
@@ -1142,7 +1182,7 @@ static func _start_exam_round(state: Dictionary, rng: Callable) -> void:
 	exam.hand = hand
 	exam.placed = {}
 
-## 放考试牌入空格(玩家决策点)
+## 放考试牌(玩家决策点):即时型牌立即生效且不占格;占位型上盘
 static func exam_place_card(state: Dictionary, card_id: String, cell_idx: int) -> bool:
 	var exam: Dictionary = state.get("exam", {})
 	var hand: Array = exam.get("hand", [])
@@ -1151,8 +1191,34 @@ static func exam_place_card(state: Dictionary, card_id: String, cell_idx: int) -
 	var board: Array = state.get("board", [])
 	if cell_idx < 0 or cell_idx >= board.size():
 		return false
+	var cdef: Dictionary = (_exam_data.get("cards", {}) as Dictionary).get(str(card_id), {})
+	var fx: Dictionary = cdef.get("fx", {})
+	var stats: Dictionary = state.get("stats", {})
+	var boss_apply := str((exam.get("boss", {}) as Dictionary).get("apply", ""))
+	var cost_mult := 2 if boss_apply == "cardCostX2" else 1
+	# 跳过:清除该格符号(变空格)+体力(优先判定,fx 含 stats+clearCell 双键)
+	if (fx as Dictionary).has("clearCell"):
+		var sv: Dictionary = fx.stats
+		for k in sv.keys():
+			stats[str(k)] = clamp_stat(int(stats.get(str(k), 0)) + int(sv[k]) * cost_mult)
+		board[cell_idx] = ""
+		hand.erase(card_id)
+		exam.hand = hand
+		return true
+	# 即时型:纯 stats 牌(深呼吸/送水)立即生效不占格
+	if (fx as Dictionary).has("stats") and not (fx as Dictionary).has("adjExamSubjectMult"):
+		var sf: Dictionary = fx.stats
+		for k in sf.keys():
+			stats[str(k)] = clamp_stat(int(stats.get(str(k), 0)) + int(sf[k]))
+		hand.erase(card_id)
+		exam.hand = hand
+		return true
 	if str(board[cell_idx]) != "":
 		return false
+	# 占位型:体力代价入账(理综消耗 ×2)
+	var sv2: Dictionary = fx.get("stats", {})
+	for k in sv2.keys():
+		stats[str(k)] = clamp_stat(int(stats.get(str(k), 0)) + int(sv2[k]) * cost_mult)
 	board[cell_idx] = "card_" + str(card_id)
 	hand.erase(card_id)
 	exam.hand = hand
@@ -1172,14 +1238,15 @@ static func exam_spin(state: Dictionary, rng: Callable) -> Dictionary:
 	var boss: Dictionary = exam.get("boss", {})
 	var boss_apply := str(boss.get("apply", ""))
 	var res: Dictionary = {"cells": [], "expBySub": {}, "roundTotal": 0, "banners": [], "checkRetrigger": 0}
-	# 考试牌:深呼吸即时 stats;冲刺体力代价;审题邻接 +5;冲刺邻接 ×3;检查重触发最高格
+	# 考试牌:即时型(深呼吸/送水:stats;跳过:清格+体力)+占位型(审题/冲刺/蒙题/检查/深度审题)
 	var mult_cells: Dictionary = {}
 	var bonus_cells: Dictionary = {}
+	var weak_cells: Dictionary = {}
 	var has_check := false
 	var placed: Dictionary = exam.get("placed", {})
 	for cidx in placed.keys():
 		var cid := str(placed[cidx])
-		var cdef: Dictionary = ((meta().get("exam", {}) as Dictionary).get("cards", {}) as Dictionary).get(cid, {})
+		var cdef: Dictionary = (_exam_data.get("cards", {}) as Dictionary).get(cid, {})
 		var fx: Dictionary = cdef.get("fx", {})
 		if (fx as Dictionary).has("stats"):
 			var sf: Dictionary = fx.stats
@@ -1190,13 +1257,20 @@ static func exam_spin(state: Dictionary, rng: Callable) -> Dictionary:
 				var nid := str(board[nidx])
 				if not nid.is_empty() and is_course(nid) and subjects.has(cell_subject(nid)):
 					mult_cells[int(nidx)] = int(fx.adjExamSubjectMult)
-		if (fx as Dictionary).has("adjExamSubject"):
+		if (fx as Dictionary).has("adjExamSubject") and boss_apply != "reviewCardsOff":
 			for nidx in neighbors(int(cidx)):
 				var nid2 := str(board[nidx])
 				if not nid2.is_empty() and is_course(nid2) and subjects.has(cell_subject(nid2)):
 					bonus_cells[int(nidx)] = int(fx.adjExamSubject)
 		if (fx as Dictionary).has("retriggerTopCell"):
 			has_check = true
+		if (fx as Dictionary).has("adjWeakSubject"):
+			for nidx in neighbors(int(cidx)):
+				var nid3 := str(board[nidx])
+				if not nid3.is_empty() and is_course(nid3) and subjects.has(cell_subject(nid3)):
+					var wsub := str(cell_subject(nid3))
+					if int(exam.examAcc.get(wsub, 0)) < int(exam.targets.get(wsub, 0)):
+						weak_cells[int(nidx)] = int(fx.adjWeakSubject)
 	var gains: Array = []
 	gains.resize(25)
 	for i in 25:
@@ -1223,6 +1297,13 @@ static func exam_spin(state: Dictionary, rng: Callable) -> Dictionary:
 		for sub in exp_fx.keys():
 			if subjects.has(str(sub)):
 				v += int(exp_fx[sub])
+		# Boss 数值面
+		var cell_sub := str(cell_subject(sid))
+		if boss_apply == "stemMinus" and (cell_sub == "physics" or cell_sub == "chemistry"):
+			v -= 2
+		if boss_apply == "zkPressure" and int(stats.get("stress", 0)) > 60:
+			v -= 2
+		var track_no_adj := boss_apply == "trackNoAdj" and (state.get("trackSubjects", []) as Array).has(cell_sub)
 		var mults: Array = []
 		for nidx in neighbors(i):
 			var nid3 := str(board[nidx])
@@ -1240,8 +1321,10 @@ static func exam_spin(state: Dictionary, rng: Callable) -> Dictionary:
 			mults.pop_back()
 		for m in mults:
 			v = v * int(m)
-		if bonus_cells.has(i):
+		if bonus_cells.has(i) and not track_no_adj:
 			v += int(bonus_cells[i])
+		if weak_cells.has(i) and not track_no_adj:
+			v += int(weak_cells[i])
 		for mid in equipped:
 			var meff2: Dictionary = method_def(str(mid)).get("effect", {})
 			if str(meff2.get("kind", "")) == "exam_cell_flat":
@@ -1262,9 +1345,18 @@ static func exam_spin(state: Dictionary, rng: Callable) -> Dictionary:
 			if float(rng.call()) < 0.5:
 				res.banners.append({"id": "boss_behavior_skip", "text": "考场紧张:%s 没发挥出来" % str(info2.get("name", sid2))})
 				continue
+		# Boss 记忆测试:晨读/阅读不触发
+		if boss_apply == "memoryOff" and (sid2 == "morning" or sid2 == "morning_star" or sid2 == "reading"):
+			continue
 		var fx2: Dictionary = info2.get("fx", {})
 		var adj_all := int(fx2.get("adjCourse", 0))
+		if boss_apply == "negativeAlways" and stype2 == "negative":
+			adj_all *= 2
 		var adj_subj: Dictionary = fx2.get("adjSubject", {})
+		if boss_apply == "trackNoAdj":
+			var trk: Array = state.get("trackSubjects", [])
+			for tsub in trk:
+				adj_subj.erase(str(tsub))
 		if adj_all == 0 and (adj_subj as Dictionary).is_empty():
 			continue
 		for nidx in neighbors(i):
@@ -1370,7 +1462,7 @@ static func _finish_exam(state: Dictionary) -> void:
 			cnt.examFailFinal = int(cnt.get("examFailFinal", 0)) + 1
 	state.phase = "exam_result"
 
-## 考完:过→考后精简周末屏;期末不过→留级重读(D-11);月考不过→压力 +5(切片口径)
+## 考完:过→考后精简周末屏;期末不过→留级重读;中考/高考不过→复读学年,复读再败→肄业线(D-11);月考不过→压力 +5
 static func exam_next(state: Dictionary) -> Dictionary:
 	var exam: Dictionary = state.get("exam", {})
 	var etype := str(exam.get("type", "final"))
@@ -1383,10 +1475,33 @@ static func exam_next(state: Dictionary) -> Dictionary:
 		state.phase = "weekend"
 	else:
 		var stats: Dictionary = state.get("stats", {})
+		var cnt: Dictionary = state.get("counters", {})
+		if etype == "zhongkao" or etype == "gaokao":
+			# 复读学年:回该学年首学期;复读再败→肄业线
+			var ids: Array = meta().get("slice_semesters", [])
+			var ystart := 4 if etype == "zhongkao" else 10  # junior_y3s1=4 / senior_y3s1=10
+			var retry_key := "zhongkaoRetakes" if etype == "zhongkao" else "gaokaoRetakes"
+			cnt[retry_key] = int(cnt.get(retry_key, 0)) + 1
+			stats.stress = clamp_stat(int(stats.get("stress", 0)) + 10)
+			if int(cnt[retry_key]) >= 2:
+				state.game_over = true
+				state.game_over_reason = "dropout"
+				state.phase = "game_over"
+				out.action = "dropout"
+				out.text = "%s复读再败:肄业线" % str(exam.get("name", ""))
+			else:
+				state.semester_idx = ystart
+				state.week = 1
+				state._retakeFlag = true
+				out.action = "retake_year"
+				out.text = "%s不过:复读%s" % [str(exam.get("name", "")), str(semester_def(state).get("name", ""))]
+			state.exam = {}
+			state.phase = "week" if out.action == "retake_year" else "game_over"
+			state.event_gate_used = false
+			return out
 		if etype == "final":
 			var retry: Dictionary = (meta().get("retry", {}) as Dictionary).get("finalFail", {})
 			stats.stress = clamp_stat(int(stats.get("stress", 0)) + int(retry.get("stress", 10)))
-			var cnt: Dictionary = state.get("counters", {})
 			cnt.retakes = int(cnt.get("retakes", 0)) + 1
 			state.week = 1
 			out.action = "retake"

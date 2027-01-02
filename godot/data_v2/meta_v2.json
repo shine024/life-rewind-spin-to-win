@@ -3,14 +3,23 @@
   "slice_semesters": [
     "junior_y1s1",
     "junior_y1s2",
-    "junior_y2s1"
+    "junior_y2s1",
+    "junior_y2s2",
+    "junior_y3s1",
+    "junior_y3s2",
+    "senior_y1s1",
+    "senior_y1s2",
+    "senior_y2s1",
+    "senior_y2s2",
+    "senior_y3s1",
+    "senior_y3s2"
   ],
   "semesters": {
     "junior_y1s1": {
       "id": "junior_y1s1",
       "name": "初一上",
       "weeks": 5,
-      "kpi": 45,
+      "kpi": 20,
       "exam": {
         "month": null,
         "final": {
@@ -19,24 +28,129 @@
             "chinese",
             "math",
             "english"
-          ]
+          ],
+          "afterWeek": 5
         }
       },
       "addCourse": null,
       "bossPool": [
-        "exam_nerves"
+        "exam_nerves",
+        "math_exam",
+        "english_listen"
       ]
     },
     "junior_y1s2": {
       "id": "junior_y1s2",
       "name": "初一下",
       "weeks": 5,
-      "kpi": 55,
+      "kpi": 25,
       "exam": {
         "month": {
           "rounds": 1,
           "subjects": [
             "math",
+            "english"
+          ],
+          "afterWeek": 2
+        },
+        "final": {
+          "rounds": 2,
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ],
+          "afterWeek": 5
+        }
+      },
+      "addCourse": null,
+      "bossPool": [
+        "exam_nerves",
+        "math_exam",
+        "english_listen",
+        "chinese_classic"
+      ]
+    },
+    "junior_y2s1": {
+      "id": "junior_y2s1",
+      "name": "初二上",
+      "weeks": 6,
+      "kpi": 30,
+      "exam": {
+        "month": {
+          "rounds": 1,
+          "subjects": [
+            "chinese",
+            "math"
+          ],
+          "afterWeek": 3
+        },
+        "final": {
+          "rounds": 2,
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ],
+          "afterWeek": 6
+        }
+      },
+      "addCourse": {
+        "physics": 2
+      },
+      "bossPool": [
+        "exam_nerves",
+        "math_exam",
+        "english_listen",
+        "chinese_classic",
+        "stem_speed"
+      ]
+    },
+    "_full_comment": "全量 12 学期 KPI 爬坡(§2.7):20/25/30/35/45/55/70/80/100/120/150/200;切片只载前 3",
+    "junior_y2s2": {
+      "id": "junior_y2s2",
+      "name": "初二下",
+      "weeks": 6,
+      "kpi": 35,
+      "exam": {
+        "month": {
+          "rounds": 1,
+          "subjects": [
+            "physics",
+            "math"
+          ],
+          "afterWeek": 3
+        },
+        "final": {
+          "rounds": 2,
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ],
+          "afterWeek": 6
+        }
+      },
+      "addCourse": null,
+      "bossPool": [
+        "exam_nerves",
+        "math_exam",
+        "english_listen",
+        "chinese_classic",
+        "stem_speed",
+        "memory_test"
+      ]
+    },
+    "junior_y3s1": {
+      "id": "junior_y3s1",
+      "name": "初三上",
+      "weeks": 7,
+      "kpi": 45,
+      "exam": {
+        "month": {
+          "rounds": 1,
+          "subjects": [
+            "chinese",
             "english"
           ],
           "afterWeek": 3
@@ -47,20 +161,28 @@
             "chinese",
             "math",
             "english"
-          ]
+          ],
+          "afterWeek": 7
         }
       },
-      "addCourse": null,
+      "addCourse": {
+        "chemistry": 2
+      },
       "bossPool": [
         "exam_nerves",
-        "math_exam"
+        "math_exam",
+        "english_listen",
+        "chinese_classic",
+        "stem_speed",
+        "memory_test",
+        "stamina_drain"
       ]
     },
-    "junior_y2s1": {
-      "id": "junior_y2s1",
-      "name": "初二上",
-      "weeks": 6,
-      "kpi": 70,
+    "junior_y3s2": {
+      "id": "junior_y3s2",
+      "name": "初三下",
+      "weeks": 7,
+      "kpi": 55,
       "exam": {
         "month": {
           "rounds": 1,
@@ -70,25 +192,221 @@
           ],
           "afterWeek": 3
         },
-        "final": {
-          "rounds": 2,
+        "zhongkao": {
+          "rounds": 3,
           "subjects": [
             "chinese",
             "math",
-            "english"
-          ]
+            "english",
+            "physics",
+            "chemistry"
+          ],
+          "afterWeek": 7
         }
       },
-      "addCourse": {
-        "physics": 2
-      },
+      "addCourse": null,
       "bossPool": [
         "exam_nerves",
         "math_exam",
         "english_listen"
       ]
     },
-    "_full_comment": "全量 12 学期 KPI 爬坡(§2.7):20/25/30/35/45/55/70/80/100/120/150/200;切片只载前 3"
+    "senior_y1s1": {
+      "id": "senior_y1s1",
+      "name": "高一上",
+      "weeks": 8,
+      "kpi": 70,
+      "exam": {
+        "month": {
+          "rounds": 1,
+          "subjects": [
+            "english",
+            "chinese"
+          ],
+          "afterWeek": 4
+        },
+        "final": {
+          "rounds": 2,
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ],
+          "afterWeek": 8
+        }
+      },
+      "addCourse": {
+        "history": 2,
+        "politics": 2,
+        "biology": 2,
+        "geography": 2
+      },
+      "bossPool": [
+        "exam_nerves",
+        "math_exam",
+        "english_listen",
+        "chinese_classic",
+        "stem_speed",
+        "memory_test",
+        "stamina_drain",
+        "mood_swing"
+      ]
+    },
+    "senior_y1s2": {
+      "id": "senior_y1s2",
+      "name": "高一下",
+      "weeks": 8,
+      "kpi": 80,
+      "exam": {
+        "month": {
+          "rounds": 1,
+          "subjects": [
+            "math",
+            "english"
+          ],
+          "afterWeek": 4
+        },
+        "final": {
+          "rounds": 2,
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ],
+          "afterWeek": 8
+        }
+      },
+      "addCourse": null,
+      "bossPool": [
+        "exam_nerves",
+        "math_exam",
+        "english_listen",
+        "chinese_classic",
+        "stem_speed",
+        "memory_test",
+        "stamina_drain",
+        "mood_swing"
+      ]
+    },
+    "senior_y2s1": {
+      "id": "senior_y2s1",
+      "name": "高二上",
+      "weeks": 9,
+      "kpi": 100,
+      "exam": {
+        "month": {
+          "rounds": 1,
+          "subjects": [
+            "chinese",
+            "physics"
+          ],
+          "afterWeek": 4
+        },
+        "final": {
+          "rounds": 2,
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ],
+          "afterWeek": 9
+        }
+      },
+      "addCourse": null,
+      "bossPool": [
+        "exam_nerves",
+        "math_exam",
+        "english_listen",
+        "chinese_classic",
+        "stem_speed",
+        "memory_test",
+        "stamina_drain",
+        "mood_swing"
+      ]
+    },
+    "senior_y2s2": {
+      "id": "senior_y2s2",
+      "name": "高二下",
+      "weeks": 9,
+      "kpi": 120,
+      "exam": {
+        "month": null,
+        "final": {
+          "rounds": 2,
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ],
+          "afterWeek": 9
+        }
+      },
+      "addCourse": null,
+      "bossPool": [
+        "exam_nerves",
+        "math_exam",
+        "english_listen",
+        "chinese_classic",
+        "stem_speed",
+        "memory_test",
+        "stamina_drain",
+        "mood_swing"
+      ]
+    },
+    "senior_y3s1": {
+      "id": "senior_y3s1",
+      "name": "高三上",
+      "weeks": 10,
+      "kpi": 150,
+      "exam": {
+        "month": null,
+        "final": {
+          "rounds": 2,
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ],
+          "afterWeek": 10
+        }
+      },
+      "addCourse": null,
+      "bossPool": [
+        "exam_nerves",
+        "math_exam",
+        "english_listen",
+        "chinese_classic",
+        "stem_speed",
+        "memory_test",
+        "stamina_drain",
+        "mood_swing"
+      ]
+    },
+    "senior_y3s2": {
+      "id": "senior_y3s2",
+      "name": "高三下",
+      "weeks": 10,
+      "kpi": 200,
+      "exam": {
+        "month": null,
+        "gaokao": {
+          "rounds": 3,
+          "subjects": "track",
+          "afterWeek": 10
+        }
+      },
+      "addCourse": null,
+      "bossPool": [
+        "exam_nerves",
+        "math_exam",
+        "english_listen",
+        "chinese_classic",
+        "stem_speed",
+        "memory_test",
+        "stamina_drain",
+        "mood_swing"
+      ]
+    }
   },
   "start": {
     "stats": {
@@ -258,13 +576,67 @@
   },
   "retry": {
     "finalFail": {
-      "stress": 10,
-      "comment": "留级:重读该学期(周数重来,KPI 不变)"
+      "stress": 10
     },
-    "comment": "中高考复读 V16-2 接;崩溃≥3→肄业线(V16-4 出结局页,切片先置 game_over)"
+    "zhongkaoFail": {
+      "stress": 10,
+      "comment": "复读初三学年"
+    },
+    "gaokaoFail": {
+      "stress": 10,
+      "comment": "复读高三学年"
+    }
   },
   "shop_comment": "nightgrind 4→6:sim 崩溃均值偏低,加负向供给",
   "symbol_shop_overrides": {
     "nightgrind": 6
+  },
+  "trackChooseAt": "senior_y2s1",
+  "tracks": {
+    "science": {
+      "id": "science",
+      "name": "理科轨",
+      "add": [
+        "physics",
+        "chemistry",
+        "biology"
+      ],
+      "remove": [
+        "politics",
+        "history",
+        "geography"
+      ],
+      "addCount": 2
+    },
+    "liberal": {
+      "id": "liberal",
+      "name": "文科轨",
+      "add": [
+        "politics",
+        "history",
+        "geography"
+      ],
+      "remove": [
+        "physics",
+        "chemistry",
+        "biology"
+      ],
+      "addCount": 2
+    },
+    "mixed": {
+      "id": "mixed",
+      "name": "混合轨",
+      "add": [
+        "physics",
+        "biology",
+        "geography"
+      ],
+      "remove": [
+        "chemistry",
+        "politics",
+        "history"
+      ],
+      "addCount": 2
+    }
   }
 }

@@ -1,40 +1,40 @@
 {
   "counters": {
-    "calmStreak": 0,
-    "calmStreak2": 0,
-    "contestEvents": 1,
-    "crashCount": 0,
-    "evolveCount": 3,
+    "calmStreak": 1,
+    "calmStreak2": 1,
+    "contestEvents": 0,
+    "crashCount": 3,
+    "evolveCount": 5,
     "examFailFinal": 0,
-    "examFailMonth": 0,
-    "examPassFinal": 3,
-    "examPassMonth": 2,
-    "examsTaken": 5,
-    "handupPlaced": 10,
+    "examFailMonth": 3,
+    "examPassFinal": 4,
+    "examPassMonth": 1,
+    "examsTaken": 8,
+    "handupPlaced": 23,
     "homeworkPlaced": 0,
-    "listenHomework": 16,
-    "morningPlaced": 15,
+    "listenHomework": 29,
+    "morningPlaced": 24,
     "negCleared": 0,
-    "notesPlaced": 0,
-    "readingPlaced": 13,
+    "notesPlaced": 25,
+    "readingPlaced": 22,
     "retakes": 0,
-    "solidCount": 1,
-    "starredCount": 3,
-    "weeksPlayed": 24
+    "solidCount": 2,
+    "starredCount": 5,
+    "weeksPlayed": 41
   },
-  "decisions_per_min_assuming_40s_per_turn": 2.875,
-  "elapsed_probe_sec": 77.28,
+  "decisions_per_min_assuming_40s_per_turn": 2.74390243902439,
+  "elapsed_probe_sec": 142.5,
   "game_over": true,
-  "game_over_reason": "slice_complete",
-  "per_turn_decisions": 1.91666666666667,
-  "points": 1217,
-  "seed": 333,
-  "semesters_started": 4,
-  "total_decisions": 46,
+  "game_over_reason": "burnout",
+  "per_turn_decisions": 1.82926829268293,
+  "points": 2320,
+  "seed": 111,
+  "semesters_started": 5,
+  "total_decisions": 75,
   "turns_log": [
     {
       "at": "S1W1",
-      "decisions": 1,
+      "decisions": 0,
       "next": "S1W2"
     },
     {
@@ -44,7 +44,7 @@
     },
     {
       "at": "S1W2",
-      "decisions": 1,
+      "decisions": 0,
       "next": "S1W3"
     },
     {
@@ -94,7 +94,7 @@
     },
     {
       "at": "S2W1",
-      "decisions": 1,
+      "decisions": 0,
       "next": "S2W2"
     },
     {
@@ -105,25 +105,25 @@
     {
       "at": "S2W2",
       "decisions": 1,
-      "next": "S2W3"
+      "next": "S2W2"
     },
     {
-      "at": "S2W3",
+      "at": "S2W2",
+      "decisions": 1,
+      "next": "S2W2"
+    },
+    {
+      "at": "S2W2",
       "decisions": 2,
       "next": "S2W3"
     },
     {
       "at": "S2W3",
       "decisions": 1,
-      "next": "S2W3"
+      "next": "S2W4"
     },
     {
-      "at": "S2W3",
-      "decisions": 1,
-      "next": "S2W3"
-    },
-    {
-      "at": "S2W3",
+      "at": "S2W4",
       "decisions": 2,
       "next": "S2W4"
     },
@@ -149,27 +149,22 @@
     },
     {
       "at": "S3W1",
-      "decisions": 0,
-      "next": "S3W2"
-    },
-    {
-      "at": "S3W2",
-      "decisions": 2,
-      "next": "S3W2"
-    },
-    {
-      "at": "S3W2",
-      "decisions": 0,
-      "next": "S3W3"
-    },
-    {
-      "at": "S3W3",
-      "decisions": 2,
-      "next": "S3W3"
-    },
-    {
-      "at": "S3W3",
       "decisions": 1,
+      "next": "S3W2"
+    },
+    {
+      "at": "S3W2",
+      "decisions": 2,
+      "next": "S3W2"
+    },
+    {
+      "at": "S3W2",
+      "decisions": 1,
+      "next": "S3W3"
+    },
+    {
+      "at": "S3W3",
+      "decisions": 2,
       "next": "S3W3"
     },
     {
@@ -189,7 +184,7 @@
     },
     {
       "at": "S3W5",
-      "decisions": 0,
+      "decisions": 1,
       "next": "S3W6"
     },
     {
@@ -201,7 +196,117 @@
       "at": "S3W6",
       "decisions": 2,
       "next": "S4W1"
+    },
+    {
+      "at": "S4W1",
+      "decisions": 0,
+      "next": "S4W2"
+    },
+    {
+      "at": "S4W2",
+      "decisions": 2,
+      "next": "S4W2"
+    },
+    {
+      "at": "S4W2",
+      "decisions": 1,
+      "next": "S4W3"
+    },
+    {
+      "at": "S4W3",
+      "decisions": 2,
+      "next": "S4W3"
+    },
+    {
+      "at": "S4W3",
+      "decisions": 2,
+      "next": "S4W4"
+    },
+    {
+      "at": "S4W4",
+      "decisions": 0,
+      "next": "S4W5"
+    },
+    {
+      "at": "S4W5",
+      "decisions": 2,
+      "next": "S4W5"
+    },
+    {
+      "at": "S4W5",
+      "decisions": 1,
+      "next": "S4W6"
+    },
+    {
+      "at": "S4W6",
+      "decisions": 2,
+      "next": "S4W6"
+    },
+    {
+      "at": "S4W6",
+      "decisions": 1,
+      "next": "S4W6"
+    },
+    {
+      "at": "S4W6",
+      "decisions": 2,
+      "next": "S5W1"
+    },
+    {
+      "at": "S5W1",
+      "decisions": 1,
+      "next": "S5W2"
+    },
+    {
+      "at": "S5W2",
+      "decisions": 2,
+      "next": "S5W2"
+    },
+    {
+      "at": "S5W2",
+      "decisions": 0,
+      "next": "S5W3"
+    },
+    {
+      "at": "S5W3",
+      "decisions": 2,
+      "next": "S5W3"
+    },
+    {
+      "at": "S5W3",
+      "decisions": 2,
+      "next": "S5W4"
+    },
+    {
+      "at": "S5W4",
+      "decisions": 1,
+      "next": "S5W5"
+    },
+    {
+      "at": "S5W5",
+      "decisions": 2,
+      "next": "S5W5"
+    },
+    {
+      "at": "S5W5",
+      "decisions": 1,
+      "next": "S5W6"
+    },
+    {
+      "at": "S5W6",
+      "decisions": 2,
+      "next": "S5W6"
+    },
+    {
+      "at": "S5W6",
+      "decisions": 0,
+      "next": "S5W7"
+    },
+    {
+      "at": "S5W7",
+      "decisions": 2,
+      "next": "S5W7"
     }
   ],
-  "weeks_played": 24
+  "weeks_played": 41
 }

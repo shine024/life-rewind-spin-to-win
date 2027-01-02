@@ -37,7 +37,12 @@
     "contest_book",
     "roughhouse_addict",
     "chatter_addict",
-    "sleep_addict"
+    "sleep_addict",
+    "chemistry",
+    "biology",
+    "politics",
+    "history",
+    "geography"
   ],
   "shop_pool": {
     "_comment": "商店可抽出符号(权重);进化/固化版不入池,由 habit 系统生成",
@@ -766,6 +771,96 @@
       "effectLine": "体力 +4 相邻课程 −2",
       "flavorLine": "课桌是最亲密的枕头",
       "from": "sleep_class"
+    },
+    "chemistry": {
+      "id": "chemistry",
+      "name": "化学课",
+      "icon": "⚗️",
+      "type": "course",
+      "verb": "产出",
+      "fx": {
+        "exp": {
+          "chemistry": 3
+        }
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "school",
+      "effectLine": "化学 +3",
+      "flavorLine": "先画装置再动手",
+      "_note": "§2.2 初三上爬坡"
+    },
+    "biology": {
+      "id": "biology",
+      "name": "生物课",
+      "icon": "🧬",
+      "type": "course",
+      "verb": "产出",
+      "fx": {
+        "exp": {
+          "biology": 3
+        }
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "school",
+      "effectLine": "生物 +3",
+      "flavorLine": "结构画一遍才记得住",
+      "_note": "§2.2 高一爬坡"
+    },
+    "politics": {
+      "id": "politics",
+      "name": "政治课",
+      "icon": "⚖️",
+      "type": "course",
+      "verb": "产出",
+      "fx": {
+        "exp": {
+          "politics": 3
+        }
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "school",
+      "effectLine": "政治 +3",
+      "flavorLine": "新闻联播是免费题库",
+      "_note": "§2.2 高一爬坡"
+    },
+    "history": {
+      "id": "history",
+      "name": "历史课",
+      "icon": "🏛️",
+      "type": "course",
+      "verb": "产出",
+      "fx": {
+        "exp": {
+          "history": 3
+        }
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "school",
+      "effectLine": "历史 +3",
+      "flavorLine": "时间轴是第二本课本",
+      "_note": "§2.2 高一爬坡"
+    },
+    "geography": {
+      "id": "geography",
+      "name": "地理课",
+      "icon": "🗺️",
+      "type": "course",
+      "verb": "产出",
+      "fx": {
+        "exp": {
+          "geography": 3
+        }
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "school",
+      "effectLine": "地理 +3",
+      "flavorLine": "先画草图再填注",
+      "_note": "§2.2 高一爬坡"
     }
   },
   "habits": {
