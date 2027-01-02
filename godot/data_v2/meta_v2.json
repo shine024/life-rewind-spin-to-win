@@ -1,40 +1,127 @@
 {
   "_comment": "V16 切片全局配置(§2.7/§2.2/D-01/D-05/D-06/§2.5/§2.6):学期/KPI/开局阵容/考试排布/商店/阈值/门代价。全部数值在此,调参不改码(§0.5-3)。切片=前 3 学期(初一上/初一下/初二上)。",
-  "slice_semesters": ["junior_y1s1", "junior_y1s2", "junior_y2s1"],
+  "slice_semesters": [
+    "junior_y1s1",
+    "junior_y1s2",
+    "junior_y2s1"
+  ],
   "semesters": {
     "junior_y1s1": {
-      "id": "junior_y1s1", "name": "初一上", "weeks": 5, "kpi": 20,
-      "exam": { "month": null, "final": { "rounds": 2, "subjects": ["chinese", "math", "english"] } },
+      "id": "junior_y1s1",
+      "name": "初一上",
+      "weeks": 5,
+      "kpi": 45,
+      "exam": {
+        "month": null,
+        "final": {
+          "rounds": 2,
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ]
+        }
+      },
       "addCourse": null,
-      "bossPool": ["exam_nerves"]
+      "bossPool": [
+        "exam_nerves"
+      ]
     },
     "junior_y1s2": {
-      "id": "junior_y1s2", "name": "初一下", "weeks": 5, "kpi": 25,
+      "id": "junior_y1s2",
+      "name": "初一下",
+      "weeks": 5,
+      "kpi": 55,
       "exam": {
-        "month": { "rounds": 1, "subjects": ["math", "english"], "afterWeek": 3 },
-        "final": { "rounds": 2, "subjects": ["chinese", "math", "english"] }
+        "month": {
+          "rounds": 1,
+          "subjects": [
+            "math",
+            "english"
+          ],
+          "afterWeek": 3
+        },
+        "final": {
+          "rounds": 2,
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ]
+        }
       },
       "addCourse": null,
-      "bossPool": ["exam_nerves", "math_exam"]
+      "bossPool": [
+        "exam_nerves",
+        "math_exam"
+      ]
     },
     "junior_y2s1": {
-      "id": "junior_y2s1", "name": "初二上", "weeks": 6, "kpi": 30,
+      "id": "junior_y2s1",
+      "name": "初二上",
+      "weeks": 6,
+      "kpi": 70,
       "exam": {
-        "month": { "rounds": 1, "subjects": ["math", "physics"], "afterWeek": 3 },
-        "final": { "rounds": 2, "subjects": ["chinese", "math", "english"] }
+        "month": {
+          "rounds": 1,
+          "subjects": [
+            "math",
+            "physics"
+          ],
+          "afterWeek": 3
+        },
+        "final": {
+          "rounds": 2,
+          "subjects": [
+            "chinese",
+            "math",
+            "english"
+          ]
+        }
       },
-      "addCourse": { "physics": 2 },
-      "bossPool": ["exam_nerves", "math_exam", "english_listen"]
+      "addCourse": {
+        "physics": 2
+      },
+      "bossPool": [
+        "exam_nerves",
+        "math_exam",
+        "english_listen"
+      ]
     },
     "_full_comment": "全量 12 学期 KPI 爬坡(§2.7):20/25/30/35/45/55/70/80/100/120/150/200;切片只载前 3"
   },
   "start": {
-    "stats": { "stamina": 60, "mood": 60, "stress": 40 },
-    "points": 0, "think": 0,
-    "roster": ["chinese", "chinese", "chinese", "chinese", "math", "math", "math", "math", "english", "english", "english", "english", "pe", "selfstudy", "play", "play", "listen"],
+    "stats": {
+      "stamina": 60,
+      "mood": 60,
+      "stress": 40
+    },
+    "points": 0,
+    "think": 0,
+    "roster": [
+      "chinese",
+      "chinese",
+      "chinese",
+      "chinese",
+      "math",
+      "math",
+      "math",
+      "math",
+      "english",
+      "english",
+      "english",
+      "english",
+      "pe",
+      "selfstudy",
+      "play",
+      "play",
+      "listen"
+    ],
     "rosterCap": 25,
     "boardSize": 25,
-    "methods": ["cuotiben"],
+    "methods": [
+      "cuotiben"
+    ],
     "methodSlots": 2,
     "consumables": {},
     "examCards": 0
@@ -49,48 +136,135 @@
     "notes_comment": "疲惫=下转行为符号全不触发;厌学=下转课程产出减半(int 整除);崩溃=下转产出减半+压力回落 50+计数+1;计数≥3→肄业线"
   },
   "habit_gate": {
-    "cost": { "mood": -3, "stress": 3 },
-    "push": 1, "quit": -2, "need": 3,
+    "cost": {
+      "mood": -3,
+      "stress": 3
+    },
+    "push": 1,
+    "quit": -2,
+    "need": 3,
     "comment": "习惯门:正向推 +1/负向戒 −2,代价心情−3 压力+3;满 3 自动替换(进化/固化)"
   },
   "weekend_gate": {
-    "general": { "stats": { "stress": -10, "stamina": 10, "mood": 2 } },
-    "eventRate": 0.30,
+    "general": {
+      "stats": {
+        "stress": -3,
+        "stamina": 3,
+        "mood": 2
+      }
+    },
+    "eventRate": 0.3,
     "eventPerWeek": 1,
     "examPrepWindow": 2,
-    "examPrep": { "examCards": 1, "cost": { "mood": -3 } }
+    "examPrep": {
+      "examCards": 1,
+      "cost": {
+        "mood": -3
+      }
+    }
   },
   "shop": {
     "offerCount": 3,
     "rerollPrice": 10,
     "removePrice": 15,
     "consumables": {
-      "correction": { "name": "订正贴", "icon": "🩹", "price": 25, "desc": "清 1 负向/固化符号并回退源符号" },
-      "rerollTicket": { "name": "重摇券", "icon": "🎟️", "price": 15, "desc": "本转结算前重洗盘" }
+      "correction": {
+        "name": "订正贴",
+        "icon": "🩹",
+        "price": 25,
+        "desc": "清 1 负向/固化符号并回退源符号"
+      },
+      "rerollTicket": {
+        "name": "重摇券",
+        "icon": "🎟️",
+        "price": 15,
+        "desc": "本转结算前重洗盘"
+      }
     }
   },
   "exam": {
     "targetFormula": {
-      "month": { "recentWeeks": 4, "mult": 1.0 },
-      "final": { "recentWeeks": 6, "mult": 1.5 },
+      "month": {
+        "recentWeeks": 4,
+        "mult": 0.75
+      },
+      "final": {
+        "recentWeeks": 6,
+        "mult": 1.2
+      },
       "comment": "目标=近 N 轮该科均产出×倍率,取 5 的倍数(四舍五入到 5);整除后取整"
     },
     "cardsPerRound": 2,
     "cards": {
-      "review":   { "id": "review", "name": "审题", "icon": "🔍", "fx": { "adjExamSubject": 5 } },
-      "check":    { "id": "check", "name": "检查", "icon": "✅", "fx": { "retriggerTopCell": 1 } },
-      "sprintC":  { "id": "sprintC", "name": "冲刺", "icon": "🔥", "fx": { "adjExamSubjectMult": 3, "stats": { "stamina": -5 } } },
-      "deepBreath": { "id": "deepBreath", "name": "深呼吸", "icon": "🫁", "fx": { "stats": { "stress": -15 } } }
+      "review": {
+        "id": "review",
+        "name": "审题",
+        "icon": "🔍",
+        "fx": {
+          "adjExamSubject": 5
+        }
+      },
+      "check": {
+        "id": "check",
+        "name": "检查",
+        "icon": "✅",
+        "fx": {
+          "retriggerTopCell": 1
+        }
+      },
+      "sprintC": {
+        "id": "sprintC",
+        "name": "冲刺",
+        "icon": "🔥",
+        "fx": {
+          "adjExamSubjectMult": 3,
+          "stats": {
+            "stamina": -5
+          }
+        }
+      },
+      "deepBreath": {
+        "id": "deepBreath",
+        "name": "深呼吸",
+        "icon": "🫁",
+        "fx": {
+          "stats": {
+            "stress": -15
+          }
+        }
+      }
     },
     "bossRules": {
-      "exam_nerves": { "id": "exam_nerves", "name": "考场紧张", "desc": "压力 >70 时行为符号 50% 触发", "apply": "behaviorHalfOnStress70" },
-      "math_exam": { "id": "math_exam", "name": "数学考", "desc": "心情本转不恢复", "apply": "noMoodRecover" },
-      "english_listen": { "id": "english_listen", "name": "英语听力", "desc": "负向符号必触发", "apply": "negativeAlways" }
+      "exam_nerves": {
+        "id": "exam_nerves",
+        "name": "考场紧张",
+        "desc": "压力 >70 时行为符号 50% 触发",
+        "apply": "behaviorHalfOnStress70"
+      },
+      "math_exam": {
+        "id": "math_exam",
+        "name": "数学考",
+        "desc": "心情本转不恢复",
+        "apply": "noMoodRecover"
+      },
+      "english_listen": {
+        "id": "english_listen",
+        "name": "英语听力",
+        "desc": "负向符号必触发",
+        "apply": "negativeAlways"
+      }
     },
     "comment": "考试轮=只摇考试科目格:其余符号照常洗位、行为照常作用但不产知识;每科累计产出≥目标→过"
   },
   "retry": {
-    "finalFail": { "stress": 10, "comment": "留级:重读该学期(周数重来,KPI 不变)" },
+    "finalFail": {
+      "stress": 10,
+      "comment": "留级:重读该学期(周数重来,KPI 不变)"
+    },
     "comment": "中高考复读 V16-2 接;崩溃≥3→肄业线(V16-4 出结局页,切片先置 game_over)"
+  },
+  "shop_comment": "nightgrind 4→6:sim 崩溃均值偏低,加负向供给",
+  "symbol_shop_overrides": {
+    "nightgrind": 6
   }
 }

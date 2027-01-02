@@ -147,10 +147,11 @@ func _initialize() -> void:
 	var s4: Dictionary = E.new_state()
 	var m0 := int(s4.stats.mood)
 	var st0 := int(s4.stats.stress)
-	# 一般时间
+	# 一般时间(效果值从 meta 读,调参不破验收)
+	var gen_fx: Dictionary = E.meta().get("weekend_gate", {}).get("general", {}).get("stats", {})
 	var g4: Dictionary = E.apply_gate_general(s4)
-	eq(int(s4.stats.stress), st0 - 10, "④一般时间压力 −10")
-	eq(int(s4.stats.stamina), 70, "④一般时间体力 +10")
+	eq(int(s4.stats.stress), st0 + int(gen_fx.get("stress", 0)), "④一般时间压力账(meta)")
+	eq(int(s4.stats.stamina), 60 + int(gen_fx.get("stamina", 0)), "④一般时间体力账(meta)")
 	ok((g4 as Dictionary).has("statsDelta"), "④一般时间返回流水")
 	# 习惯门:构造 habits
 	s4.habits = {"listen": 2}
@@ -193,10 +194,11 @@ func _initialize() -> void:
 	s5c.roster = big
 	var rng5c = mk_rng(5)
 	var r5c: Dictionary = E.spin_week(s5c, rng5c)
+	var kpi5 := int(E.kpi_of(s5c))
 	eq(int(r5c.totalExp), 60, "⑤20 数学格=60")
-	eq(bool(r5c.kpiMet), true, "⑤60≥20 达标")
-	eq(int(r5c.pointsGained), 40, "⑤超出 1:1 积分=40")
-	eq(int(s5c.points), 40, "⑤points 账面=40")
+	eq(bool(r5c.kpiMet), true, "⑤60≥%d 达标" % kpi5)
+	eq(int(r5c.pointsGained), 60 - kpi5, "⑤超出 1:1 积分=%d" % (60 - kpi5))
+	eq(int(s5c.points), 60 - kpi5, "⑤points 账面=%d" % (60 - kpi5))
 
 	# ---------- ⑥ 考试目标公式 ----------
 	var s6: Dictionary = E.new_state()
@@ -208,10 +210,14 @@ func _initialize() -> void:
 		{"week": 5, "totalExp": 50, "inExam": false, "expBySub": {"math": 50}},
 		{"week": 6, "totalExp": 60, "inExam": false, "expBySub": {"math": 60}},
 	]
-	# 月考:近 4 轮(最新 4 条)math=(30+40+50+60)/4=45 ×1.0=45
-	eq(int(E.exam_target(s6, "month", "math")), 45, "⑥月考目标=近4轮均×1.0=45")
-	# 期末:近 6 轮=(10+..+60)/6=35 ×1.5=52.5→round5→55? 52.5/5=10.5→round=11→55
-	eq(int(E.exam_target(s6, "final", "math")), 55, "⑥期末目标=近6轮均×1.5→5 倍数")
+	# 月考:近 4 轮(最新 4 条)math=(30+40+50+60)/4=45 ×meta.mult→5 倍数
+	var tf_m: Dictionary = E.meta().get("exam", {}).get("targetFormula", {}).get("month", {})
+	var exp_m := int(round(45.0 * float(tf_m.get("mult", 1.0)) / 5.0)) * 5
+	eq(int(E.exam_target(s6, "month", "math")), exp_m, "⑥月考目标=近4轮均×meta 倍率→5 倍数(=%d)" % exp_m)
+	# 期末:近 6 轮均 35 ×meta.mult
+	var tf_f: Dictionary = E.meta().get("exam", {}).get("targetFormula", {}).get("final", {})
+	var exp_f := int(round(35.0 * float(tf_f.get("mult", 1.0)) / 5.0)) * 5
+	eq(int(E.exam_target(s6, "final", "math")), exp_f, "⑥期末目标=近6轮均×meta 倍率(=%d)" % exp_f)
 	# 无数据保底
 	var s6b: Dictionary = E.new_state()
 	eq(int(E.exam_target(s6b, "month", "math")), 5, "⑥无数据保底 5")

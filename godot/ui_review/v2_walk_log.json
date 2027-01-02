@@ -1,26 +1,28 @@
 {
   "counters": {
-    "calmStreak": 22,
-    "contestEvents": 1,
-    "crashCount": 0,
+    "calmStreak": 0,
+    "contestEvents": 0,
+    "crashCount": 1,
+    "evolveCount": 6,
     "examFailFinal": 1,
-    "examFailMonth": 1,
+    "examFailMonth": 2,
     "examPassFinal": 3,
-    "examPassMonth": 2,
-    "morningPlaced": 18,
+    "examPassMonth": 1,
+    "morningPlaced": 16,
     "negCleared": 0,
     "retakes": 1,
+    "solidCount": 1,
     "weeksPlayed": 33
   },
-  "decisions_per_min_assuming_40s_per_turn": 2.5,
-  "elapsed_probe_sec": 106.959,
+  "decisions_per_min_assuming_40s_per_turn": 2.31818181818182,
+  "elapsed_probe_sec": 107.008,
   "game_over": true,
   "game_over_reason": "slice_complete",
-  "per_turn_decisions": 1.66666666666667,
-  "points": 1172,
-  "seed": 20270103,
+  "per_turn_decisions": 1.54545454545455,
+  "points": 292,
+  "seed": 333,
   "semesters_started": 4,
-  "total_decisions": 55,
+  "total_decisions": 51,
   "turns_log": [
     {
       "at": "S1W1",
@@ -34,27 +36,27 @@
     },
     {
       "at": "S1W2",
-      "decisions": 0,
-      "next": "S1W3"
-    },
-    {
-      "at": "S1W3",
-      "decisions": 2,
-      "next": "S1W3"
-    },
-    {
-      "at": "S1W3",
-      "decisions": 0,
-      "next": "S1W4"
-    },
-    {
-      "at": "S1W4",
-      "decisions": 2,
-      "next": "S1W4"
-    },
-    {
-      "at": "S1W4",
       "decisions": 1,
+      "next": "S1W3"
+    },
+    {
+      "at": "S1W3",
+      "decisions": 2,
+      "next": "S1W3"
+    },
+    {
+      "at": "S1W3",
+      "decisions": 1,
+      "next": "S1W4"
+    },
+    {
+      "at": "S1W4",
+      "decisions": 2,
+      "next": "S1W4"
+    },
+    {
+      "at": "S1W4",
+      "decisions": 0,
       "next": "S1W5"
     },
     {
@@ -89,12 +91,17 @@
     },
     {
       "at": "S2W2",
-      "decisions": 1,
+      "decisions": 0,
       "next": "S2W3"
     },
     {
       "at": "S2W3",
       "decisions": 2,
+      "next": "S2W3"
+    },
+    {
+      "at": "S2W3",
+      "decisions": 1,
       "next": "S2W3"
     },
     {
@@ -109,17 +116,12 @@
     },
     {
       "at": "S2W4",
-      "decisions": 0,
+      "decisions": 1,
       "next": "S2W5"
     },
     {
       "at": "S2W5",
       "decisions": 2,
-      "next": "S2W5"
-    },
-    {
-      "at": "S2W5",
-      "decisions": 1,
       "next": "S2W5"
     },
     {
@@ -129,27 +131,22 @@
     },
     {
       "at": "S3W1",
-      "decisions": 1,
-      "next": "S3W2"
-    },
-    {
-      "at": "S3W2",
-      "decisions": 2,
-      "next": "S3W2"
-    },
-    {
-      "at": "S3W2",
       "decisions": 0,
+      "next": "S3W2"
+    },
+    {
+      "at": "S3W2",
+      "decisions": 2,
+      "next": "S3W2"
+    },
+    {
+      "at": "S3W2",
+      "decisions": 1,
       "next": "S3W3"
     },
     {
       "at": "S3W3",
       "decisions": 2,
-      "next": "S3W3"
-    },
-    {
-      "at": "S3W3",
-      "decisions": 1,
       "next": "S3W3"
     },
     {
@@ -159,7 +156,7 @@
     },
     {
       "at": "S3W4",
-      "decisions": 1,
+      "decisions": 0,
       "next": "S3W5"
     },
     {
@@ -194,7 +191,7 @@
     },
     {
       "at": "S3W2",
-      "decisions": 1,
+      "decisions": 0,
       "next": "S3W3"
     },
     {
@@ -209,7 +206,7 @@
     },
     {
       "at": "S3W4",
-      "decisions": 1,
+      "decisions": 0,
       "next": "S3W5"
     },
     {
@@ -225,11 +222,6 @@
     {
       "at": "S3W6",
       "decisions": 2,
-      "next": "S3W6"
-    },
-    {
-      "at": "S3W6",
-      "decisions": 1,
       "next": "S3W6"
     },
     {

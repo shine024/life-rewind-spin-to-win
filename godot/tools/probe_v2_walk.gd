@@ -16,8 +16,16 @@ func _initialize() -> void:
 	var scene := load("res://scenes/v2_slice.tscn")
 	ui = scene.instantiate()
 	root.add_child(ui)
+	# seed 可从命令行:user args 第一个整数(缺省 20270103)
+	var seed_override := 0
+	for a in OS.get_cmdline_user_args():
+		if str(a).is_valid_int():
+			seed_override = int(a)
+			break
 	await process_frame
 	await process_frame
+	if seed_override > 0:
+		ui.start_new_game(seed_override)
 	root.set_size(Vector2i(1280, 720))
 	await _shot("01_open", 8)
 	var guard := 0

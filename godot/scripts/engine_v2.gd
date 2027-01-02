@@ -83,7 +83,7 @@ static func new_state() -> Dictionary:
 		"counters": {
 			"calmStreak": 0, "contestEvents": 0, "morningPlaced": 0,
 			"negCleared": 0, "crashCount": 0, "retakes": 0, "weeksPlayed": 0,
-			"examPassMonth": 0, "examFailMonth": 0, "examPassFinal": 0, "examFailFinal": 0,
+			"examPassMonth": 0, "examFailMonth": 0, "examPassFinal": 0, "examFailFinal": 0, "evolveCount": 0, "solidCount": 0,
 		},
 		"consumables": {"correction": 0, "rerollTicket": 0},
 		"exam_cards": int(start.get("examCards", 0)),
@@ -388,6 +388,16 @@ static func spin_week(state: Dictionary, rng: Callable, skip_reroll := false) ->
 		state.counters.erase("cd_" + str(sid4))
 		res.banners.append({"id": "sprint_over", "text": "考前冲刺燃尽,离开了阵容"})
 
+	# 单转最大单格产出(§5.1 数字会跳指标)
+	var max_cell := 0
+	for i in 25:
+		var gt: Dictionary = gains[i]
+		var cv := 0
+		for sub in gt.keys():
+			cv += int(gt[sub])
+		if cv > max_cell:
+			max_cell = cv
+	res.maxCell = max_cell
 	# —— KPI 对账(D-10) ——
 	var kpi := int(res.kpi)
 	if res.totalExp >= kpi:
@@ -461,9 +471,13 @@ static func habit_progress_tick(state: Dictionary, sid: String, board: Array, id
 			var entry := {"from": sid, "to": to}
 			if str(rule.get("kind", "")) == "solidify":
 				res.solidified.append(entry)
+				var cs2: Dictionary = state.get("counters", {})
+				cs2.solidCount = int(cs2.get("solidCount", 0)) + 1
 				res.banners.append({"id": "solidify", "text": "固化:%s → %s" % [str(sym(sid).get("name", sid)), str(sym(to).get("name", to))]})
 			else:
 				res.evolved.append(entry)
+				var cs1: Dictionary = state.get("counters", {})
+				cs1.evolveCount = int(cs1.get("evolveCount", 0)) + 1
 				res.banners.append({"id": "evolve", "text": "进化:%s → %s" % [str(sym(sid).get("name", sid)), str(sym(to).get("name", to))]})
 			habits.erase(sid)
 
@@ -848,11 +862,11 @@ static func _advance_calendar(state: Dictionary, res: Dictionary) -> void:
 				state.roster.append(str(sid))
 		if not addc.is_empty():
 			res.banners.append({"id": "new_course", "text": "新课程加入阵容:%s" % _add_course_text(addc)})
-	if not (final as Dictionary).is_empty() and week >= int(sd.get("weeks", 0)):
+	if not (final as Dictionary).is_empty() and week == int(sd.get("weeks", 0)):
 		state.pending_exam = "final"
 		state.phase = "exam"
 		return
-	if not (month as Dictionary).is_empty() and week >= int(month.get("afterWeek", 0)):
+	if not (month as Dictionary).is_empty() and week == int(month.get("afterWeek", 0)):
 		state.pending_exam = "month"
 		state.phase = "exam"
 		return
@@ -1242,7 +1256,7 @@ static func exam_weekend_done(state: Dictionary) -> void:
 # ============ sim 钩子:整局自动跑(策略可注入) ============
 ## strategy: Callable(state, phase_ctx) -> Dictionary 可选注入;缺省=random。
 ## 返回 {decisions, weeks, done}
-static func play_slice(state: Dictionary, rng: Callable, strategy := Callable(), max_turns := 80) -> Dictionary:
+static func play_slice(state: Dictionary, rng: Callable, strategy := Callable(), max_turns := 400) -> Dictionary:
 	var decisions := 0
 	var turns := 0
 	while not bool(state.get("game_over", false)) and turns < max_turns:

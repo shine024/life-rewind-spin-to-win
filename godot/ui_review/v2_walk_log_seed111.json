@@ -1,0 +1,179 @@
+{
+  "counters": {
+    "calmStreak": 16,
+    "contestEvents": 0,
+    "crashCount": 0,
+    "evolveCount": 8,
+    "examFailFinal": 0,
+    "examFailMonth": 2,
+    "examPassFinal": 3,
+    "examPassMonth": 0,
+    "morningPlaced": 13,
+    "negCleared": 0,
+    "retakes": 0,
+    "solidCount": 1,
+    "weeksPlayed": 24
+  },
+  "decisions_per_min_assuming_40s_per_turn": 2.25,
+  "elapsed_probe_sec": 77.699,
+  "game_over": true,
+  "game_over_reason": "slice_complete",
+  "per_turn_decisions": 1.5,
+  "points": 315,
+  "seed": 111,
+  "semesters_started": 4,
+  "total_decisions": 36,
+  "turns_log": [
+    {
+      "at": "S1W1",
+      "decisions": 0,
+      "next": "S1W2"
+    },
+    {
+      "at": "S1W2",
+      "decisions": 2,
+      "next": "S1W2"
+    },
+    {
+      "at": "S1W2",
+      "decisions": 0,
+      "next": "S1W3"
+    },
+    {
+      "at": "S1W3",
+      "decisions": 2,
+      "next": "S1W3"
+    },
+    {
+      "at": "S1W3",
+      "decisions": 1,
+      "next": "S1W4"
+    },
+    {
+      "at": "S1W4",
+      "decisions": 2,
+      "next": "S1W4"
+    },
+    {
+      "at": "S1W4",
+      "decisions": 0,
+      "next": "S1W5"
+    },
+    {
+      "at": "S1W5",
+      "decisions": 2,
+      "next": "S1W5"
+    },
+    {
+      "at": "S1W5",
+      "decisions": 1,
+      "next": "S1W5"
+    },
+    {
+      "at": "S1W5",
+      "decisions": 1,
+      "next": "S1W5"
+    },
+    {
+      "at": "S1W5",
+      "decisions": 2,
+      "next": "S2W1"
+    },
+    {
+      "at": "S2W1",
+      "decisions": 0,
+      "next": "S2W2"
+    },
+    {
+      "at": "S2W2",
+      "decisions": 2,
+      "next": "S2W2"
+    },
+    {
+      "at": "S2W2",
+      "decisions": 0,
+      "next": "S2W3"
+    },
+    {
+      "at": "S2W3",
+      "decisions": 2,
+      "next": "S2W3"
+    },
+    {
+      "at": "S2W3",
+      "decisions": 2,
+      "next": "S2W4"
+    },
+    {
+      "at": "S2W4",
+      "decisions": 0,
+      "next": "S2W5"
+    },
+    {
+      "at": "S2W5",
+      "decisions": 2,
+      "next": "S2W5"
+    },
+    {
+      "at": "S2W5",
+      "decisions": 2,
+      "next": "S3W1"
+    },
+    {
+      "at": "S3W1",
+      "decisions": 0,
+      "next": "S3W2"
+    },
+    {
+      "at": "S3W2",
+      "decisions": 2,
+      "next": "S3W2"
+    },
+    {
+      "at": "S3W2",
+      "decisions": 0,
+      "next": "S3W3"
+    },
+    {
+      "at": "S3W3",
+      "decisions": 2,
+      "next": "S3W3"
+    },
+    {
+      "at": "S3W3",
+      "decisions": 2,
+      "next": "S3W4"
+    },
+    {
+      "at": "S3W4",
+      "decisions": 0,
+      "next": "S3W5"
+    },
+    {
+      "at": "S3W5",
+      "decisions": 2,
+      "next": "S3W5"
+    },
+    {
+      "at": "S3W5",
+      "decisions": 0,
+      "next": "S3W6"
+    },
+    {
+      "at": "S3W6",
+      "decisions": 2,
+      "next": "S3W6"
+    },
+    {
+      "at": "S3W6",
+      "decisions": 1,
+      "next": "S3W6"
+    },
+    {
+      "at": "S3W6",
+      "decisions": 2,
+      "next": "S4W1"
+    }
+  ],
+  "weeks_played": 24
+}
