@@ -842,7 +842,13 @@ func _build_right(right: Control) -> void:
 	itemrow.name = "ItemRow"
 	itemrow.add_theme_constant_override("separation", 6)
 	vb.add_child(itemrow)
-# 周事件 / 督导工单 duo（并排双卡）
+	# V15 P1c①（评审 1.2-b）：当前供给缺口行——抽取入口旁的落位预期提示（纯读聚合零引擎改动：
+	# weekCourses 课时格数 vs habitPool×HABIT_ABSORB_GAIN.subj 供给映射）。考试周/无课表隐藏
+	var supply_lbl := _label(vb, "", 11, C_GRAY)
+	supply_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	supply_lbl.visible = false
+	right.set_meta("supply_gap", supply_lbl)
+	# 周事件 / 督导工单 duo（并排双卡）
 	var duo := HBoxContainer.new()
 	duo.add_theme_constant_override("separation", 6)
 	duo.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1307,6 +1313,144 @@ func _itemrow_refresh(right: Control) -> void:
 		row.add_child(more)
 	if total == 0:
 		_label(row, "（背包空——商城购买装备后在此常驻）", 11, C_GRAY)
+	# V15 P1c①：供给缺口行刷新（抽取卡下方的落位预期提示；考试周/无课表隐藏）
+	var supply_lbl: Label = right.get_meta("supply_gap")
+	var sup_txt := _supply_gap_text(s)
+	supply_lbl.text = sup_txt
+	supply_lbl.visible = sup_txt != ""
+	supply_lbl.tooltip_text = "供给口径：本科周课时数（课表）vs 行为池内供给该科的行为数（习惯吸收空格产经验；全科均摊习惯供给所有在修科）。缺口大=该科产出更依赖课时格直接产出——抽取/点亮供给该科的行为（如数学→举手/作业）可补"
+
+
+## V15 P1c①（评审 1.2-b）：当前供给缺口文案——纯读聚合，零引擎改动。
+## 口径（计划§3.3 指定 schedule_of 读入口）：周课表各科课时数（schedule_of）vs 池内供给该科的
+## 行为数（habitPool × HABIT_ABSORB_GAIN；仅 exp>0 的吸收行为算供给，玩耍类条目不算；
+## subj 空=全科均摊→供给全部在修科）。展示缺口最大科「数学 3 格，池内仅 1 行为供给」；
+## 无缺口给确认文案；考试周/空课表返回 ""（隐藏）。
+func _supply_gap_text(s: Dictionary) -> String:
+	if str(s.get("phase")) == "exam":
+		return ""
+	var sch: Dictionary = Game.F.schedule_of(s)
+	if sch.is_empty():
+		return ""
+	var slots := {}
+	for k in sch:
+		if int(float(sch[k])) > 0:
+			slots[str(k)] = int(float(sch[k]))
+	var pool: Array = s.get("habitPool") if s.get("habitPool") is Array else []
+	var sup := {}
+	for k in slots:
+		var n := 0
+		for hid in pool:
+			var gain: Dictionary = Game.F.HABIT_ABSORB_GAIN.get(str(hid), {})
+			if gain.is_empty() or float(gain.get("exp", 0.0)) <= 0.0:
+				continue   # 玩耍类池条目（roughhouse/daydream，表中无行）不供给科目经验
+			var sub: Array = gain.get("subj") if gain.get("subj") is Array else []
+			if sub.is_empty() or sub.has(k):
+				n += 1
+		sup[k] = n
+	var best_k := ""
+	var best_gap := 0
+	for k in slots:
+		var gap := int(slots[k]) - int(sup[k])
+		if gap > best_gap or (gap == best_gap and best_k != "" and int(slots[k]) > int(slots[best_k])):
+			best_gap = gap
+			best_k = k
+	if best_k == "":
+		return "📦 供给充足：各科课时均有池内行为覆盖"
+	return "📦 供给缺口：%s %d 格，池内仅 %d 行为供给——可优先抽供给该科的行为" % [
+		str(Game.F.COURSES.get(best_k, {}).get("name", best_k)), int(slots[best_k]), int(sup[best_k])]
+
+
+## V15 P1c②（评审 1.2-c）：本日加成来源 top3——纯读聚合，零引擎改动（计划§3.3 口径：
+## 「配方/装备/习惯乘区来源排序，数据 eval_recipes/bag_effects 已有」）。
+## 三类乘区来源各取代表项按纯读近似强度排序（配方 pct 键绝对值和 / 装备生效 fx 键权重和 /
+## 习惯吸收基值和）；引擎未存逐日逐乘区精确分摊（登记项 bb3896b 口径），文案一律标「≈」。
+## 仅日常天结态返回非空；考试天返回 []。
+func _bonus_top3_detail(s: Dictionary) -> Array:
+	if str(s.get("phase")) != "daily" or not bool(s.get("settled", false)):
+		return []
+	var F = Game.F
+	var items: Array = []
+	# 1) 配方：本周 recipeFx（eval_recipes 周级评估写入，compute_daily 当日消费）
+	var rfx: Dictionary = s.get("recipeFx") if s.get("recipeFx") is Dictionary else {}
+	if not rfx.is_empty():
+		var pw := 0.0
+		var best_v := 0.0
+		var best_txt := ""
+		var pct_map := {"expAllPct": "全课经验", "thinkPct": "深思", "hwAdjPct": "作业邻接", "selfMultAdd": "自习"}
+		for k in pct_map:
+			var v := float(rfx.get(k, 0.0))
+			if v != 0.0:
+				pw += absf(v)
+				if absf(v) > best_v:
+					best_v = absf(v)
+					best_txt = "%s%s%.0f%%" % [str(pct_map[k]), "+" if v > 0.0 else "-", absf(v) * 100.0]
+		var eb: Dictionary = rfx.get("expBy") if rfx.get("expBy") is Dictionary else {}
+		for k in eb:
+			var v2 := absf(float(eb[k]))
+			pw += v2
+			if v2 > best_v:
+				best_v = v2
+				best_txt = "%s经验%s%.0f%%" % [str(F.COURSES.get(str(k), {}).get("name", k)), "+" if float(eb[k]) > 0.0 else "-", v2 * 100.0]
+		if pw <= 0.0:
+			pw = 0.1   # 周状态类 fx（think/brain 等 flat 值）——保底可见
+			best_txt = "周 fx 生效中"
+		items.append({"power": pw, "icon": "🔥", "name": "配方", "why": "本周配方达成：%s（≈）" % best_txt})
+	# 2) 装备：bag_effects 只读 placed（摆放即常驻生效）；取生效权重最大者
+	var bag: Dictionary = s.get("bag") if s.get("bag") is Dictionary else {}
+	var best_pw := 0.0
+	var best_e := {}
+	for p in bag.get("placed", []) if bag.get("placed") is Array else []:
+		var d: Dictionary = F.BAG_EQUIPS.get(str(p.get("id")), {})
+		if d.is_empty():
+			continue
+		var fx: Dictionary = d.get("fx") if d.get("fx") is Dictionary else {}
+		var pw2 := 0.0
+		if str(p.get("id")) == "aiTablet" and not (fx.get("replace") is Dictionary):
+			pw2 += 0.35   # B27 引擎侧默认替换率的同源近似
+		for k in fx:
+			var val = fx[k]
+			if val is Dictionary:
+				for sk in val:
+					pw2 += absf(float(val[sk]) - 1.0) if k == "courseWeight" else absf(float(val[sk]))
+			else:
+				pw2 += absf(float(val))
+		if pw2 > best_pw:
+			best_pw = pw2
+			best_e = d
+	if not best_e.is_empty():
+		items.append({"power": best_pw, "icon": "📦", "name": "装备", "why": "「%s」已摆放常驻生效：%s" % [str(best_e.get("name", "")), _equip_desc(best_e)]})
+	# 3) 习惯：habitPool × HABIT_ABSORB_GAIN 吸收供给（exp>0 的供给行为聚合一档）
+	var pool: Array = s.get("habitPool") if s.get("habitPool") is Array else []
+	var sup_pw := 0.0
+	var sup_n := 0
+	var sup_best := ""
+	var sup_best_v := 0.0
+	for hid in pool:
+		var g: Dictionary = F.HABIT_ABSORB_GAIN.get(str(hid), {})
+		var e := float(g.get("exp", 0.0))
+		if e > 0.0:
+			sup_n += 1
+			sup_pw += e
+			if e > sup_best_v:
+				sup_best_v = e
+				sup_best = str(F.BEHAVIORS.get(str(hid), {}).get("name", hid))
+	if sup_n > 0:
+		items.append({"power": sup_pw, "icon": "🌱", "name": "习惯", "why": "池内 %d 个吸收行为供给经验（最强 %s 基值×%.1f，≈）" % [sup_n, sup_best, sup_best_v]})
+	items.sort_custom(func(a, b): return float(a.power) > float(b.power))
+	return items.slice(0, 3)
+
+
+## 演算带尾部归因行的紧凑串（_settled_hint 用；detail 为空返回 ""）
+func _bonus_top3_text(s: Dictionary) -> String:
+	var items := _bonus_top3_detail(s)
+	if items.is_empty():
+		return ""
+	var parts: Array = []
+	for it in items:
+		parts.append("%s%s" % [str(it.icon), str(it.name)])
+	return "✨ 加成来源≈：" + " · ".join(parts)
+
 
 ## 池子条目定义（对齐 web poolDefOf/isNegDef：daily=BEHAVIORS，exam=ANSWER_POOL）
 func _pool_def(id: String) -> Dictionary:
@@ -2527,7 +2671,10 @@ func _settled_hint() -> void:
 	if not bool(s.get("settled", false)) or (ph != "daily" and ph != "exam"):
 		return
 	# V13 日循环：区分天结/周结落点——周末那天（最后一天）天结后，推进即并入周结进入下周（保「本周」字样）
-	(stage_band.get_meta("text") as Label).text = ("本周最后一天已结算%s —— 点「下一天 ▸」并入周结、进入下周" if _is_week_end(s) else "今天已结算%s —— 点「下一天 ▸」继续") % _settled_gains_text(s)
+	# V15 P1c②（评审 1.2-c）：演算带尾部补「本日加成来源 top3」归因行（纯读聚合，日常天结态；完整版在今日流水卡）
+	var hint := ("本周最后一天已结算%s —— 点「下一天 ▸」并入周结、进入下周" if _is_week_end(s) else "今天已结算%s —— 点「下一天 ▸」继续") % _settled_gains_text(s)
+	var tail := _bonus_top3_text(s)
+	(stage_band.get_meta("text") as Label).text = hint + ("　" + tail if tail != "" else "")
 
 
 ## 结算流水演出启动后的分流：有演出 → 指引由剧场 Timer 收尾回调给；无可演条目（_play_stage 直接返回）→ 当场给
@@ -5713,6 +5860,20 @@ func _daylog_refresh(right: Control) -> void:
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(row_h)
+	# V15 P1c②（评审 1.2-c）：今日流水卡尾部的加成归因完整版（演算带尾部行为其紧凑串；纯读聚合零引擎）
+	var b3: Array = _bonus_top3_detail(s)
+	if not b3.is_empty():
+		var h3 := _label(body, "✨ 本日加成来源 top3（按生效强度，≈）", 11, C_GOLD_TX)
+		h3.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		for it in b3:
+			var r3 := HBoxContainer.new()
+			r3.add_theme_constant_override("separation", 4)
+			_label(r3, str(it.icon), 11, C_GRAY)
+			var tl3 := _label(r3, "%s——%s" % [str(it.name), str(it.why)], 11, C_INK)
+			tl3.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			tl3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			body.add_child(r3)
+
 
 ## 流水行 type → 图标（与剧场小人 _spawn_stage_actor 的 icon 分支同源）
 func _note_icon(t: String) -> String:

@@ -31,6 +31,7 @@ func _initialize() -> void:
 	_v10_shop_split()
 	_v12_link_pick()
 	_v13_spin_count()
+	_v14_supply_gap()
 
 	print("")
 	print("==== V11 盘面经济验收: %d PASS / %d FAIL ====" % [pass_n, fail_n])
@@ -414,3 +415,46 @@ func _v13_spin_count() -> void:
 	s.settled = false
 	F.reroll_board(s, func() -> float: return 0.5)
 	check(float(s.counters.get("spinCount", 0.0)) == c0 + 1.0, "V13 加转 spinCount +1")
+
+
+# V14 P1c① 供给缺口数据链（20270102 V15 收尾批；抽取面板「当前供给缺口」行的引擎侧纯读口径断言）
+# 口径=计划§3.3 指定 schedule_of 读入口（周课表课时数），非盘面 weekCourses（两者口径不同：
+# weekCourses=本盘 25 格实际课格，schedule_of=学段周课时表）
+func _v14_supply_gap() -> void:
+	var s := new_state()
+	# ① 供给行读入口：schedule_of 周课时表非空、覆盖在修科且课时数>0
+	var sch: Dictionary = F.schedule_of(s)
+	var slots := {}
+	for k in sch:
+		if int(float(sch[k])) > 0:
+			slots[str(k)] = int(float(sch[k]))
+	check(not slots.is_empty(), "V14 schedule_of 周课时表非空（供给行读入口；实际 %s）" % str(slots))
+	var core_ok := true
+	for sid in ["chinese", "math", "english"]:
+		if int(slots.get(str(sid), 0)) <= 0:
+			core_ok = false
+	check(core_ok, "V14 schedule_of 覆盖核心三科（语数英课时>0；初一不开理化史政属正常）")
+	# ② 供给映射表：单科映射（handup→math，不映射 chinese）
+	var g2: Dictionary = F.HABIT_ABSORB_GAIN.get("handup", {})
+	var sub2: Array = g2.get("subj") if g2.get("subj") is Array else []
+	check(sub2.has("math") and not sub2.has("chinese"), "V14 供给映射表：handup→math 单科、不映射 chinese")
+	# ③ 供给映射表：subj 空=全科均摊（listen 供给所有在修科）
+	var g3: Dictionary = F.HABIT_ABSORB_GAIN.get("listen", {})
+	var sub3: Array = g3.get("subj") if g3.get("subj") is Array else []
+	check(sub3.is_empty() and float(g3.get("exp", 0.0)) > 0.0, "V14 供给映射表：listen subj 空=全科均摊且 exp>0")
+	# ④ 玩耍类池条目（roughhouse/daydream）不在吸收表内——UI 供给计数须排除（exp 门）
+	check(not F.HABIT_ABSORB_GAIN.has("roughhouse") and not F.HABIT_ABSORB_GAIN.has("daydream"),
+		"V14 供给映射表：玩耍类池条目无吸收行（UI exp 门依赖此前提）")
+	# ⑤ 镜像计数：池=[handup, listen, roughhouse] 时 math 供给=2、chinese 供给=1（roughhouse 不算）
+	var sup_math := 0
+	var sup_chi := 0
+	for hid in ["handup", "listen", "roughhouse"]:
+		var g5: Dictionary = F.HABIT_ABSORB_GAIN.get(str(hid), {})
+		if g5.is_empty() or float(g5.get("exp", 0.0)) <= 0.0:
+			continue
+		var sub5: Array = g5.get("subj") if g5.get("subj") is Array else []
+		if sub5.is_empty() or sub5.has("math"):
+			sup_math += 1
+		if sub5.is_empty() or sub5.has("chinese"):
+			sup_chi += 1
+	check(sup_math == 2 and sup_chi == 1, "V14 镜像供给计数：math=2 / chinese=1（实际 %d/%d）" % [sup_math, sup_chi])
