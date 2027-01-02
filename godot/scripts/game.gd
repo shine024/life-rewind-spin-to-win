@@ -826,9 +826,11 @@ func start_makeup() -> Array:
 	return evs
 
 
-## V12 R12-5：跨世遗产确认（UI 调用）
+## V12 R12-5：跨世遗产确认（UI 调用）——V15 D3-A：apply_legacy 门槛复检未过则不写 meta 不落盘
 func choose_legacy(legacy_id: String) -> void:
-	F.apply_legacy(meta, legacy_id)
+	var r: Dictionary = F.apply_legacy(meta, legacy_id)
+	if not bool(r.get("ok", false)):
+		return
 	SV.save_meta(meta)
 
 
