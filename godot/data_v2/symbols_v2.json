@@ -26,7 +26,18 @@
     "ballgame_star",
     "grind_addict",
     "phone_addict",
-    "daydream_lost"
+    "daydream_lost",
+    "roughhouse",
+    "chatter",
+    "sleep_class",
+    "reading",
+    "nap",
+    "notebook_s",
+    "tutor",
+    "contest_book",
+    "roughhouse_addict",
+    "chatter_addict",
+    "sleep_addict"
   ],
   "shop_pool": {
     "_comment": "商店可抽出符号(权重);进化/固化版不入池,由 habit 系统生成",
@@ -40,7 +51,15 @@
       "sprint": 5,
       "play": 6,
       "pe": 4,
-      "selfstudy": 5
+      "selfstudy": 5,
+      "reading": 8,
+      "nap": 6,
+      "roughhouse": 4,
+      "chatter": 4,
+      "sleep_class": 3,
+      "notebook_s": 2,
+      "tutor": 2,
+      "contest_book": 2
     }
   },
   "symbols": {
@@ -534,6 +553,219 @@
       "effectLine": "相邻课程 −4",
       "flavorLine": "十分钟也坐不住",
       "from": "daydream"
+    },
+    "roughhouse": {
+      "id": "roughhouse",
+      "name": "课间打闹",
+      "icon": "💥",
+      "type": "negative",
+      "verb": "代价",
+      "fx": {
+        "exp": {},
+        "stats": {
+          "mood": 3
+        },
+        "adjCourse": -1
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "shop",
+      "effectLine": "心情 +3 相邻课程 −1",
+      "flavorLine": "追跑打闹的十分钟"
+    },
+    "chatter": {
+      "id": "chatter",
+      "name": "闲聊",
+      "icon": "💬",
+      "type": "negative",
+      "verb": "诱惑",
+      "fx": {
+        "exp": {},
+        "stats": {
+          "mood": 2
+        },
+        "adjCourse": -1
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "shop",
+      "effectLine": "心情 +2 相邻课程 −1",
+      "flavorLine": "聊着聊着就下课了"
+    },
+    "sleep_class": {
+      "id": "sleep_class",
+      "name": "趴桌睡觉",
+      "icon": "😴",
+      "type": "negative",
+      "verb": "恢复",
+      "fx": {
+        "exp": {},
+        "stats": {
+          "stamina": 3
+        },
+        "adjCourse": -1
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "shop",
+      "effectLine": "体力 +3 相邻课程 −1",
+      "flavorLine": "眼睛闭上前说只歇一会"
+    },
+    "reading": {
+      "id": "reading",
+      "name": "课外阅读",
+      "icon": "📚",
+      "type": "recover",
+      "verb": "产出",
+      "fx": {
+        "exp": {
+          "chinese": 2
+        },
+        "think": 1
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "common",
+      "effectLine": "语文 +2 思考 +1",
+      "flavorLine": "闲书也喂脑子"
+    },
+    "nap": {
+      "id": "nap",
+      "name": "午休",
+      "icon": "🛏️",
+      "type": "recover",
+      "verb": "恢复",
+      "fx": {
+        "exp": {},
+        "stats": {
+          "stamina": 2,
+          "stress": -2
+        }
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "common",
+      "effectLine": "体力 +2 压力 −2",
+      "flavorLine": "趴十分钟,下午是新的"
+    },
+    "notebook_s": {
+      "id": "notebook_s",
+      "name": "错题本符号",
+      "icon": "📓",
+      "type": "behavior",
+      "verb": "邻接·特效",
+      "fx": {
+        "exp": {},
+        "adjCourse": 2,
+        "purgeChance": 30
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "rare",
+      "effectLine": "相邻课程 +2;每转 30% 清 1 固化进度",
+      "flavorLine": "红字错因比懊悔有用"
+    },
+    "tutor": {
+      "id": "tutor",
+      "name": "家教",
+      "icon": "👨‍🏫",
+      "type": "behavior",
+      "verb": "邻接·定向",
+      "fx": {
+        "exp": {},
+        "adjSubject": {
+          "chinese": 2,
+          "math": 2,
+          "english": 2
+        }
+      },
+      "cost": {
+        "stress": 1
+      },
+      "habit": null,
+      "rarity": "rare",
+      "effectLine": "相邻主科 +2",
+      "flavorLine": "一小时贵过一周零花钱"
+    },
+    "contest_book": {
+      "id": "contest_book",
+      "name": "竞赛题集",
+      "icon": "🏅",
+      "type": "behavior",
+      "verb": "邻接·定向",
+      "fx": {
+        "exp": {},
+        "adjSubject": {
+          "math": 4
+        }
+      },
+      "cost": {
+        "stress": 2
+      },
+      "habit": null,
+      "rarity": "rare",
+      "effectLine": "相邻数学 +4",
+      "flavorLine": "够得着的难才是练习"
+    },
+    "roughhouse_addict": {
+      "id": "roughhouse_addict",
+      "name": "打闹成瘾",
+      "icon": "💥",
+      "type": "negative",
+      "verb": "代价",
+      "fx": {
+        "exp": {},
+        "stats": {
+          "mood": 4
+        },
+        "adjCourse": -2
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "solid",
+      "effectLine": "心情 +4 相邻课程 −2",
+      "flavorLine": "屁股长在走廊上",
+      "from": "roughhouse"
+    },
+    "chatter_addict": {
+      "id": "chatter_addict",
+      "name": "话痨",
+      "icon": "💬",
+      "type": "negative",
+      "verb": "诱惑",
+      "fx": {
+        "exp": {},
+        "stats": {
+          "mood": 4
+        },
+        "adjCourse": -2
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "solid",
+      "effectLine": "心情 +4 相邻课程 −2",
+      "flavorLine": "全班都听过你的段子",
+      "from": "chatter"
+    },
+    "sleep_addict": {
+      "id": "sleep_addict",
+      "name": "嗜睡",
+      "icon": "😴",
+      "type": "negative",
+      "verb": "恢复",
+      "fx": {
+        "exp": {},
+        "stats": {
+          "stamina": 4
+        },
+        "adjCourse": -2
+      },
+      "cost": {},
+      "habit": null,
+      "rarity": "solid",
+      "effectLine": "体力 +4 相邻课程 −2",
+      "flavorLine": "课桌是最亲密的枕头",
+      "from": "sleep_class"
     }
   },
   "habits": {
@@ -600,6 +832,27 @@
       "cond": "adjCourseGe1",
       "to": "daydream_lost",
       "condText": "转内相邻 ≥1 课程,累计 3 转"
+    },
+    "roughhouse": {
+      "kind": "solidify",
+      "need": 3,
+      "cond": "trig3",
+      "to": "roughhouse_addict",
+      "condText": "上盘触发累计 3 转"
+    },
+    "chatter": {
+      "kind": "solidify",
+      "need": 3,
+      "cond": "trig3",
+      "to": "chatter_addict",
+      "condText": "上盘触发累计 3 转"
+    },
+    "sleep_class": {
+      "kind": "solidify",
+      "need": 3,
+      "cond": "trig3",
+      "to": "sleep_addict",
+      "condText": "上盘触发累计 3 转"
     }
   }
 }
