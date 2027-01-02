@@ -2123,10 +2123,12 @@ func _after_daily_replay(summary: Dictionary) -> void:
 				(stage_band.get_meta("stage_comp") as Control).set_scene_for_event(
 					"course", "", "", str(Game.state.get("stageId", "")), false,
 					dkn, int(Game.F.era_month(Game.state)))
+				if not bool(stage_band.get_meta("playing", false)):
+					(stage_band.get_meta("stage_comp") as Control).visible = false # V15 试玩修：带在空置 86px（P1b①）时塞场景图=压扁错位，收干净暗带
 		elif stage_band.has_meta("stage_comp"):
-			(stage_band.get_meta("stage_comp") as Control).set_scene_for_event(
-				"course", "", "", str(Game.state.get("stageId", "")), false,
-				dkn, int(Game.F.era_month(Game.state)))
+			# V15 试玩修（小剧场图片位置坏）：P1b① 空置带=86px 暗带——原「换四季底图防考试图残留过夜」
+			# 在瘦带里把场景图压扁错位；改为隐藏演出层（空置态=干净暗带，场景图只在演出展开时显示）
+			(stage_band.get_meta("stage_comp") as Control).visible = false
 	_settled_hint()
 	_refresh()
 
@@ -2362,6 +2364,8 @@ func _theater_band_height(active: bool) -> void:
 		return
 	var h := THEATER_BAND_FULL_H if active else THEATER_BAND_IDLE_H
 	var target := Vector2(16.0, THEATER_BAND_BOTTOM - h)
+	if band.has_meta("stage_comp"):
+		(band.get_meta("stage_comp") as Control).visible = active # V15 试玩修：空置暗带不显示场景图（压扁错位根因），演出展开时再亮
 	if band.position == target and band.size == Vector2(1248.0, h):
 		return
 	if _theater_band_tw != null and _theater_band_tw.is_valid():
@@ -2403,6 +2407,7 @@ func _play_stage(lines: Array) -> void:
 	# 命中用 art_prod 6:1 新图；未命中回退既有 10 场景生图链（组件 pick_scene_id）
 	if band.has_meta("stage_comp"):
 		var sc: Control = band.get_meta("stage_comp")
+		sc.visible = true # V15 试玩修：演出展开时场景层重新点亮（收缩时隐藏，见 _theater_band_height）
 		var lt := ""
 		var lsub := ""
 		var ltone := ""
@@ -3841,6 +3846,9 @@ func _choice_pick(oid: String) -> void:
 	if result.get("advanced"):
 		_board_spin_anim()
 		Game.stage_event.emit("明天的安排已生效：" + str(result.get("applied", "")), "gain")
+	elif not bool(result.get("ok", false)):
+		# V15 试玩修（无法过下一天）：选卡/推进失败不再静默——旁白条直报原因（此前静默=玩家视角"点了没反应"）
+		Game.stage_event.emit("未能推进：%s" % str(result.get("error", "未知原因")), "bad")
 
 
 # ---- V12 批 2 §15.1.2：冲动卡应对弹层（盲盒选项=IMPULSE_POOL[evId].options；选一后 Game.choose_impulse） ----
