@@ -1,149 +1,426 @@
 {
   "_comment": "V16 方法表全量 18 张(§4.2:解锁条件沿旧 methods.json 原样转换+切片收敛项登记;效果按 D-08 重标定=「改变一转总产出 ±20% 以上或 ×2 级乘区」;全整数;卡面两行制)。效果 kind 白名单:neg_clear_bonus/top_subject_retrigger/type_mult/calm_mult/subject_mult/adj_bonus/exam_cell_flat/exam_subject_mult/type_flat/lowest_subject_flat/kpi_point_mult。",
   "slots": 4,
-  "order": ["cuotiben", "kewai", "mindmap", "pomodoro", "contest", "morning", "feynman", "cornell", "ebbinghaus", "metacog", "polya", "jiaocha", "ziceshi", "shuangchong", "gongdian", "zhuiwen", "zijiejeshi", "mubiao"],
-  "starters": ["cuotiben"],
+  "order": [
+    "cuotiben",
+    "kewai",
+    "mindmap",
+    "pomodoro",
+    "contest",
+    "morning",
+    "feynman",
+    "cornell",
+    "ebbinghaus",
+    "metacog",
+    "polya",
+    "jiaocha",
+    "ziceshi",
+    "shuangchong",
+    "gongdian",
+    "zhuiwen",
+    "zijiejeshi",
+    "mubiao"
+  ],
+  "starters": [
+    "cuotiben"
+  ],
   "methods": {
     "cuotiben": {
-      "id": "cuotiben", "name": "错题本", "icon": "📕",
-      "unlock": { "desc": "开局自带", "cond": {} },
-      "effect": { "kind": "neg_clear_bonus", "perCourse": 2 },
+      "id": "cuotiben",
+      "name": "错题本",
+      "icon": "📕",
+      "unlock": {
+        "desc": "开局自带",
+        "cond": {}
+      },
+      "effect": {
+        "kind": "neg_clear_bonus",
+        "perCourse": 2
+      },
       "effectLine": "每清 1 负向:本周课程 +2",
       "flavorLine": "错因一句话,胜过抄十遍",
       "unlockSrc": "原表 cond={}"
     },
     "kewai": {
-      "id": "kewai", "name": "间隔重复", "icon": "🔁",
-      "unlock": { "desc": "晨读 3 转+课外阅读 3 转,且语文 ≥ D 级", "cond": { "countersGe": { "morningPlaced": 3, "readingPlaced": 3 }, "level": { "chinese": 2 } } },
-      "effect": { "kind": "top_subject_retrigger" },
+      "id": "kewai",
+      "name": "间隔重复",
+      "icon": "🔁",
+      "unlock": {
+        "desc": "晨读 3 转+课外阅读 3 转,且语文 ≥ D 级",
+        "cond": {
+          "countersGe": {
+            "morningPlaced": 3,
+            "readingPlaced": 3
+          },
+          "level": {
+            "chinese": 2
+          }
+        }
+      },
+      "effect": {
+        "kind": "top_subject_retrigger"
+      },
       "effectLine": "结算后最高科再触发一次",
-      "flavorLine": "明天再看一眼,才算背过",
+      "flavorLine": "隔一周再看一眼,才算背过",
       "unlockSrc": "原表 countersGe{readingHits:3,morningPlaced:3}+level.chinese=2;readingHits→readingPlaced(触发转数口径)"
     },
     "mindmap": {
-      "id": "mindmap", "name": "思维导图", "icon": "🧭",
-      "unlock": { "desc": "数学 ≥ C 级,且思考累计 ≥ 30", "cond": { "level": { "math": 3 }, "thinking": 30 } },
-      "effect": { "kind": "symbol_mult", "symbolId": "selfstudy", "mult": 2 },
+      "id": "mindmap",
+      "name": "思维导图",
+      "icon": "🧭",
+      "unlock": {
+        "desc": "数学 ≥ C 级,且思考累计 ≥ 30",
+        "cond": {
+          "level": {
+            "math": 3
+          },
+          "thinking": 30
+        }
+      },
+      "effect": {
+        "kind": "symbol_mult",
+        "symbolId": "selfstudy",
+        "mult": 2
+      },
       "effectLine": "自习课 ×2",
       "flavorLine": "画不出的地方就是没学会",
       "unlockSrc": "原表 level.math=3+countersGe.mathThink=30;mathThink→thinking(全局思考,切片思考不分科)"
     },
     "pomodoro": {
-      "id": "pomodoro", "name": "番茄钟", "icon": "⏱️",
-      "unlock": { "desc": "连续 3 轮结算压力 ≤50", "cond": { "countersGe": { "calmStreak": 3 } } },
-      "effect": { "kind": "calm_mult", "mult": 2, "cond": "stressLe50" },
+      "id": "pomodoro",
+      "name": "番茄钟",
+      "icon": "⏱️",
+      "unlock": {
+        "desc": "连续 3 轮结算压力 ≤50",
+        "cond": {
+          "countersGe": {
+            "calmStreak": 3
+          }
+        }
+      },
+      "effect": {
+        "kind": "calm_mult",
+        "mult": 2,
+        "cond": "stressLe50"
+      },
       "effectLine": "结算压力 ≤50:全部知识 ×2",
       "flavorLine": "25 分钟只做一件事",
       "unlockSrc": "原表 countersGe.calmStreak=3"
     },
     "contest": {
-      "id": "contest", "name": "刻意练习", "icon": "🏆",
-      "unlock": { "desc": "数学 ≥ C 级,且竞赛事件 2 次", "cond": { "level": { "math": 3 }, "countersGe": { "contestEvents": 2 } } },
-      "effect": { "kind": "subject_mult", "subject": "math", "mult": 2, "cost": { "stress": 2 } },
+      "id": "contest",
+      "name": "刻意练习",
+      "icon": "🏆",
+      "unlock": {
+        "desc": "数学 ≥ C 级,且竞赛事件 2 次",
+        "cond": {
+          "level": {
+            "math": 3
+          },
+          "countersGe": {
+            "contestEvents": 2
+          }
+        }
+      },
+      "effect": {
+        "kind": "subject_mult",
+        "subject": "math",
+        "mult": 2,
+        "cost": {
+          "stress": 2
+        }
+      },
       "effectLine": "数学课 ×2;每转压力 +2",
       "flavorLine": "只练够得着的难",
       "unlockSrc": "原表 level.math=4(B)→按计划 §2.8 表 C(=3);contestEvents=2 沿原表"
     },
     "morning": {
-      "id": "morning", "name": "预习-听课-复习闭环", "icon": "☀️",
-      "unlock": { "desc": "听讲/作业累计触发 8 转,且语文 ≥ D 级", "cond": { "countersGe": { "listenHomework": 8 }, "level": { "chinese": 2 } } },
-      "effect": { "kind": "subject_mult", "subject": "chinese", "mult": 2 },
+      "id": "morning",
+      "name": "预习-听课-复习闭环",
+      "icon": "☀️",
+      "unlock": {
+        "desc": "听讲/作业累计触发 8 转,且语文 ≥ D 级",
+        "cond": {
+          "countersGe": {
+            "listenHomework": 8
+          },
+          "level": {
+            "chinese": 2
+          }
+        }
+      },
+      "effect": {
+        "kind": "subject_mult",
+        "subject": "chinese",
+        "mult": 2
+      },
       "effectLine": "语文课 ×2",
-      "flavorLine": "睡前 5 分钟,明天听课开二倍速",
+      "flavorLine": "睡前 5 分钟,下周听课开二倍速",
       "unlockSrc": "原表 countersGe.listenHomework=8+level.chinese=2"
     },
     "feynman": {
-      "id": "feynman", "name": "费曼学习法", "icon": "🗣️",
-      "unlock": { "desc": "举手发言触发 6 转,且思考 ≥ 25", "cond": { "countersGe": { "handupPlaced": 6 }, "thinking": 25 } },
-      "effect": { "kind": "adj_bonus", "behavior": "listen", "add": 2 },
+      "id": "feynman",
+      "name": "费曼学习法",
+      "icon": "🗣️",
+      "unlock": {
+        "desc": "举手发言触发 6 转,且思考 ≥ 25",
+        "cond": {
+          "countersGe": {
+            "handupPlaced": 6
+          },
+          "thinking": 25
+        }
+      },
+      "effect": {
+        "kind": "adj_bonus",
+        "behavior": "listen",
+        "add": 2
+      },
       "effectLine": "认真听讲邻接 +2(含专注⭐)",
       "flavorLine": "讲不通的地方就是没懂的地方",
       "unlockSrc": "原表 countersGe.handupPlaced=6+thinking=25"
     },
     "cornell": {
-      "id": "cornell", "name": "康奈尔笔记", "icon": "🗂️",
-      "unlock": { "desc": "笔记⭐已进化,且整理笔记触发 6 转", "cond": { "starred": "notes", "countersGe": { "notesPlaced": 6 } } },
-      "effect": { "kind": "adj_bonus", "behavior": "notes", "add": 2 },
+      "id": "cornell",
+      "name": "康奈尔笔记",
+      "icon": "🗂️",
+      "unlock": {
+        "desc": "笔记⭐已进化,且整理笔记触发 6 转",
+        "cond": {
+          "starred": "notes",
+          "countersGe": {
+            "notesPlaced": 6
+          }
+        }
+      },
+      "effect": {
+        "kind": "adj_bonus",
+        "behavior": "notes",
+        "add": 2
+      },
       "effectLine": "整理笔记邻接 +2(含笔记⭐)",
       "flavorLine": "一句话压住整页",
       "unlockSrc": "原表 cond.habit=notes→starred(notes 进化完成)+countersGe.notesPlaced=6"
     },
     "ebbinghaus": {
-      "id": "ebbinghaus", "name": "艾宾浩斯计划", "icon": "📆",
-      "unlock": { "desc": "已养成 2 个习惯(⭐)", "cond": { "countersGe": { "starredCount": 2 } } },
-      "effect": { "kind": "subject_mult", "subject": "english", "mult": 2 },
+      "id": "ebbinghaus",
+      "name": "艾宾浩斯计划",
+      "icon": "📆",
+      "unlock": {
+        "desc": "已养成 2 个习惯(⭐)",
+        "cond": {
+          "countersGe": {
+            "starredCount": 2
+          }
+        }
+      },
+      "effect": {
+        "kind": "subject_mult",
+        "subject": "english",
+        "mult": 2
+      },
       "effectLine": "英语课 ×2",
       "flavorLine": "1-2-4-7 排复习表",
       "unlockSrc": "原表 cond.habit=timemanage+prep=5→收敛 starredCount≥2(V16 无时间管理习惯/准备度字段)"
     },
     "metacog": {
-      "id": "metacog", "name": "元认知复盘", "icon": "🪞",
-      "unlock": { "desc": "思考 ≥ 40,且考过 2 场", "cond": { "thinking": 40, "countersGe": { "examsTaken": 2 } } },
-      "effect": { "kind": "exam_cell_flat", "flat": 3 },
+      "id": "metacog",
+      "name": "元认知复盘",
+      "icon": "🪞",
+      "unlock": {
+        "desc": "思考 ≥ 40,且考过 2 场",
+        "cond": {
+          "thinking": 40,
+          "countersGe": {
+            "examsTaken": 2
+          }
+        }
+      },
+      "effect": {
+        "kind": "exam_cell_flat",
+        "flat": 3
+      },
       "effectLine": "考试轮:考试科目格 +3",
       "flavorLine": "考完写三行:我当时怎么想的",
       "unlockSrc": "原表 cond.habit=review+thinking=40→收敛 thinking≥40+examsTaken≥2"
     },
     "polya": {
-      "id": "polya", "name": "波利亚四步法", "icon": "📐",
-      "unlock": { "desc": "数学 ≥ C 级,且已进化 3 个习惯", "cond": { "level": { "math": 3 }, "countersGe": { "evolveCount": 3 } } },
-      "effect": { "kind": "exam_subject_mult", "subject": "math", "mult": 2 },
+      "id": "polya",
+      "name": "波利亚四步法",
+      "icon": "📐",
+      "unlock": {
+        "desc": "数学 ≥ C 级,且已进化 3 个习惯",
+        "cond": {
+          "level": {
+            "math": 3
+          },
+          "countersGe": {
+            "evolveCount": 3
+          }
+        }
+      },
+      "effect": {
+        "kind": "exam_subject_mult",
+        "subject": "math",
+        "mult": 2
+      },
       "effectLine": "考试轮:数学格 ×2",
       "flavorLine": "先问:求什么?我有什么?",
       "unlockSrc": "原表 level.math=3+cond.habit=review→收敛 evolveCount≥3"
     },
     "jiaocha": {
-      "id": "jiaocha", "name": "交叉学习", "icon": "🔀",
-      "unlock": { "desc": "按时作业触发 6 转,且数学 ≥ D 级", "cond": { "countersGe": { "homeworkPlaced": 6 }, "level": { "math": 2 } } },
-      "effect": { "kind": "type_flat", "subjects": ["math", "physics", "chemistry"], "flat": 2 },
+      "id": "jiaocha",
+      "name": "交叉学习",
+      "icon": "🔀",
+      "unlock": {
+        "desc": "按时作业触发 6 转,且数学 ≥ D 级",
+        "cond": {
+          "countersGe": {
+            "homeworkPlaced": 6
+          },
+          "level": {
+            "math": 2
+          }
+        }
+      },
+      "effect": {
+        "kind": "type_flat",
+        "subjects": [
+          "math",
+          "physics",
+          "chemistry"
+        ],
+        "flat": 2
+      },
       "effectLine": "理科课程格 +2",
       "flavorLine": "写完数学换英语,别连着刷",
       "unlockSrc": "原表 countersGe.homeworkPlaced=6+level.math=2"
     },
     "ziceshi": {
-      "id": "ziceshi", "name": "自我测试", "icon": "🎯",
-      "unlock": { "desc": "晨读 3 转+阅读 3 转,且思考 ≥ 30", "cond": { "countersGe": { "morningPlaced": 3, "readingPlaced": 3 }, "thinking": 30 } },
-      "effect": { "kind": "lowest_subject_flat", "flat": 3 },
+      "id": "ziceshi",
+      "name": "自我测试",
+      "icon": "🎯",
+      "unlock": {
+        "desc": "晨读 3 转+阅读 3 转,且思考 ≥ 30",
+        "cond": {
+          "countersGe": {
+            "morningPlaced": 3,
+            "readingPlaced": 3
+          },
+          "thinking": 30
+        }
+      },
+      "effect": {
+        "kind": "lowest_subject_flat",
+        "flat": 3
+      },
       "effectLine": "结算后最低科 +3",
       "flavorLine": "默写完再翻书,红字才是漏洞",
       "unlockSrc": "原表 countersGe{readingHits:3,morningPlaced:3}+cond.habit=review→收敛+thinking≥30"
     },
     "shuangchong": {
-      "id": "shuangchong", "name": "双重编码", "icon": "🖼️",
-      "unlock": { "desc": "数学 ≥ C 级,且物理 ≥ C 级", "cond": { "level": { "math": 3, "physics": 3 } } },
-      "effect": { "kind": "subject_mult", "subject": "physics", "mult": 2 },
+      "id": "shuangchong",
+      "name": "双重编码",
+      "icon": "🖼️",
+      "unlock": {
+        "desc": "数学 ≥ C 级,且物理 ≥ C 级",
+        "cond": {
+          "level": {
+            "math": 3,
+            "physics": 3
+          }
+        }
+      },
+      "effect": {
+        "kind": "subject_mult",
+        "subject": "physics",
+        "mult": 2
+      },
       "effectLine": "物理课 ×2",
       "flavorLine": "背结构先手画一遍",
       "unlockSrc": "原表 levelAny biology/geography→收敛 physics(V16 切片科目集无生地)"
     },
     "gongdian": {
-      "id": "gongdian", "name": "记忆宫殿", "icon": "🏛️",
-      "unlock": { "desc": "语文 ≥ C 级,且晨读⭐已进化", "cond": { "level": { "chinese": 3 }, "starred": "morning" } },
-      "effect": { "kind": "adj_bonus", "behavior": "morning", "add": 2 },
+      "id": "gongdian",
+      "name": "记忆宫殿",
+      "icon": "🏛️",
+      "unlock": {
+        "desc": "语文 ≥ C 级,且晨读⭐已进化",
+        "cond": {
+          "level": {
+            "chinese": 3
+          },
+          "starred": "morning"
+        }
+      },
+      "effect": {
+        "kind": "adj_bonus",
+        "behavior": "morning",
+        "add": 2
+      },
       "effectLine": "晨读邻接 +2(含晨读⭐)",
       "flavorLine": "把要点放在熟悉的路线上",
       "unlockSrc": "原表 level.history=3+cond.habit=morning→收敛 chinese 3+morning starred(切片科目集无历史)"
     },
     "zhuiwen": {
-      "id": "zhuiwen", "name": "追问法", "icon": "❓",
-      "unlock": { "desc": "思考 ≥ 30,且举手发言触发 6 转", "cond": { "thinking": 30, "countersGe": { "handupPlaced": 6 } } },
-      "effect": { "kind": "adj_bonus", "behavior": "handup", "add": 1 },
+      "id": "zhuiwen",
+      "name": "追问法",
+      "icon": "❓",
+      "unlock": {
+        "desc": "思考 ≥ 30,且举手发言触发 6 转",
+        "cond": {
+          "thinking": 30,
+          "countersGe": {
+            "handupPlaced": 6
+          }
+        }
+      },
+      "effect": {
+        "kind": "adj_bonus",
+        "behavior": "handup",
+        "add": 1
+      },
       "effectLine": "举手发言邻接 +1(含发言⭐)",
       "flavorLine": "对结论多问一句为什么",
       "unlockSrc": "原表 thinking=30+countersGe.handupPlaced=6"
     },
     "zijiejeshi": {
-      "id": "zijiejeshi", "name": "自我解释", "icon": "💬",
-      "unlock": { "desc": "笔记⭐已进化,且思考 ≥ 40", "cond": { "starred": "notes", "thinking": 40 } },
-      "effect": { "kind": "adj_bonus", "behavior": "homework", "add": 1 },
+      "id": "zijiejeshi",
+      "name": "自我解释",
+      "icon": "💬",
+      "unlock": {
+        "desc": "笔记⭐已进化,且思考 ≥ 40",
+        "cond": {
+          "starred": "notes",
+          "thinking": 40
+        }
+      },
+      "effect": {
+        "kind": "adj_bonus",
+        "behavior": "homework",
+        "add": 1
+      },
       "effectLine": "按时作业邻接 +1(含作业⭐)",
       "flavorLine": "逐行问:这步为什么合法",
       "unlockSrc": "原表 cond.habit=notes+countersGe.mathThink=40→收敛 starred(notes)+thinking≥40"
     },
     "mubiao": {
-      "id": "mubiao", "name": "目标拆解", "icon": "🪜",
-      "unlock": { "desc": "连续 2 轮结算压力 ≤60,且已养成 1 个习惯", "cond": { "countersGe": { "calmStreak2": 2, "starredCount": 1 } } },
-      "effect": { "kind": "kpi_point_mult", "mult": 2 },
+      "id": "mubiao",
+      "name": "目标拆解",
+      "icon": "🪜",
+      "unlock": {
+        "desc": "连续 2 轮结算压力 ≤60,且已养成 1 个习惯",
+        "cond": {
+          "countersGe": {
+            "calmStreak2": 2,
+            "starredCount": 1
+          }
+        }
+      },
+      "effect": {
+        "kind": "kpi_point_mult",
+        "mult": 2
+      },
       "effectLine": "KPI 达标:超出积分 ×2",
       "flavorLine": "「提高英语」改成「本周背完 80 词」",
       "unlockSrc": "原表 cond.habit=timemanage+countersGe.calmStreak=2→收敛 calmStreak2(压力≤60 连续轮)+starredCount≥1"
