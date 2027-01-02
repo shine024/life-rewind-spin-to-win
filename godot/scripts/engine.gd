@@ -18,6 +18,11 @@ const WEEK_EVENT_RATE := 0.35
 const NEG_EVENT_RATE := 0.30 # 批 3：0.15→0.30（burnout/负面供给方向面；实测对 sim 负卡落盘频率无效，登记报告 §5.2，值保留）
 const MATH_SUPPLY_SHARE := 1.45 # 登记项修复组5（§5.1-A 数学单科供给份额，守恒形式）：compute_daily 内数学经验行 ×1.45、其余科目按因子缩回——当日经验总量逐位不变（一世 WEEK_SCALE 总量锚/D3 天周恒等式两侧同变换不受影响），数学相对供给加权（顶尖 req math A 590+ 的主供杠杆；动因=v13 批 3 报告 §5.1 数学 A smart/random 同质稀缺）
 const IMPULSE_UNHANDLED_STRESS := 2.0 # 登记项修复组5（§5.2 burnout 供给锚·焦虑面）：未应对冲动=焦虑滞留——settle_day 压力 +2（旧只 mood -1+negPlacedCount；现实教育立意：回避的冲动不会消失，变成压力）
+const IMPULSE_UNHANDLED_STRESS_CURVE := 1.5 # V15 D2-A：连续未应对按日放大系数（首日 2.0→次日 3.0→4.5…棘轮曲线）
+const IMPULSE_UNHANDLED_STRESS_CAP := 9.0 # V15 D2-A：滞留压力单日封顶（曲线有界）
+const NEG_LAND_BURNOUT := 1.0 # V15 D2-A：负面卡落位透支 +1/张（burnout 计数接入落位面；封顶沿既有 7 上限）
+const NEG_CLEAR_BURNOUT_RELIEF := 1.0 # V15 D2-C：清负向泄压阀——错题本/订正贴/吞噬卡每清 1 张 burnout -1（floor 0）
+const NEG_STALL_BURNOUT := 1.0 # V15 D2-C：负面滞留——本周有负向落盘未清 → 周结 burnout +1
 const PREP_MAX := 20.0
 const PREP_SPRINT_COST := 3.0
 const DRAW_FREE_PER_WEEK := 3 # V11 R11-6：每周免费定向抽取 3 次
@@ -2560,6 +2565,7 @@ func land_behaviors(state: Dictionary, rng: Callable) -> void:
 			if neg_landed >= 2:
 				continue
 			neg_landed += 1
+			state.burnout = minf(7.0, float(_or0(state.get("burnout"))) + NEG_LAND_BURNOUT) # V15 D2-A：负面落位透支计数
 		var idx = null
 		if is_neg2:
 			while ni < by_neg.size() and taken.has(by_neg[ni]):
@@ -6189,13 +6195,18 @@ func settle_day(state: Dictionary, rng: Callable) -> Dictionary:
 	# （现实立意：回避的冲动不会消失，滞留成焦虑——周线在 settle_week 接 burnout 判定）
 	var ic_end: Dictionary = state.get("impulseChoice") if state.get("impulseChoice") is Dictionary else {}
 	if not ic_end.is_empty() and ic_end.get("chosen") == null:
+		# V15 D2-A：连续未应对曲线化——首日 +2.0，此后 ×1.5/日（封顶 9；回避的冲动滚雪球）
+		state.impulseUnhandledStreak = float(_or0(state.get("impulseUnhandledStreak"))) + 1.0
+		var stress_hit: float = minf(IMPULSE_UNHANDLED_STRESS_CAP, IMPULSE_UNHANDLED_STRESS * pow(IMPULSE_UNHANDLED_STRESS_CURVE, float(int(state.impulseUnhandledStreak) - 1)))
 		state.stats.mood = clamp(r1(float(state.stats.mood) - 1.0), 0.0, 100.0)
 		summary.statDelta.mood = r1(float(_or0(summary.statDelta.get("mood"))) - 1.0)
-		state.stats.stress = clamp(r1(float(state.stats.stress) + IMPULSE_UNHANDLED_STRESS), 0.0, 100.0)
-		summary.statDelta.stress = r1(float(_or0(summary.statDelta.get("stress"))) + IMPULSE_UNHANDLED_STRESS)
+		state.stats.stress = clamp(r1(float(state.stats.stress) + stress_hit), 0.0, 100.0)
+		summary.statDelta.stress = r1(float(_or0(summary.statDelta.get("stress"))) + stress_hit)
 		state.weekAccum.negPlacedCount = float(_or0(state.weekAccum.get("negPlacedCount"))) + 1.0
 		state.weekAccum.impulseUnhandled = float(_or0(state.weekAccum.get("impulseUnhandled"))) + 1.0
-		state.roundNotes.append({"type": "impulse", "text": "⚡ 冲动压了一天（心情 -1，压力 +2）", "tone": "bad"})
+		state.roundNotes.append({"type": "impulse", "text": "⚡ 冲动压了一天（心情 -1，压力 +%s）" % str(r1(stress_hit)), "tone": "bad"})
+	else:
+		state.impulseUnhandledStreak = 0.0 # V15 D2-A：应对/无冲动日=滞留清零
 	_settle_interest_class(state, summary)
 	_observe_traits(state, events)
 	# V12 批 2 §15.2.3：昨日快照写入（明日状态格零 rng 映射输入——期待感 #6 前后日耦合）
@@ -6303,6 +6314,9 @@ func settle_week(state: Dictionary, rng: Callable) -> Array:
 	# V12 R12-1 透支暗线：压力 ≥50 或体力 ≤35 的周 +1（封顶 7）——B27 阈值照用
 	if float(state.stats.stress) >= 50.0 or float(state.stats.stamina) <= 35.0:
 		state.burnout = minf(7.0, float(_or0(state.get("burnout"))) + 1.0)
+	# V15 D2-C：负面滞留——本周有负向落盘未清（weekAccum.negPlacedCount>0）→ 周结再 +1（清除走 -1 泄压阀）
+	if float(_or0(state.weekAccum.get("negPlacedCount"))) > 0.0:
+		state.burnout = minf(7.0, float(_or0(state.get("burnout"))) + NEG_STALL_BURNOUT)
 	# V11 R11-6 周薪：V12 学期制锚=每学年第 4 周（sem1 W4，§15.8.4：6 次/世 vs V11 5-6 次同带——round 为学期内周号，
 	# round%4 会变每学期 1 次=12 次/世双倍 SP 通胀，故挂学年半判定）
 	if int(state.round) == 4 and int(_or0(state.get("unitIndex"))) % 2 == 0:
@@ -6790,6 +6804,7 @@ func remove_negative_copy(state: Dictionary, uid) -> Dictionary:
 		state.negativeTrack[copy.id] = 0.0
 		cured = src2.id
 		state.thinking = clamp(r1(float(state.thinking) + 2.0), 0.0, 100.0)
+	state.burnout = maxf(0.0, float(_or0(state.get("burnout"))) - NEG_CLEAR_BURNOUT_RELIEF) # V15 D2-C：主动清负=泄压（错题本/订正贴/吞噬卡同源）
 	return {"ok": true, "copy": copy, "cured": cured}
 
 

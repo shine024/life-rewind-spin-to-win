@@ -56,44 +56,52 @@
 > 20 世×2 策略样本结局分布：gentleRhythm 14 / judge 13 / intl 7 / sharedWall 2 / layoff 2 / radioNight 2
 > （变体名=结局 id 收录，普通本科族被变体替代所致；顶尖名校档 2 世=5091/5182 smart——2of3A 通路首个小样本信号）。闸门：verify_board_v11 57/0（含 V15 DSL 6 断言）+probe_matrix_v11 14/14。
 
-## 40 行基线记录（seed|policy|学段序列:档位|结局|lifeScore）（重生成记录⑦ 现行版，2027-01-02）
-5000|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:稳步向上,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|judge|91.0
-5000|random|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|judge|91.0
-5091|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:顶尖名校|gentleRhythm|94.0
-5091|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|judge|92.0
-5182|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:顶尖名校|gentleRhythm|94.0
-5182|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|judge|90.0
-5273|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:985/211|judge|92.0
-5273|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|gentleRhythm|87.0
-5364|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:985/211|gentleRhythm|87.0
-5364|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:国际名校|intl|87.0
-5455|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:顶尖名校|sharedWall|93.0
-5455|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:国际名校|intl|87.0
-5546|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|judge|90.0
-5546|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:体育/艺术特长,senior_y2:学段报告,senior_y3:国际名校|intl|87.0
-5637|smart|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:顶尖名校|gentleRhythm|91.0
-5637|random|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:体育/艺术特长,senior_y2:学段报告,senior_y3:985/211|judge|91.0
-5728|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:稳步向上,senior_y1:普通高中,senior_y2:学段报告,senior_y3:顶尖名校|gentleRhythm|88.0
-5728|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|gentleRhythm|87.0
-5819|smart|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:体育/艺术特长,senior_y2:学段报告,senior_y3:985/211|layoff|76.0
-5819|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:顶尖名校|radioNight|95.0
-5910|smart|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|sharedWall|89.0
-5910|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|judge|90.0
-6001|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:顶尖名校|gentleRhythm|94.0
-6001|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|gentleRhythm|89.0
-6092|smart|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:985/211|layoff|76.0
-6092|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:国际名校|intl|88.0
-6183|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:体育/艺术特长,senior_y2:学段报告,senior_y3:顶尖名校|gentleRhythm|93.0
-6183|random|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:重点本科|gentleRhythm|80.0
-6274|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:顶尖名校|radioNight|90.0
-6274|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:国际名校|intl|90.0
-6365|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|gentleRhythm|88.0
-6365|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:国际名校|intl|87.0
-6456|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:体育/艺术特长,senior_y2:学段报告,senior_y3:985/211|judge|91.0
-6456|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|judge|90.0
-6547|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:985/211|gentleRhythm|88.0
-6547|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|judge|91.0
-6638|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:985/211|judge|92.0
-6638|random|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|judge|90.0
-6729|smart|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:稳步向上,senior_y1:普通高中,senior_y2:学段报告,senior_y3:顶尖名校|gentleRhythm|90.0
-6729|random|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:国际名校|intl|89.0
+> **重生成记录⑧（本表现行版）**：2027-01-02——V15 D2-A/C 风险侧供给链（拍板 D2=A+C）：冲动未应对
+> 曲线化（IMPULSE_UNHANDLED_STRESS_CURVE 1.5/CAP 9.0——首日 +2 次日 +3 再 +4.5 棘轮，应对日清零）+
+> 负面落位透支（NEG_LAND_BURNOUT 1.0/张）+清负泄压阀（NEG_CLEAR_BURNOUT_RELIEF 1.0——错题本/订正贴/
+> 吞噬卡同源 remove_negative_copy）+负面滞留周结（NEG_STALL_BURNOUT 1.0——weekAccum.negPlacedCount>0
+> 时 burnout +1）；新常量全在常量区+注释。40 行漂移 hit=0/drift=40（来源=D2 数值面：压力/
+> burnout 曲线改写冲动滞留世与负卡落盘世的 stat 路径与判定；rng 流零改动）。
+> 闸门：verify_board_v11 63/0（含 V16 D2 风险链 6 断言：曲线+2/+3/+4.5/应对清零/落位透支/泄压 floor0/周滞留）。
+
+## 40 行基线记录（seed|policy|学段序列:档位|结局|lifeScore）（重生成记录⑧ 现行版，2027-01-02）
+5000|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:稳步向上,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|79.0
+5000|random|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:体育/艺术特长,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|78.0
+5091|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|82.0
+5091|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:体育/艺术特长,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|82.0
+5182|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|82.0
+5182|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|77.0
+5273|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|81.0
+5273|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|75.0
+5364|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:985/211|layoff|75.0
+5364|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:国际名校|burnoutTop|78.0
+5455|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|81.0
+5455|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:国际名校|burnoutTop|74.0
+5546|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|78.0
+5546|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:体育/艺术特长,senior_y2:学段报告,senior_y3:国际名校|burnoutTop|75.0
+5637|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:985/211|layoff|82.0
+5637|random|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:体育/艺术特长,senior_y2:学段报告,senior_y3:985/211|layoff|79.0
+5728|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|76.0
+5728|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|75.0
+5819|smart|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:985/211|layoff|75.0
+5819|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|83.0
+5910|smart|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|77.0
+5910|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|78.0
+6001|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|82.0
+6001|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|77.0
+6092|smart|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|80.0
+6092|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:国际名校|burnoutTop|76.0
+6183|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|80.0
+6183|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|79.0
+6274|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|80.0
+6274|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|77.0
+6365|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|76.0
+6365|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:国际名校|burnoutTop|75.0
+6456|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:985/211|layoff|80.0
+6456|random|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|78.0
+6547|smart|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|81.0
+6547|random|junior_y1:普通,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|79.0
+6638|smart|junior_y1:学段标兵,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:985/211|layoff|80.0
+6638|random|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:985/211|layoff|80.0
+6729|smart|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:普通高中,senior_y2:学段报告,senior_y3:顶尖名校|burnoutTop|84.0
+6729|random|junior_y1:稳步向上,junior_y2:学段报告,junior_y3:普通,senior_y1:文科重点高中,senior_y2:学段报告,senior_y3:国际名校|burnoutTop|77.0

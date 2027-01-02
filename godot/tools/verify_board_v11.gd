@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_v13_spin_count()
 	_v14_supply_gap()
 	_v15_tier_dsl()
+	_v16_d2_risk()
 
 	print("")
 	print("==== V11 盘面经济验收: %d PASS / %d FAIL ====" % [pass_n, fail_n])
@@ -492,3 +493,57 @@ func _v15_tier_dsl() -> void:
 	var r6: Dictionary = F.rank_by_ratio(_tier_fixture({"physics": 400.0, "biology": 400.0, "chinese": 200.0, "math": 200.0, "english": 200.0}, 65.0), F.GAOKAO_TIERS, 0.56 * full, full)
 	check(str(r6.get("tier", {}).get("id")) == "u_985", "V15 旧语义零漂移：全科 2 科 idx4（物生）→ u_985（实际 %s）" % str(r6.get("tier", {}).get("id")))
 
+
+# V15 D2-A/C：风险侧供给链验收（冲动未应对曲线化/负面落位透支/清负泄压/周滞留）
+func _v16_d2_risk() -> void:
+	var rng := func() -> float: return 0.5
+	# ① 冲动未应对曲线：连续 3 天压卡 → 压力 +2/+3/+4.5（×1.5/日）；应对后清零
+	var s := new_state()
+	var got: Array = []
+	for i in range(3):
+		s.settled = false
+		s.impulseChoice = {"evId": "libNews", "chosen": null}
+		F.settle_day(s, rng)
+		var note_txt := ""
+		for n0 in (s.get("roundNotes") if s.get("roundNotes") is Array else []):
+			if n0 is Dictionary and str(n0.get("text", "")).begins_with("⚡ 冲动压了一天"):
+				note_txt = str(n0.get("text", ""))
+		got.append(note_txt)
+		s.settled = false
+		F.next_round(s, rng)
+	check(got[0].contains("+2") and got[1].contains("+3") and got[2].contains("+4.5"),
+		"V16 D2-A 曲线 +2/+3/+4.5（%s | %s | %s）" % [got[0], got[1], got[2]])
+	# ② 应对后 streak 清零
+	s.settled = false
+	s.impulseChoice = {"evId": "libNews", "chosen": 0.0}
+	var handled: Dictionary = F.settle_day(s, rng)
+	check(float(s.get("impulseUnhandledStreak", -1.0)) == 0.0, "V16 D2-A 应对日 streak 清零（实际 %s）" % str(s.get("impulseUnhandledStreak", "?")))
+	# ③ 负面落位 → burnout +1/张：池 3 张负向 → land_behaviors 落 ≤2 → burnout ≥1
+	var s2 := new_state()
+	s2.settled = false
+	s2.burnout = 0.0
+	var neg_pool: Array = []
+	for i in range(3):
+		neg_pool.append({"uid": "neg%d" % i, "id": "roughhouse", "tier": 1.0})
+	s2.habitPool = neg_pool
+	F.land_behaviors(s2, rng)
+	check(float(s2.get("burnout", 0.0)) >= 1.0 and float(s2.get("burnout", 0.0)) <= 2.1, "V16 D2-A 负面落位透支 +1/张（burnout=%s）" % str(s2.get("burnout")))
+	# ④ 清负泄压：burnout 2 → remove_negative_copy 成功 → 1（floor 0）
+	var s3 := new_state()
+	s3.burnout = 2.0
+	var neg_uid := "negfix1"
+	s3.habitPool = [{"uid": neg_uid, "id": "roughhouse", "tier": 1.0}]
+	var rr: Dictionary = F.remove_negative_copy(s3, neg_uid)
+	check(bool(rr.get("ok")) and absf(float(s3.get("burnout", 0.0)) - 1.0) < 0.01, "V16 D2-C 清负泄压 -1（burnout=%s）" % str(s3.get("burnout")))
+	# ⑤ 泄压 floor 0：burnout 0 再清 → 仍 0
+	var s4 := new_state()
+	s4.burnout = 0.0
+	s4.habitPool = [{"uid": "negfix2", "id": "daydream", "tier": 1.0}]
+	var rr2: Dictionary = F.remove_negative_copy(s4, "negfix2")
+	check(bool(rr2.get("ok")) and float(s4.get("burnout", 0.0)) >= 0.0 and float(s4.get("burnout", 0.0)) < 0.01, "V16 D2-C 泄压 floor 0（burnout=%s）" % str(s4.get("burnout")))
+	# ⑥ 周滞留：weekAccum.negPlacedCount>0 → settle_week burnout +1
+	var s5 := new_state()
+	s5.burnout = 0.0
+	s5.weekAccum.negPlacedCount = 1.0
+	F.settle_week(s5, rng)
+	check(float(s5.get("burnout", 0.0)) >= 1.0, "V16 D2-C 周滞留 +1（burnout=%s）" % str(s5.get("burnout")))
