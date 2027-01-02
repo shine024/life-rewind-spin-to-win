@@ -29,12 +29,24 @@ func _initialize() -> void:
 	root.set_size(Vector2i(1280, 720))
 	await _shot("01_open", 8)
 	var guard := 0
-	while guard < 500 and not bool(ui.state.get("game_over", false)):
+	while guard < 3000 and not bool(ui.state.get("game_over", false)):
 		guard += 1
 		var phase := str(ui.state.get("phase", "week"))
 		var d0: int = ui.decision_count
 		var wk := _week_key()
 		if phase == "week":
+			if bool(ui.state.get("pendingTrackChoose", false)):
+				await _shot_once("09_track")
+				ui._show_track_choose()
+				await process_frame
+				var sci := _find_button("理科轨")
+				if sci != null:
+					sci.emit_signal("pressed")
+				else:
+					var fb: Button = _find_btn(ui.overlay, "文科轨")
+					if fb != null:
+						fb.emit_signal("pressed")
+				await process_frame
 			ui._on_spin()
 			await _wait_settle()
 			await _handle_method_choice_if_any()

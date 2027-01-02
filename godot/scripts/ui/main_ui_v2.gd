@@ -14,6 +14,7 @@ var rng: Callable
 var sym_data: Dictionary = {}
 var meta_data: Dictionary = {}
 var event_data: Dictionary = {}
+var exam_table: Dictionary = {}
 
 # ---- 节点引用 ----
 var top_labels := {}
@@ -40,6 +41,8 @@ func _ready() -> void:
 	meta_data = S.meta()
 	sym_data = S._sym_data
 	event_data = S._event_data
+	var Ef := FileAccess.open("res://data_v2/exams_v2.json", FileAccess.READ)
+	exam_table = JSON.parse_string(Ef.get_as_text())
 	_build_ui()
 	start_new_game(seed_val)
 
@@ -242,7 +245,7 @@ func _method_def(mid: String) -> Dictionary:
 
 var _method_cache: Dictionary = {}
 
-const SUB_NAMES := {"chinese": "语文", "math": "数学", "english": "英语", "physics": "物理"}
+const SUB_NAMES := {"chinese": "语文", "math": "数学", "english": "英语", "physics": "物理", "chemistry": "化学", "biology": "生物", "politics": "政治", "history": "历史", "geography": "地理"}
 
 func _sub_name(sub: String) -> String:
 	return SUB_NAMES.get(sub, sub)
@@ -271,7 +274,7 @@ func _refresh_board(highlight_idx := -1, gained := 0) -> void:
 			continue
 		if sid.begins_with("card_"):
 			var cid := sid.substr(5)
-			var cdef: Dictionary = ((meta_data.get("exam", {}) as Dictionary).get("cards", {}) as Dictionary).get(cid, {})
+			var cdef: Dictionary = ((event_data.get("cards", {}) as Dictionary).get(cid, {}) as Dictionary)
 			label.text = str(cdef.get("icon", "?"))
 			sub.text = str(cdef.get("name", cid))
 			sb.bg_color = Color("3b3054")
@@ -302,6 +305,9 @@ func _float_text(parent: Control, pos: Vector2, text: String, color := Color("ff
 func _on_spin() -> void:
 	if playback_active:
 		playback_skip = true
+		return
+	if bool(state.get("pendingTrackChoose", false)):
+		_show_track_choose()
 		return
 	var phase := str(state.get("phase", ""))
 	if phase == "week":
@@ -371,6 +377,10 @@ func _refresh_all_after_settle(res: Dictionary) -> void:
 	log_label.append_text("\n".join(lines) + "\n")
 
 func _after_settlement(res: Dictionary) -> void:
+	# 选科(§4.3:高二上第 1 周前三选一)
+	if bool(state.get("pendingTrackChoose", false)):
+		_show_track_choose()
+		return
 	# 方法解锁三选一佩戴(§4.2:待选池非空先弹)
 	if not (state.get("method_choice_pending", []) as Array).is_empty():
 		_show_method_choice()
@@ -385,6 +395,41 @@ func _after_settlement(res: Dictionary) -> void:
 				_show_event(ev)
 				return
 	_to_weekend_or_exam()
+
+## 选科三选一(§4.3):改阵容课程符号
+func _show_track_choose() -> void:
+	overlay.visible = true
+	for c in overlay.get_children():
+		c.queue_free()
+	var vb := VBoxContainer.new()
+	vb.position = Vector2(340, 200)
+	vb.size = Vector2(600, 320)
+	vb.add_theme_constant_override("separation", 10)
+	overlay.add_child(vb)
+	vb.add_child(_mk_label("选科(改阵容:选科科 ×2 入阵,未选科出阵)", 22, Color("ffd75e")))
+	for tid in ["science", "liberal", "mixed"]:
+		var t: Dictionary = ((meta_data.get("tracks", {}) as Dictionary).get(tid, {}) as Dictionary)
+		var b := Button.new()
+		b.text = "%s
+%s ×2 入阵;%s 出阵" % [str(t.get("name", "")), "、".join(_sub_names(t.get("add", []))), "、".join(_sub_names(t.get("remove", [])))]
+		b.add_theme_font_size_override("font_size", 15)
+		b.pressed.connect(_on_track_choose.bind(tid))
+		vb.add_child(b)
+
+func _sub_names(ids: Array) -> Array:
+	var out: Array = []
+	for i in ids:
+		out.append(_sub_name(str(i)))
+	return out
+
+func _on_track_choose(tid: String) -> void:
+	decision_count += 1
+	var r: Dictionary = EngineV2.resolve_track_choose(state, tid)
+	overlay.visible = false
+	refresh_all()
+	if bool(r.get("ok", false)):
+		log_label.append_text("
+[color=#4ade80]选科:%s(%s 入阵)[/color]" % [str(((meta_data.get("tracks", {}) as Dictionary).get(tid, {}) as Dictionary).get("name", "")), "、".join(_sub_names(r.get("subjects", [])))])
 
 ## 方法三选一佩戴弹窗(待选池 → 选 1 佩戴;槽满先卸最旧)
 func _show_method_choice() -> void:
@@ -710,7 +755,7 @@ func _show_exam_round() -> void:
 		hb.set_meta("exam_hand", true)
 		hb.add_child(_mk_label("考试牌(点牌→点空格):", 13, Color("93c5fd")))
 		for cid in hand:
-			var cdef: Dictionary = ((meta_data.get("exam", {}) as Dictionary).get("cards", {}) as Dictionary).get(str(cid), {})
+			var cdef: Dictionary = ((exam_table.get("cards", {}) as Dictionary).get(str(cid), {}) as Dictionary)
 			var b := Button.new()
 			b.text = "%s %s" % [str(cdef.get("icon", "")), str(cdef.get("name", ""))]
 			b.tooltip_text = _exam_card_fx_text(str(cid))
@@ -728,10 +773,14 @@ func _show_exam_round() -> void:
 	log_label.append_text("[color=#8b93a5]Boss:%s[/color]\n" % str(exam.get("boss", {}).get("desc", "")))
 
 func _exam_card_fx_text(cid: String) -> String:
-	var cdef: Dictionary = ((meta_data.get("exam", {}) as Dictionary).get("cards", {}) as Dictionary).get(cid, {})
+	var cdef: Dictionary = ((exam_table.get("cards", {}) as Dictionary).get(cid, {}) as Dictionary)
 	var fx: Dictionary = cdef.get("fx", {})
 	if fx.has("adjExamSubject"):
 		return "相邻考试科目 +%d" % int(fx.adjExamSubject)
+	if fx.has("adjWeakSubject"):
+		return "相邻未达标科 +%d" % int(fx.adjWeakSubject)
+	if fx.has("clearCell"):
+		return "清除 1 格(体力 +3)"
 	if fx.has("retriggerTopCell"):
 		return "选 1 个已结算考试科格,重触发一次"
 	if fx.has("adjExamSubjectMult"):
