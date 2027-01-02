@@ -91,6 +91,7 @@ func reset_ui_flags() -> void:
 	ui_flags.mindcard_pick = false
 	ui_flags.sticker_pick = false
 	ui_flags.draw_replace = false
+	ui_flags.aim_pick = false # V15 D4-B：定向落位选格模式随场景复位
 	ui_flags.choice_pending = null
 
 

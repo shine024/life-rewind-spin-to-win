@@ -34,6 +34,7 @@ func _initialize() -> void:
 	_v14_supply_gap()
 	_v15_tier_dsl()
 	_v16_d2_risk()
+	_v17_d4b_aim()
 
 	print("")
 	print("==== V11 盘面经济验收: %d PASS / %d FAIL ====" % [pass_n, fail_n])
@@ -547,3 +548,86 @@ func _v16_d2_risk() -> void:
 	s5.weekAccum.negPlacedCount = 1.0
 	F.settle_week(s5, rng)
 	check(float(s5.get("burnout", 0.0)) >= 1.0, "V16 D2-C 周滞留 +1（burnout=%s）" % str(s5.get("burnout")))
+
+
+# V15 D4-B：定向落位验收（每周 1 次玩家指定落格；验收口径=指定成功率 100%）+惯性卡改位 2→3
+## 空行为格制造（周回收后的盘面形态；fresh 盘 behavior 格全被系统副本占位）
+func _mk_empty(s: Dictionary, idx: int) -> void:
+	s.board[idx] = {"kind": "behavior", "bclass": "long", "content": null, "replacedBy": null, "behavior": null}
+
+
+# V15 D4-B：定向落位验收（每周 1 次玩家指定落格；验收口径=指定成功率 100%）+惯性卡改位 2→3
+func _v17_d4b_aim() -> void:
+	var rng := func() -> float: return 0.5
+	var all_hit := true
+	for i in range(20):
+		var s := new_state()
+		s.settled = false
+		var uid := "aim%d" % i
+		s.habitPool = [{"uid": uid, "id": "listen", "tier": 1.0}]
+		var target := 3 + (i % 20)
+		_mk_empty(s, target)
+		var r0: Dictionary = F.set_aim_place(s, uid, target)
+		if not bool(r0.get("ok")):
+			all_hit = false
+			check(false, "V17① set_aim_place 拒绝（i=%d %s）" % [i, str(r0)])
+			break
+		F.land_behaviors(s, rng)
+		var b = s.board[target].get("behavior")
+		if b == null or str(b.uid) != uid or bool(s.get("aimPlaceUsedWeek")) != true:
+			all_hit = false
+			check(false, "V17① 落格未命中（i=%d）" % i)
+			break
+	check(all_hit, "V17 D4-B 指定落格成功率 20/20=100%（uid 精确命中+周 flag 置位）")
+	var s2 := new_state()
+	s2.settled = false
+	s2.habitPool = [{"uid": "aimA", "id": "listen", "tier": 1.0}]
+	_mk_empty(s2, 5)
+	var r1: Dictionary = F.set_aim_place(s2, "aimA", 5)
+	check(bool(r1.get("ok")), "V17 D4-B 首次指定放行（前置；%s）" % str(r1))
+	F.land_behaviors(s2, rng)
+	_mk_empty(s2, 7)
+	var r2: Dictionary = F.set_aim_place(s2, "aimA", 7)
+	check(not bool(r2.get("ok")) and str(r2.get("error", "")).contains("每周"), "V17 D4-B 每周 1 次上限（%s）" % str(r2.get("error", "")))
+	var s3 := new_state()
+	s3.settled = false
+	s3.habitPool = [{"uid": "aimB", "id": "listen", "tier": 1.0}]
+	var occ := -1
+	for i2 in range(25):
+		if s3.board[i2].get("behavior") != null:
+			occ = i2
+			break
+	var r3: Dictionary = F.set_aim_place(s3, "aimB", occ)
+	check(not bool(r3.get("ok")) and str(r3.get("error", "")).contains("空的行为格"), "V17 D4-B 占用格拒绝（%s）" % str(r3.get("error", "")))
+	var s4 := new_state()
+	s4.settled = false
+	s4.habitPool = [{"uid": "aimC", "id": "listen", "tier": 1.0}]
+	_mk_empty(s4, 4)
+	var r4: Dictionary = F.set_aim_place(s4, "aimC", 4)
+	check(bool(r4.get("ok")), "V17 D4-B 首次指定放行（前置；%s）" % str(r4))
+	F.land_behaviors(s4, rng)
+	check(bool(s4.get("aimPlaceUsedWeek", false)), "V17 D4-B 落盘置位（前置）")
+	F.settle_week(s4, rng)
+	check(not bool(s4.get("aimPlaceUsedWeek", true)), "V17 D4-B 翻周重置（周 flag 回 false）")
+	var s5 := new_state()
+	s5.settled = false
+	s5.habitPool = [{"uid": "aimD", "id": "listen", "tier": 1.0}, {"uid": "p1", "id": "homework", "tier": 1.0}, {"uid": "p2", "id": "notes", "tier": 1.0}]
+	var tgt := 9
+	_mk_empty(s5, tgt)
+	F.set_aim_place(s5, "aimD", tgt)
+	F.land_behaviors(s5, rng)
+	var dup := 0
+	for i4 in range(25):
+		var bb = s5.board[i4].get("behavior")
+		if bb != null and str(bb.uid) == "aimD":
+			dup += 1
+	check(dup == 1 and str(s5.board[tgt].get("behavior", {}).get("uid", "")) == "aimD", "V17 D4-B 定向卡唯一落位（dup=%d）" % dup)
+	var s6 := new_state()
+	s6.absorbMovesThisDay = 2.0
+	s6.board[0] = {"kind": "blank", "content": null, "behavior": null, "absorb": {"id": "listen"}, "replacedBy": null}
+	s6.board[1] = {"kind": "blank", "content": null, "behavior": null, "absorb": null, "replacedBy": null}
+	var r6: Dictionary = F.move_absorb_card(s6, 0, 1)
+	check(bool(r6.get("ok")), "V17 D4-B 改位第 3 次放行（2→3；%s）" % str(r6.get("error", "")))
+	s6.absorbMovesThisDay = 3.0
+	var r7: Dictionary = F.move_absorb_card(s6, 1, 0)
+	check(not bool(r7.get("ok")), "V17 D4-B 改位第 4 次拒绝")
