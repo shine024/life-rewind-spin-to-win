@@ -43,6 +43,7 @@ func _initialize() -> void:
 	await _t9_back_to_title()
 	await _t10_keyboard()
 	await _t11_certificate()
+	await _t12_gallery_reachable()
 
 	_restore()
 	if fails.is_empty():
@@ -784,3 +785,45 @@ func _t10_keyboard() -> void:
 		fails.append("10 键盘回归：取消确认及查看各层不应改写 run/meta")
 	t.free()
 	await process_frame
+
+
+# ============ V15 D3-C（评审 1.5-k）：图鉴收敛 ============
+## 32 格=真实可达池（13 基础+18 变体+1 终局，全部输入面在当前内容表可解析=无死格）；
+## cond 全量非空且无「心态崩」类歧义表述；变体 skill/chain+choice/trait/value 逐一查表；
+## 右下角底栏提示留右余量（1020→1002 贴边截断修）
+func _t12_gallery_reachable() -> void:
+	var F = G.F
+	var total: int = F.ENDINGS.size()
+	if total != 32:
+		fails.append("12 图鉴收敛：ENDINGS 库应 13 基础+18 变体+1 终局=32，实际 %d" % total)
+	for id in F.ENDINGS:
+		if str(F.ENDINGS[id].get("cond", "")).is_empty():
+			fails.append("12 图鉴收敛：%s cond 空（未达成卡将无可读条件）" % str(id))
+		if str(F.ENDINGS[id].get("cond", "")).contains("心态崩"):
+			fails.append("12 图鉴收敛：%s cond 含歧义表述「心态崩」" % str(id))
+	# 变体输入面存活（真实可达池前提）：任何一项查不到表=死格→须从图鉴移除或修内容
+	var valid_choice_ids := {}
+	for step_id in F.CHAIN_EVENTS:
+		var step: Dictionary = F.CHAIN_EVENTS[step_id]
+		for key in ["choices", "options"]:
+			var arr: Array = step.get(key) if step.get(key) is Array else []
+			for o in arr:
+				if o is Dictionary and o.has("id"):
+					valid_choice_ids[str(o.id)] = true
+	var n_variant := 0
+	for vid in F.ENDING_VARIANTS:
+		n_variant += 1
+		var w: Dictionary = F.ENDING_VARIANTS[vid].get("when", {})
+		if w.has("skill") and not F.INTEREST_CLASSES.has(str(w.skill)):
+			fails.append("12 图鉴收敛：变体 %s skill「%s」不在兴趣班表（死格）" % [str(vid), str(w.skill)])
+		if w.has("chain"):
+			if not F.EVENT_CHAINS.has(str(w.chain)):
+				fails.append("12 图鉴收敛：变体 %s chain「%s」不在事件链表（死格）" % [str(vid), str(w.chain)])
+			elif not valid_choice_ids.has(str(w.get("choice", ""))):
+				fails.append("12 图鉴收敛：变体 %s choice「%s」不在链选项集（死格）" % [str(vid), str(w.get("choice", ""))])
+		if w.has("trait") and not F.HIDDEN_TRAITS.has(str(w.trait)):
+			fails.append("12 图鉴收敛：变体 %s trait「%s」不在隐藏特质表（死格）" % [str(vid), str(w.trait)])
+		if w.has("value") and not ["achievement", "freedom", "connection"].has(str(w.value)):
+			fails.append("12 图鉴收敛：变体 %s value「%s」不在价值观键集（死格）" % [str(vid), str(w.value)])
+	if n_variant != 18:
+		fails.append("12 图鉴收敛：变体应 18 条，实际 %d" % n_variant)
