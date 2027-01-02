@@ -7625,12 +7625,20 @@ func tier_req_met(state: Dictionary, tier: Dictionary, know_idx: Dictionary) -> 
 		if not ok:
 			return false
 	if req.get("subjectsCount") is Dictionary:
+		# V15 D1-B：可选 of 科目域（缺省=全科 SUBJECT_IDS 原语义零漂移）——「核心 3 科中 2 科达 A」表达
+		var scope: Array = req.subjectsCount.get("of") if req.subjectsCount.get("of") is Array else SUBJECT_IDS
 		var n := 0
-		for s in SUBJECT_IDS:
+		for s in scope:
 			if _or0(know_idx.get(s)) >= _or0(req.subjectsCount.get("levelIdx")):
 				n += 1
 		if n < _or0(req.subjectsCount.get("count", 1.0)):
 			return false
+	# V15 D1-B：原始经验门（A 门拆档 550/650/750——know_idx 只有整数档，档间深度用 state.exp 直读；
+	# 溢出转化后 exp 可超 S 线 730，750 档可达）
+	if req.get("subjectsExp") is Array:
+		for r in req.subjectsExp:
+			if float(state.exp.get(str(r.get("subject")), 0.0)) < float(r.get("min", 0.0)):
+				return false
 	if req.get("thinking") != null and float(state.thinking) < float(req.thinking):
 		return false
 	if req.get("stats") is Dictionary:

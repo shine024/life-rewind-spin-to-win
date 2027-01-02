@@ -240,22 +240,79 @@
       "desc": "思考 +5，SP +10%"
     },
     {
+      "id": "u_peak",
+      "name": "巅峰名校·全国榜",
+      "minRatio": 0.78,
+      "req": {
+        "subjectsCount": {
+          "count": 2,
+          "levelIdx": 5,
+          "of": [
+            "chinese",
+            "math",
+            "english"
+          ]
+        },
+        "subjectsExp": [
+          {
+            "subject": "math",
+            "min": 750
+          }
+        ],
+        "thinking": 65
+      },
+      "rank": 6,
+      "icon": "🌟",
+      "bonus": {
+        "global": 1.2
+      },
+      "desc": "全局 +20%——数学巅峰 750 + 双 A"
+    },
+    {
+      "id": "u_qh",
+      "name": "顶尖名校·清北线",
+      "minRatio": 0.72,
+      "req": {
+        "subjectsCount": {
+          "count": 2,
+          "levelIdx": 5,
+          "of": [
+            "chinese",
+            "math",
+            "english"
+          ]
+        },
+        "subjectsExp": [
+          {
+            "subject": "math",
+            "min": 650
+          }
+        ],
+        "thinking": 60
+      },
+      "rank": 5,
+      "icon": "👑",
+      "bonus": {
+        "global": 1.15
+      },
+      "desc": "全局 +15%——数学深研 650 + 双 A"
+    },
+    {
       "id": "u_top",
       "rank": 4,
       "name": "顶尖名校",
       "icon": "👑",
       "minRatio": 0.65,
       "req": {
-        "subjects": [
-          {
-            "subject": "math",
-            "levelIdx": 5
-          },
-          {
-            "subject": "english",
-            "levelIdx": 5
-          }
-        ],
+        "subjectsCount": {
+          "count": 2,
+          "levelIdx": 5,
+          "of": [
+            "chinese",
+            "math",
+            "english"
+          ]
+        },
         "thinking": 60
       },
       "bonus": {

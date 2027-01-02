@@ -33,9 +33,16 @@ func _initialize() -> void:
 		var academics: Array = []
 		var life_scores: Array = []
 		var habits_n: Array = []
+		var two_a := 0
+		var top_family := 0
 		for i in range(runs):
 			var r: Dictionary = par.play_life(5000 + (offset + i) * 91, pol)
 			retained_total += float(r.retainedTotal)
+			if bool(r.get("twoCoreA", false)):
+				two_a += 1
+			var uni_name := str(r.get("ending", {}).get("uniName", "")) if r.get("ending") is Dictionary else ""
+			if uni_name in ["顶尖名校", "顶尖名校·清北线", "巅峰名校·全国榜"]:
+				top_family += 1 # V15 D1-B 顶尖合并=u_top+u_qh+u_peak
 			if r.ending != null and not r.ending.is_empty():
 				var e: Dictionary = r.ending
 				endings[e.name] = int(endings.get(e.name, 0)) + 1
@@ -56,4 +63,5 @@ func _initialize() -> void:
 		print("结局分布: %s" % str(endings))
 		print("大学档: %s" % str(uni))
 		print("人均留级: %.2f | 学力 avg=%s | lifeScore avg=%s | 习惯 avg=%s" % [retained_total / max(1.0, runs), avg.call(academics), avg.call(life_scores), avg.call(habits_n)])
+		print("双A局: %d/%d (%.2f%%) | 顶尖合并: %d/%d (%.2f%%)" % [two_a, runs, 100.0 * float(two_a) / max(1.0, float(runs)), top_family, runs, 100.0 * float(top_family) / max(1.0, float(runs))]) # V15 D1 验收指标（§3.6 2000×2 合并复测口径）
 	quit(0)
