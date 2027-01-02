@@ -19,7 +19,7 @@
       "id": "junior_y1s1",
       "name": "初一上",
       "weeks": 5,
-      "kpi": 20,
+      "kpi": 45,
       "exam": {
         "month": null,
         "final": {
@@ -43,7 +43,7 @@
       "id": "junior_y1s2",
       "name": "初一下",
       "weeks": 5,
-      "kpi": 25,
+      "kpi": 55,
       "exam": {
         "month": {
           "rounds": 1,
@@ -75,7 +75,7 @@
       "id": "junior_y2s1",
       "name": "初二上",
       "weeks": 6,
-      "kpi": 30,
+      "kpi": 70,
       "exam": {
         "month": {
           "rounds": 1,
@@ -111,7 +111,7 @@
       "id": "junior_y2s2",
       "name": "初二下",
       "weeks": 6,
-      "kpi": 35,
+      "kpi": 80,
       "exam": {
         "month": {
           "rounds": 1,
@@ -145,7 +145,7 @@
       "id": "junior_y3s1",
       "name": "初三上",
       "weeks": 7,
-      "kpi": 45,
+      "kpi": 90,
       "exam": {
         "month": {
           "rounds": 1,
@@ -182,7 +182,7 @@
       "id": "junior_y3s2",
       "name": "初三下",
       "weeks": 7,
-      "kpi": 55,
+      "kpi": 105,
       "exam": {
         "month": {
           "rounds": 1,
@@ -215,7 +215,7 @@
       "id": "senior_y1s1",
       "name": "高一上",
       "weeks": 8,
-      "kpi": 70,
+      "kpi": 120,
       "exam": {
         "month": {
           "rounds": 1,
@@ -256,7 +256,7 @@
       "id": "senior_y1s2",
       "name": "高一下",
       "weeks": 8,
-      "kpi": 80,
+      "kpi": 135,
       "exam": {
         "month": {
           "rounds": 1,
@@ -292,7 +292,7 @@
       "id": "senior_y2s1",
       "name": "高二上",
       "weeks": 9,
-      "kpi": 100,
+      "kpi": 150,
       "exam": {
         "month": {
           "rounds": 1,
@@ -328,7 +328,7 @@
       "id": "senior_y2s2",
       "name": "高二下",
       "weeks": 9,
-      "kpi": 120,
+      "kpi": 170,
       "exam": {
         "month": null,
         "final": {
@@ -357,7 +357,7 @@
       "id": "senior_y3s1",
       "name": "高三上",
       "weeks": 10,
-      "kpi": 150,
+      "kpi": 190,
       "exam": {
         "month": null,
         "final": {
@@ -386,7 +386,7 @@
       "id": "senior_y3s2",
       "name": "高三下",
       "weeks": 10,
-      "kpi": 200,
+      "kpi": 210,
       "exam": {
         "month": null,
         "gaokao": {
@@ -447,7 +447,7 @@
   "thresholds": {
     "tiredStamina": 20,
     "aversionMood": 20,
-    "crashStress": 80,
+    "crashStress": 85,
     "crashRecoverStress": 50,
     "crashCap": 3,
     "stressPerKpiMiss": 5,
@@ -466,7 +466,7 @@
   "weekend_gate": {
     "general": {
       "stats": {
-        "stress": -3,
+        "stress": -5,
         "stamina": 3,
         "mood": 2
       }

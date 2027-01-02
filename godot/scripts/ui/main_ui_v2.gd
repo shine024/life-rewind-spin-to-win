@@ -981,29 +981,112 @@ func _on_board_click(idx: int) -> void:
 
 # ============ 结局/切片完 ============
 func _show_game_over() -> void:
+	var reason := str(state.get("game_over_reason", ""))
+	var ending_id := EngineV2.judge_ending(state)
+	var vm := EngineV2.apply_ending_meta(state, ending_id)
+	var ed: Dictionary = _ending_def(ending_id)
 	overlay.visible = true
 	for c in overlay.get_children():
 		c.queue_free()
 	var vb := VBoxContainer.new()
-	vb.position = Vector2(400, 240)
-	vb.size = Vector2(480, 240)
-	vb.add_theme_constant_override("separation", 12)
+	vb.position = Vector2(200, 24)
+	vb.size = Vector2(880, 672)
+	vb.add_theme_constant_override("separation", 8)
 	overlay.add_child(vb)
-	var reason := str(state.get("game_over_reason", ""))
-	vb.add_child(_mk_label("崩溃 ×3:肄业线" if reason == "burnout" else "切片完成(3 学期)", 28, Color("ffd75e")))
+	vb.add_child(_mk_label("判官复盘 · %s %s" % [str(ed.get("icon", "")), str(ed.get("name", ending_id))], 26, Color("ffd75e")))
+	vb.add_child(_mk_label(str(ed.get("text", "")).replace("\n", " "), 13, Color("c8cdd8")))
+	# 两账总览
 	var cnt: Dictionary = state.get("counters", {})
-	vb.add_child(_mk_label("周 %d · 积分 %d · 月考过 %d 败 %d · 期末过 %d 败 %d · 留级 %d · 进化 %d · 固化 %d" % [
-		int(cnt.get("weeksPlayed", 0)), int(state.get("points", 0)),
+	var grade_sum := 0
+	var lv_table: Array = EngineV2.level_exp_table()
+	for sub in (state.get("knowledge", {}) as Dictionary).keys():
+		var sexp := int(state.knowledge[sub])
+		for i in lv_table.size():
+			if sexp >= int(lv_table[i]):
+				grade_sum = maxi(grade_sum, 0) if false else grade_sum
+		var slv := 0
+		for i in lv_table.size():
+			if sexp >= int(lv_table[i]):
+				slv = i
+		grade_sum += slv
+	var hell := int(vm.get("hellLevel", 0))
+	vb.add_child(_mk_label("学力账:总评 %d/54 · 身心账:崩溃 %d 固化 %d · 终值 体%d 心%d 压%d" % [grade_sum, int(cnt.get("crashCount", 0)), int(cnt.get("solidCount", 0)), int(state.stats.get("stamina", 0)), int(state.stats.get("mood", 0)), int(state.stats.get("stress", 0))], 14, Color("e8eaf0")))
+	vb.add_child(_mk_label("周 %d · 留级 %d · 进化 %d · 月考 %d/%d · 期末 %d/%d · 中考复 %d · 高考复 %d" % [
+		int(cnt.get("weeksPlayed", 0)), int(cnt.get("retakes", 0)), int(cnt.get("evolveCount", 0)),
 		int(cnt.get("examPassMonth", 0)), int(cnt.get("examFailMonth", 0)),
 		int(cnt.get("examPassFinal", 0)), int(cnt.get("examFailFinal", 0)),
-		int(cnt.get("retakes", 0)), int(cnt.get("morningPlaced", 0)) * 0 + _evo_count(), _solid_count(),
-	], 15, Color("e8eaf0")))
+		int(cnt.get("zhongkaoRetakes", 0)), int(cnt.get("gaokaoRetakes", 0))], 13, Color("9aa2b1")))
+	# 习惯清单(D-13)
+	var star_line := "习惯:"
+	for sid0 in state.get("starred", []):
+		star_line += str(EngineV2.sym(str(sid0)).get("name", sid0)) + " "
+	if (state.get("starred", []) as Array).is_empty():
+		star_line += "(无)"
+	vb.add_child(_mk_label(star_line, 13, Color("93c5fd")))
+	# 来世建议(两账短板)
+	var advice := "来世建议:"
+	if grade_sum < 30:
+		advice += "学力不足——多囤课程符号,考试前留 2 周备考;"
+	if int(cnt.get("crashCount", 0)) >= 1:
+		advice += "透支过——压力 >50 就去周末选一般时间;"
+	if (state.get("starred", []) as Array).size() < 3:
+		advice += "习惯太少——行为符号放在课程旁养 3 转;"
+	if advice == "来世建议:":
+		advice += "两账俱佳,十八层等你。" if hell >= 18 else "两账俱佳,下一世更难。"
+	vb.add_child(_mk_label(advice, 13, Color("93c5fd")))
+	# 图鉴/十八层进度
+	vb.add_child(_mk_label("图鉴 %d/13 结局 · 十八层 第 %d 层(KPI ×%d%%)" % [(vm.get("endings_seen", {}) as Dictionary).size(), hell, 100 + 20 * hell], 14, Color("ffd75e")))
+	var unlocked: Dictionary = vm.get("archives", {})
+	var arch_line := "开局档案:"
+	for aid in ["scholar_home", "sports_family", "system_legacy"]:
+		if bool(unlocked.get(str(aid), false)):
+			arch_line += str(EngineV2.archive_defs().get(str(aid), {}).get("name", aid)) + " "
+	vb.add_child(_mk_label(arch_line, 13, Color("4ade80") if (unlocked as Dictionary).size() > 0 else Color("6b7280")))
 	var restart := Button.new()
-	restart.text = "再来一局(新 seed)"
+	restart.text = "再来一局(选开局档案)"
+	restart.add_theme_font_size_override("font_size", 18)
 	restart.pressed.connect(func():
 		overlay.visible = false
-		start_new_game(seed_val + 7))
+		_show_archive_pick(vm))
 	vb.add_child(restart)
+
+func _ending_def(eid: String) -> Dictionary:
+	if _ending_cache.is_empty():
+		var f := FileAccess.open("res://data/endings.json", FileAccess.READ)
+		_ending_cache = JSON.parse_string(f.get_as_text())
+	return ((_ending_cache.get("endings", {}) as Dictionary).get(eid, {}) as Dictionary)
+
+var _ending_cache: Dictionary = {}
+
+## 开局档案三选一(已解锁的亮起)
+func _show_archive_pick(vm: Dictionary) -> void:
+	overlay.visible = true
+	for c in overlay.get_children():
+		c.queue_free()
+	var vb := VBoxContainer.new()
+	vb.position = Vector2(340, 220)
+	vb.size = Vector2(600, 300)
+	vb.add_theme_constant_override("separation", 10)
+	overlay.add_child(vb)
+	vb.add_child(_mk_label("开局档案(结局解锁)", 22, Color("ffd75e")))
+	var unlocked: Dictionary = vm.get("archives", {})
+	for aid in ["none", "scholar_home", "sports_family", "system_legacy"]:
+		var a: Dictionary = EngineV2.archive_defs().get(str(aid), {})
+		var is_unlocked := str(aid) == "none" or bool(unlocked.get(str(aid), false))
+		var b := Button.new()
+		b.text = "%s %s
+%s" % [str(a.get("icon", "")), str(a.get("name", "")), str(a.get("desc", ""))]
+		b.disabled = not is_unlocked
+		b.add_theme_font_size_override("font_size", 15)
+		b.pressed.connect(_on_archive_pick.bind(str(aid)))
+		vb.add_child(b)
+
+func _on_archive_pick(aid: String) -> void:
+	overlay.visible = false
+	start_new_game(seed_val + 13)
+	state = EngineV2.start_with_archive(aid)
+	EngineV2.shuffle_board(state, rng)
+	refresh_all()
 
 func _evo_count() -> int:
 	var n := 0

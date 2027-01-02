@@ -35,6 +35,133 @@ static func _read_json(path: String) -> Dictionary:
 	f.close()
 	return parsed if parsed is Dictionary else {}
 
+## ============ V16-4 跨周目档案(user://godot-v2.meta.json;旧档零接触) ============
+static func load_v2meta() -> Dictionary:
+	var path := "user://godot-v2.meta.json"
+	if not FileAccess.file_exists(path):
+		return {"endings_seen": {}, "archives": {}, "hellLevel": 0, "gaokaoPassCount": 0, "livesPlayed": 0}
+	var f := FileAccess.open(path, FileAccess.READ)
+	var d: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	return d if d is Dictionary else {"endings_seen": {}, "archives": {}, "hellLevel": 0, "gaokaoPassCount": 0, "livesPlayed": 0}
+
+static func save_v2meta(meta: Dictionary) -> void:
+	var f := FileAccess.open("user://godot-v2.meta.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(meta, "  "))
+	f.close()
+
+## 结局推导(1.3 两本账;13 结局沿 endings.json 文案;优先级从上到下)
+static func judge_ending(state: Dictionary) -> String:
+	_load_all()
+	var cnt: Dictionary = state.get("counters", {})
+	var knowledge: Dictionary = state.get("knowledge", {})
+	var lv_table := level_exp_table()
+	var grade_sum := 0
+	for sub in knowledge.keys():
+		var sexp := int(knowledge[sub])
+		var slv := 0
+		for i in lv_table.size():
+			if sexp >= int(lv_table[i]):
+				slv = i
+		grade_sum += slv
+	var crashed := int(cnt.get("crashCount", 0))
+	var gaokao_pass := int(cnt.get("gaokaoPass", 0)) >= 1
+	var star_n := (state.get("starred", []) as Array).size()
+	var solid_n := int(cnt.get("solidCount", 0))
+	var retakes := int(cnt.get("retakes", 0)) + int(cnt.get("zhongkaoRetakes", 0)) + int(cnt.get("gaokaoRetakes", 0))
+	var rc := 0
+	for sid in state.get("roster", []):
+		if str(sym(str(sid)).get("type", "")) == "recover":
+			rc += 1
+	# 硬线:透支/肄业
+	if bool(state.get("game_over", false)) and str(state.get("game_over_reason", "")) == "burnout":
+		return "burnoutTop" if grade_sum >= 44 else "burnoutDead"
+	if bool(state.get("game_over", false)) and str(state.get("game_over_reason", "")) == "dropout":
+		return "relapse"
+	if solid_n >= 3 or retakes >= 4:
+		return "relapse"
+	if not gaokao_pass:
+		return "zhuanke" if grade_sum >= 10 else "relapse"
+	var v2meta := load_v2meta()
+	if int(v2meta.get("gaokaoPassCount", 0)) >= 2 and grade_sum >= 36:
+		return "judge"
+	if grade_sum >= 44:
+		return "perfect" if crashed == 0 and star_n >= 5 else "burnoutTop"
+	if grade_sum >= 36:
+		if retakes >= 1:
+			return "comeback"
+		if crashed >= 1:
+			return "layoff"
+		if int(state.get("knowledge", {}).get("english", 0)) >= int(lv_table[3]) and rc >= 3:
+			return "intl"
+		return "ordinary"
+	if grade_sum >= 28:
+		if crashed >= 1:
+			return "layoff"
+		if rc >= 4 and int(state.get("stats", {}).get("stamina", 0)) >= 70:
+			return "specialty"
+		return "balanced"
+	if grade_sum >= 18 and crashed == 0 and star_n >= 4:
+		return "smallJoy"
+	return "ordinary" if grade_sum >= 12 else "zhuanke"
+
+## 结局入档(图鉴/解锁/十八层/判官累计)
+static func apply_ending_meta(state: Dictionary, ending_id: String) -> Dictionary:
+	var vm := load_v2meta()
+	var seen: Dictionary = vm.get("endings_seen", {})
+	seen[ending_id] = int(seen.get(ending_id, 0)) + 1
+	vm.endings_seen = seen
+	vm.livesPlayed = int(vm.get("livesPlayed", 0)) + 1
+	var cnt: Dictionary = state.get("counters", {})
+	var gk := int(cnt.get("gaokaoPass", 0))
+	if gk >= 1:
+		vm.gaokaoPassCount = int(vm.get("gaokaoPassCount", 0)) + 1
+		vm.hellLevel = mini(int(vm.get("hellLevel", 0)) + 1, 18)
+	var unlock_map := {"judge": "scholar_home", "specialty": "sports_family", "ordinary": "system_legacy"}
+	var archives: Dictionary = vm.get("archives", {})
+	if unlock_map.has(ending_id):
+		archives[str(unlock_map[ending_id])] = true
+	vm.archives = archives
+	save_v2meta(vm)
+	return vm
+
+## 开局档案(§4.5 首版 3)
+static func archive_defs() -> Dictionary:
+	return {
+		"none": {"id": "none", "name": "无档案", "icon": "🪶", "desc": "白纸开局"},
+		"scholar_home": {"id": "scholar_home", "name": "书香门第", "icon": "📚", "desc": "语文课 +2 格;思考 +10", "cost": {}},
+		"sports_family": {"id": "sports_family", "name": "体育世家", "icon": "⚽", "desc": "体育课 +2 格;体力 70 起", "cost": {}},
+		"system_legacy": {"id": "system_legacy", "name": "系统旧版", "icon": "💾", "desc": "积分 +50;考试牌 +2", "cost": {}}
+	}
+
+static func start_with_archive(archive_id: String) -> Dictionary:
+	var st := new_state()
+	var defs := archive_defs()
+	var a: Dictionary = defs.get(str(archive_id), {})
+	match str(archive_id):
+		"scholar_home":
+			for i in 2:
+				st.roster.append("chinese")
+			st.think = int(st.think) + 10
+		"sports_family":
+			for i in 2:
+				st.roster.append("pe")
+			st.stats.stamina = 70
+		"system_legacy":
+			st.points = int(st.points) + 50
+			st.exam_cards = int(st.exam_cards) + 2
+	return st
+
+## 十八层(D-12):KPI×(100+20L)/100 整数 + 层修正
+static func hell_mod(state: Dictionary, key: String) -> int:
+	var vm := load_v2meta()
+	var lvl := int(vm.get("hellLevel", 0))
+	if lvl <= 0:
+		return 0
+	var cycle := (lvl - 1) % 8
+	var mods := {"crashStressDown": 1, "eventRateUp": 1, "shopPriceUp": 1, "stressPerMissUp": 1, "recoverWeak": 1, "adjDown": 1, "examTargetUp": 1, "pointsTax": 1}
+	return int(mods.get(key, 0)) if lvl > cycle + 1 else 0
+
 ## 旧 knowledge.json 等级线(只读转换数据源,§0.4 允许)
 static func level_exp_table() -> Array:
 	var f := FileAccess.open("res://data/knowledge.json", FileAccess.READ)
@@ -154,7 +281,13 @@ static func semester_def(state: Dictionary) -> Dictionary:
 	return (meta().get("semesters", {}).get(str(ids[idx]), {}) as Dictionary)
 
 static func kpi_of(state: Dictionary) -> int:
-	return int(semester_def(state).get("kpi", 0))
+	var base := int(semester_def(state).get("kpi", 0))
+	# 十八层(D-12):KPI×(100+20L)/100,整数
+	var vm := load_v2meta()
+	var lvl := int(vm.get("hellLevel", 0))
+	if lvl > 0:
+		base = base * (100 + 20 * lvl) / 100
+	return base
 
 static func clamp_stat(v: int) -> int:
 	return clampi(v, 0, 100)
@@ -1571,6 +1704,8 @@ static func _finish_exam(state: Dictionary) -> void:
 			cnt.examPassFinal = int(cnt.get("examPassFinal", 0)) + 1
 		else:
 			cnt.examFailFinal = int(cnt.get("examFailFinal", 0)) + 1
+	if str(exam.get("type", "")) == "gaokao" and passed:
+		cnt.gaokaoPass = int(cnt.get("gaokaoPass", 0)) + 1
 	state.phase = "exam_result"
 
 ## 考完:过→考后精简周末屏;期末不过→留级重读;中考/高考不过→复读学年,复读再败→肄业线(D-11);月考不过→压力 +5

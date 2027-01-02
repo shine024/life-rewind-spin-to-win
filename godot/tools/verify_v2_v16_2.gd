@@ -48,8 +48,9 @@ func _initialize() -> void:
 		weeks_sum += int(sd.get("weeks", 0))
 	eq(n, 12, "①学期数=12")
 	eq(weeks_sum, 90, "①总周转=90(D-01)")
-	eq(int(kpis[0]), 20, "①KPI 首=20")
-	eq(int(kpis[11]), 200, "①KPI 末=200")
+	# V16-4:前段沿用 V16-1 校准 45,末段爬坡 210(§2.7 sim 校准可改表,登记)
+	eq(int(kpis[0]), 45, "①KPI 首=45(V16-1 校准)")
+	eq(int(kpis[11]), 210, "①KPI 末=210")
 	ok(int(kpis[11]) > int(kpis[0]), "①KPI 爬坡")
 	# 月考 8 场(第 2..9 学期)
 	var month_n := 0
