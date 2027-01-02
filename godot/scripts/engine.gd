@@ -297,7 +297,7 @@ const EXAM_COST := { # §15.11.5 行为消耗表（体力=真实 stats；逻辑/
 	"skip": {"stamina": 1.0, "logic": 0.0, "knowledge": 0.0},
 	"nervous": {"stamina": 0.0, "logic": 0.0, "knowledge": 0.0},
 }
-const ABSORB_MOVES_PER_DAY := 2 # §15.2.4A 惯性卡改位 ≤2 次/天（可选微调）
+const ABSORB_MOVES_PER_DAY := 3 # §15.2.4A 惯性卡改位 ≤3 次/天（V15 D4-B 拍板：2→3；可选微调）
 
 # ============ 内嵌基础定义（engine.js 字面量表） ============
 const PLAY_SYMBOLS := {
@@ -2555,10 +2555,31 @@ func land_behaviors(state: Dictionary, rng: Callable) -> void:
 			return int(adj[b]) < int(adj[a])
 		return float(keys[a]) < float(keys[b]))
 	var taken := {}
+	# V15 D4-B：定向落位优先——指定卡落指定空格（落位前插一次玩家指定；成功落格率 100% 口径：
+	# 仅当目标格此刻仍为空行为格才消费，否则整笔放弃回自动落位——UI 侧 set_aim_place 已预校验同一条件）
+	var aim: Dictionary = state.get("aimPlace") if state.get("aimPlace") is Dictionary else {}
+	var aim_uid := ""
+	if not aim.is_empty():
+		aim_uid = str(aim.get("uid", ""))
+		var aim_idx := int(float(aim.get("idx", -1.0)))
+		var aim_card: Dictionary = {}
+		for card in pool:
+			if str(card.get("uid")) == aim_uid:
+				aim_card = card
+				break
+		var aim_free: bool = aim_idx >= 0 and aim_idx < 25 and not taken.has(aim_idx) 			and state.board[aim_idx].get("behavior") == null 			and str(state.board[aim_idx].get("kind")) in ["behavior", "empty"]
+		if not aim_card.is_empty() and aim_free:
+			taken[aim_idx] = true
+			state.board[aim_idx].behavior = {"uid": aim_uid, "id": str(aim_card.get("id")), "tier": _or(aim_card.get("tier"), 1.0)}
+			state.aimPlaceUsedWeek = true
+			state.roundNotes.append({"type": "event", "text": "🎯 定向落位：「%s」落进指定格（本周 1 次已用）" % str(BEHAVIORS.get(str(aim_card.get("id")), {}).get("name", aim_uid)), "tone": "item"})
+		state.aimPlace = null
 	var ni := 0
 	var pi := 0
 	var neg_landed := 0 # 负向落位上限保持 2（B27 平衡批实测：→1 会让负面堆积在池、触发清除 10 张/周截断，固化反而加速——回滚）
 	for card in pool:
+		if aim_uid != "" and str(card.get("uid")) == aim_uid:
+			continue # V15 D4-B：定向卡已落指定格，跳过自动落位
 		var def2: Dictionary = ANSWER_BEHAVIORS.get(str(card.id), {}) if state.phase == "exam" else BEHAVIORS.get(str(card.id), {})
 		var is_neg2: bool = (str(def2.get("kind")) == "negative") if state.phase == "exam" else (not def2.get("positive", false))
 		if is_neg2:
@@ -3588,10 +3609,34 @@ func _day_reactions(state: Dictionary) -> void:
 			state.roundNotes.append({"type": "reaction", "text": str(r.get("text", "")), "tone": str(r.get("tone", "info"))})
 
 
-## 惯性卡改位（§15.2.4A 可改位 ≤2/天，可选不动=零操作）
+## V15 D4-B：定向落位——每周 1 次，抽卡后可指定该卡下次落盘的目标格（可跳过=零操作零 rng；
+## 指定在 land_behaviors 落位前插一次玩家指定；验收口径=指定成功率 100%）
+func set_aim_place(state: Dictionary, uid, idx: int) -> Dictionary:
+	if bool(state.get("aimPlaceUsedWeek", false)):
+		return {"ok": false, "error": "本周的定向落位已经用过（每周 1 次）"}
+	if bool(state.get("settled", false)):
+		return {"ok": false, "error": "本回合已结算"}
+	if idx < 0 or idx >= 25:
+		return {"ok": false, "error": "格位不存在"}
+	var c: Dictionary = state.board[idx]
+	var k := str(c.get("kind"))
+	if not ((k == "behavior" or k == "empty") and c.get("behavior") == null):
+		return {"ok": false, "error": "目标格不是空的行为格"}
+	var found := false
+	for card in pool_of(state):
+		if str(card.get("uid")) == str(uid):
+			found = true
+			break
+	if not found:
+		return {"ok": false, "error": "池里没有这张卡"}
+	state.aimPlace = {"uid": str(uid), "idx": float(idx)}
+	return {"ok": true, "applied": "定向落位已指定——该卡下次落盘将落在所选格（每周 1 次）"}
+
+
+## 惯性卡改位（§15.2.4A 可改位 ≤3/天，可选不动=零操作）
 func move_absorb_card(state: Dictionary, from_idx: int, to_idx: int) -> Dictionary:
 	if int(_or0(state.get("absorbMovesThisDay"))) >= ABSORB_MOVES_PER_DAY:
-		return {"ok": false, "error": "今天的改位次数已用完（≤2 次/天）"}
+		return {"ok": false, "error": "今天的改位次数已用完（≤3 次/天）"}
 	if from_idx == to_idx:
 		return {"ok": false, "error": "目标格与原格相同"}
 	var cf: Dictionary = state.board[from_idx] if from_idx >= 0 and from_idx < 25 else {}
@@ -6327,6 +6372,7 @@ func settle_week(state: Dictionary, rng: Callable) -> Array:
 	# 翻周键（原 advance 开头周级段——日推进不再触碰）：配方当周 fx/消耗品周记录/佩戴轮换标记/腺苷债结算/一次性 debuff
 	state.recipeFx = null
 	state.usedItemsWeek = []
+	state.aimPlaceUsedWeek = false # V15 D4-B：定向落位每周 1 次，翻周重置
 	state.equipSwappedFlag = 0.0
 	if _or0(state.get("nextWeekStamina")) != 0.0:
 		state.stats.stamina = clamp(r1(float(state.stats.stamina) + _or0(state.nextWeekStamina)), 0.0, 100.0)
@@ -6686,12 +6732,15 @@ func draw_behavior_pick(state: Dictionary, rng: Callable) -> Dictionary:
 			pick = wv
 			break
 	var id: String = pick.b.id
+	var new_uid: String = ""
 	if is_exam:
-		pool.append({"uid": "a" + str(int(state.nextUid)), "id": id})
+		new_uid = "a" + str(int(state.nextUid))
+		pool.append({"uid": new_uid, "id": id})
 	else:
-		pool.append({"uid": "h" + str(int(state.nextUid)), "id": id, "tier": 1.0})
+		new_uid = "h" + str(int(state.nextUid))
+		pool.append({"uid": new_uid, "id": id, "tier": 1.0})
 	state.nextUid = float(state.nextUid) + 1.0
-	return {"ok": true, "id": id, "event": {"type": "pick", "kind": state.phase, "id": id}}
+	return {"ok": true, "id": id, "uid": new_uid, "event": {"type": "pick", "kind": state.phase, "id": id}} # V15 D4-B：+uid（定向落位选格用）
 
 
 func complete_draw_replace(state: Dictionary, uid, rng: Callable) -> Dictionary:

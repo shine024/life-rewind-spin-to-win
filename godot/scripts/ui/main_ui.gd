@@ -41,6 +41,7 @@ const C_NOTE_EDGE := UiKit.C_NOTE_EDGE
 
 var board_cells: Array = []   # 25 个 Panel
 var settle_playback = null   # B28 结算连锁演出层（棋盘区 overlay；SettlePlaybackScript 实例。注：--script 模式 class_name 不入全局缓存，勿用类名注解）
+var _aim_uid: String = ""    # V15 D4-B：定向落位选格模式的待选卡 uid（每周 1 次）
 var _day_replay_summary: Dictionary = {}
 var _day_skip_key := KEY_NONE
 var sfx_streams := {}   # B33 最简音效（godot/assets/sfx/ 程序生成 wav）
@@ -684,6 +685,10 @@ func _cell_data_now(idx: int) -> Dictionary:
 
 func _on_cell_clicked(idx: int) -> void:
 	if board_lock:
+		return
+	# V15 D4-B：定向落位选格模式优先（每周 1 次；点空行为格=定向，其他格=礼貌取消）
+	if bool(Game.ui_flags.get("aim_pick", false)):
+		_handle_aim_pick(idx)
 		return
 	var s: Dictionary = Game.state
 	# B27 随机落位制：手牌放置分支已删（hand_sel 全项目无设置点，分支不可达——V11 手牌 UI 退役遗留）
@@ -1488,6 +1493,9 @@ func _pool_refresh(right: Control) -> void:
 	if Game.ui_flags.get("draw_replace") and s.get("settled"):
 		Game.ui_flags.draw_replace = false
 		s.pendingPick = null
+	if bool(Game.ui_flags.get("aim_pick", false)) and (s.get("settled") or str(s.get("phase")) != "daily"):
+		Game.ui_flags.aim_pick = false
+		_aim_uid = "" # V15 D4-B：结算/换相位强制退出选格模式（清 stale）
 	if Game.ui_flags.get("mindcard_pick"):
 		picking = "mindcard"
 	elif Game.ui_flags.get("sticker_pick"):
@@ -1971,6 +1979,39 @@ func _draw_feedback(r: Dictionary, replaced_name := "") -> void:
 	var pre := "♻️ 换掉「%s」→ 抽到「" % replaced_name if replaced_name != "" else "🎣 抽到「"
 	Game.stage_event.emit("%s%s%s」已入池（%d/%d）——考试周自动落盘" % [
 		pre, str(d.get("icon", "")), str(d.get("name", str(r.get("id", "")))), pool.size(), Game.F.OUTER_SLOTS], "item")
+	# V15 D4-B：定向落位可选步骤——抽到卡后（每周 1 次）进选格模式（点盘面空行为格选址；点其他格=取消）
+	# 计划原文「抽卡确认弹层」取轻量态：反馈条指引+盘面点选，避免全屏弹层遮挡盘面（P0 批教训同源）
+	_start_aim_pick(str(r.get("uid", "")), str(d.get("icon", "")), str(d.get("name", str(r.get("id", "")))))
+
+
+## V15 D4-B：定向落位选格模式（每周 1 次；uid=抽到的新卡；可跳过=不点盘面直接做别的）
+func _start_aim_pick(uid: String, icon: String, name: String) -> void:
+	if uid == "" or bool(Game.state.get("aimPlaceUsedWeek", false)):
+		return
+	if str(Game.state.get("phase")) != "daily":
+		return
+	if _top_modal() != null:
+		return
+	Game.ui_flags.aim_pick = true
+	_aim_uid = uid
+	Game.stage_event.emit("🎯 可定向落位（本周 1 次）：点击盘面空行为格，为「%s%s」选址；点其他格=跳过" % [icon, name], "item")
+
+
+## V15 D4-B：选格点击处理——空行为格=定向（set_aim_place 校验同条件）；其他格=礼貌取消
+func _handle_aim_pick(idx: int) -> void:
+	var s: Dictionary = Game.state
+	var r: Dictionary = Game.F.set_aim_place(s, _aim_uid, idx)
+	if bool(r.get("ok")):
+		Game.ui_flags.aim_pick = false
+		_aim_uid = ""
+		Game.SV.save_run(s)
+		Game.state_changed.emit()
+		Game.stage_event.emit(str(r.get("applied", "定向落位已指定")), "item")
+	else:
+		Game.ui_flags.aim_pick = false
+		_aim_uid = ""
+		Game.stage_event.emit("已跳过定向落位", "info")
+		_show_cell_tooltip(idx, s.get("board", [])[idx] if idx < (s.get("board", []) as Array).size() else {})
 
 
 ## P1-1：池满替换点选完成（对齐 web 'draw-replace' 分支）——
