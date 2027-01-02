@@ -166,8 +166,9 @@ func _initialize() -> void:
 	if th == null:
 		fails.append("Z4 TheaterBox 节点缺失")
 	else:
-		if th.position != Vector2(16, 460) or th.size != Vector2(1248, 204):
-			fails.append("TheaterBox 应为 (16,460,1248,204)，实际 %s %s" % [str(th.position), str(th.size)])
+		# V15 P1b①：双态几何——此处检查点在演出桥之前=空置态 12%（1248×86@(16,578)）；演出激活回 204@(16,460)
+		if th.position != Vector2(16, 578) or th.size != Vector2(1248, 86):
+			fails.append("TheaterBox 空置态应为 (16,578,1248,86)（P1b① 12% 高），实际 %s %s" % [str(th.position), str(th.size)])
 		# 独立区：父 = Main 根（不再是 Supervision 流内常驻卡）
 		if th.get_parent() != main:
 			fails.append("TheaterBox 应为根级独立区（V14 Z4），实际父 %s" % str(th.get_parent().name))

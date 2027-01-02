@@ -315,13 +315,13 @@ func _initialize() -> void:
 
 	# ---- 10) R9：playStage 演出带（小人/飘字/横幅 + info 过滤 + 点击跳过清场）----
 	var band: Control = main.get("stage_band")
-	# V14 剧场带几何断言：根级独立区（Z4 1248×204 @ (16,460)），不再是 Supervision 流内常驻卡
+	# V15 P1b① 双态几何断言：根级独立区；此处=空置态 12%（1248×86 @ (16,578)，底边 664 恒不压旁白条 670）
 	if band.get_parent() != main or str(band.name) != "TheaterBox":
 		fails.append("演出带应为根级 TheaterBox 独立区（V14 Z4），实际父: %s" % str(band.get_parent().name))
-	elif band.position != Vector2(16, 460) or band.size != Vector2(1248, 204):
-		fails.append("TheaterBox 应为 (16,460,1248,204)，实际 %s %s" % [str(band.position), str(band.size)])
+	elif band.position != Vector2(16, 578) or band.size != Vector2(1248, 86):
+		fails.append("TheaterBox 空置态应为 (16,578,1248,86)（P1b① 12% 高），实际 %s %s" % [str(band.position), str(band.size)])
 	else:
-		print("PASS  TheaterBox 独立区几何：根级 1248×204 @ (16,460)（V14 Z4，底边 664 不压旁白条 670）")
+		print("PASS  TheaterBox 空置态几何：根级 1248×86 @ (16,578)（P1b① 12%，底边 664 不压旁白条 670）")
 	print("INFO  TheaterBox 几何：global_y=%s 高=%s 底边=%s" % [
 		str(int(band.global_position.y)), str(int(band.size.y)), str(int(band.global_position.y + band.size.y))])
 	var body: Control = band.get_meta("body")
@@ -337,6 +337,12 @@ func _initialize() -> void:
 	else:
 		print("PASS  playStage 桥接（Game.play_stage → 演出带 playing=true）")
 	await create_timer(0.75).timeout   # 真实时间：3 拍全生成（0/0.22/0.44s 节拍；headless 帧率不锁，不能按帧等）
+	# V15 P1b①：演出激活态几何——带高恢复全高 204@(16,460)（扩高 tween 0.18s 早已落定；
+	# 须在本 0.75s 拍内断言——再晚飘字自清计数与几何都会失准）
+	if band.position != Vector2(16, 460) or band.size != Vector2(1248, 204):
+		fails.append("TheaterBox 演出激活态应为 (16,460,1248,204)，实际 %s %s" % [str(band.position), str(band.size)])
+	else:
+		print("PASS  TheaterBox 演出激活态几何：1248×204 @ (16,460)（P1b① 空置 12%→激活全高）")
 	var actor_n := 0
 	var fx_n := 0
 	var banner_n := 0

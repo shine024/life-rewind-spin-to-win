@@ -435,6 +435,11 @@ func _queue_stage(text: String, tone: String) -> void:
 	_emit_next_stage()
 
 
+## V15 P1b①：演出带队列还有下一条？（剧场带停高决策用——有则不闪缩，_play_stage 立即扩高）
+func has_queued_stage() -> bool:
+	return not _stage_queue.is_empty()
+
+
 func _emit_next_stage() -> void:
 	if _stage_busy or _stage_queue.is_empty():
 		return
