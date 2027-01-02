@@ -125,6 +125,32 @@ func _initialize() -> void:
 		print("PASS  天流转：第 1 天 → 第 %s 天（周 %s）" % [str(int(G.state.dayIndex)), str(int(G.state.round))])
 	await process_frame
 
+	# ---- 3b) V15-P0：冲动弹层按钮可见断言（评审 1.5-a 回归锚;旧崩坏态=1 字宽竖排不可读） ----
+	G.state.impulseChoice = {"evId": "comicTempt", "chosen": null}
+	G.state_changed.emit()
+	await process_frame
+	await process_frame
+	var imp_layer: Control = main.get_node("ImpulseLayer")
+	if not imp_layer.visible:
+		fails.append("冲动弹层置入后不可见")
+	else:
+		var imp_cards: Control = imp_layer.get_meta("menu").get_child(0).get_child(0)
+		var imp_ok := imp_cards.get_child_count() > 0
+		for c in imp_cards.get_children():
+			if (c as Control).size.x <= 200.0:
+				imp_ok = false
+		if not imp_ok:
+			fails.append("冲动选项卡宽 ≤200(1 字宽竖排崩坏回归)")
+		else:
+			print("PASS  冲动弹层选项卡 %d 张全宽 >200 可读" % imp_cards.get_child_count())
+	G.choose_impulse(0)
+	await process_frame
+	await process_frame
+	if imp_layer.visible:
+		fails.append("冲动应对后弹层未关闭")
+	else:
+		print("PASS  冲动应对后弹层关闭")
+
 	# ---- 4) 存档往返 ----
 	var sp_snapshot := float(G.state.sp)
 	if not G.SV.has_run():

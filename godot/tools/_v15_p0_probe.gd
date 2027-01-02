@@ -4,11 +4,13 @@ extends SceneTree
 ##   scratch=$(mktemp -d /tmp/godot-v15p0.XXXXXX)
 ##   APPDATA=$(cygpath -am "$scratch") Godot --path godot --script res://tools/_v15_p0_probe.gd
 ## 产出: godot/ui_review/v15p0_impulse.png / v15p0_dayplan.png;断言打印 PASS/FAIL;exit 0/1
-## 覆盖(评审 1.5-a/1.5-b/1.5-j + 审计 V5):
-##   A 冲动弹窗横排卡可读(宽度>200px)+高度自适应收紧——P0 崩坏复现锚
+## 覆盖(评审 1.5-a/1.5-b/1.5-j + 审计 V5;P0 收口批按外部执行计划 §3.1 验收门补全):
+##   A 冲动弹窗横排卡可读(宽度>200px)+高度自适应收紧——P0 崩坏复现锚;三冲动条目逐一走
+##     (验收门①:libNews/gameTempt/comicTempt 各出帧 v15p0_impulse_<evId>.png)
 ##   B 日计划弹窗(真实链:settle→dayplan)高度自适应
-##   C learn_card 与 choice 互斥:choice 在场挂起、关闭后续弹
-##   D BossPreview 非考试相位强制关
+##   C learn_card 与 choice 互斥:choice 在场挂起(帧 v15p0_learn_choice.png)、关闭后续弹(帧 v15p0_learn_resume.png)
+##     (验收门③:同拍帧目检——在场帧 learn 卡不在屏=不遮挡)
+##   D BossPreview 非考试相位强制关(帧 v15p0_boss_closed.png)
 
 var G
 var main
@@ -60,27 +62,28 @@ func _run() -> void:
 	G.story_skip()
 	await _frames(40)
 
-	# ---- A: 冲动弹窗(P0 1.5-a) ----
-	G.state.impulseChoice = {"evId": "comicTempt", "chosen": null}
-	G.state_changed.emit()
-	await _frames(8)
-	var layer: Control = main.get_node("ImpulseLayer")
-	_check(layer.visible, "冲动弹窗置入后可见")
-	var card: Control = layer.get_meta("card")
-	_check(card.custom_minimum_size.y >= 330.0 and card.custom_minimum_size.y <= 604.0, "冲动卡高度自适应 %.0f∈[330,604]" % card.custom_minimum_size.y)
-	var menu_hb: Control = layer.get_meta("menu")
-	var content: Control = menu_hb.get_child(0)
-	var cards_hb: Control = content.get_child(0)
-	var opts_n: int = (G.F.IMPULSE_POOL.comicTempt.options as Array).size()
-	_check(cards_hb.get_child_count() == opts_n, "选项卡数=%d 与条目一致" % opts_n)
-	for c in cards_hb.get_children():
-		var w := (c as Control).size.x
-		_check(w > 200.0, "选项卡宽 %.0f > 200(旧崩坏态≈1 字宽)" % w)
-	_check(card.size.y < 480.0, "冲动卡实高 %.0f < 480(自适应收紧;旧恒 604+40%% 空白)" % card.size.y)
-	_shot("v15p0_impulse.png")
-	G.choose_impulse(0)
-	await _frames(6)
-	_check(not layer.visible, "选择后冲动层关闭")
+	# ---- A: 冲动弹窗(P0 1.5-a;验收门①三冲动条目逐一走) ----
+	for ev_id in ["libNews", "gameTempt", "comicTempt"]:
+		G.state.impulseChoice = {"evId": ev_id, "chosen": null}
+		G.state_changed.emit()
+		await _frames(8)
+		var layer: Control = main.get_node("ImpulseLayer")
+		_check(layer.visible, "[%s] 冲动弹窗置入后可见" % ev_id)
+		var card: Control = layer.get_meta("card")
+		_check(card.custom_minimum_size.y >= 330.0 and card.custom_minimum_size.y <= 604.0, "[%s] 冲动卡高度自适应 %.0f∈[330,604]" % [ev_id, card.custom_minimum_size.y])
+		var menu_hb: Control = layer.get_meta("menu")
+		var content: Control = menu_hb.get_child(0)
+		var cards_hb: Control = content.get_child(0)
+		var opts_n: int = (G.F.IMPULSE_POOL.get(ev_id, {}).get("options", []) as Array).size()
+		_check(cards_hb.get_child_count() == opts_n, "[%s] 选项卡数=%d 与条目一致" % [ev_id, opts_n])
+		for c in cards_hb.get_children():
+			var w := (c as Control).size.x
+			_check(w > 200.0, "[%s] 选项卡宽 %.0f > 200(旧崩坏态≈1 字宽)" % [ev_id, w])
+		_check(card.size.y < 480.0, "[%s] 冲动卡实高 %.0f < 480(自适应收紧;旧恒 604+40%% 空白)" % [ev_id, card.size.y])
+		_shot("v15p0_impulse_%s.png" % ev_id)
+		G.choose_impulse(0)
+		await _frames(6)
+		_check(not layer.visible, "[%s] 选择后冲动层关闭" % ev_id)
 
 	# ---- B: 日计划弹窗(真实链:settle → dayplan) ----
 	G.settle_current_round()
@@ -108,6 +111,13 @@ func _run() -> void:
 	G.state_changed.emit()
 	await _frames(8)
 	_check(main.get_node("ChoiceLayer").visible, "choice_pending 置入后选择层可见")
+	# B 段 settle 推进新一天可能掷出新冲动(35%)——先置 chosen 关掉冲动分量再拍帧
+	# (否则 ImpulseLayer 叠在 ChoiceLayer 上方,同拍帧主体被抢,验收门③帧不可辨)
+	var ic0 = G.state.get("impulseChoice")
+	if ic0 is Dictionary and not (ic0 as Dictionary).is_empty() and (ic0 as Dictionary).get("chosen") == null:
+		G.state.impulseChoice = {"evId": (ic0 as Dictionary).get("evId", ""), "chosen": "closedByProbe"}
+		G.state_changed.emit()
+		await _frames(4)
 	main._show_learn_card({"kind": "habit", "id": "listen"})
 	await _frames(12)
 	var learn_vis := false
@@ -115,7 +125,8 @@ func _run() -> void:
 		if str(c.name).begins_with("LearnCard") and (c as Control).visible:
 			learn_vis = true
 	_check(not learn_vis, "choice 在场时 learn_card 挂起不弹")
-	# B 段 settle 推进新一天可能掷出新冲动(35%)——先置 chosen 关掉冲动分量,再验续弹
+	_shot("v15p0_learn_choice.png")   # 验收门③:同拍帧——choice 在场 learn 卡不在屏(旧态 v15p0_base_b 卡压选项区)
+	# 冲动分量已在前置关闭(拍帧需要);此处幂等兜底——若 C 段期间引擎又掷出新冲动也一并关掉再验续弹
 	var ic2 = G.state.get("impulseChoice")
 	if ic2 is Dictionary and not (ic2 as Dictionary).is_empty():
 		G.state.impulseChoice = {"evId": (ic2 as Dictionary).get("evId", ""), "chosen": "closedByProbe"}
@@ -132,6 +143,7 @@ func _run() -> void:
 			break
 		await process_frame
 	_check(learn_vis, "choice 关闭后 learn_card 续弹")
+	_shot("v15p0_learn_resume.png")   # 验收门③:续弹帧——choice 已收口,learn 卡可读不与任何选项区重叠
 
 	# ---- D: BossPreview 非考试相位强制关(1.5-j) ----
 	main.get_node("BossPreviewLayer").visible = true
@@ -141,6 +153,7 @@ func _run() -> void:
 	await _frames(6)
 	_check(not main.get_node("BossPreviewLayer").visible, "离开考试相位 BossPreview 强制关层")
 	_check(not main._boss_preview_done, "标记随相位复位")
+	_shot("v15p0_boss_closed.png")   # 验收门④侧证:日常相位预告层已收(旧态 v15p0_base_c_next_run_residue 遮高一全程)
 
 	print("V15P0: %d checks, %d failures" % [checks, fails])
 	quit(1 if fails > 0 else 0)
