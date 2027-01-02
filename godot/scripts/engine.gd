@@ -1436,6 +1436,41 @@ func apply_meta_to_state(state: Dictionary, meta) -> void:
 		if p is Dictionary and BAG_EQUIPS.has(p.get("id")):
 			placed.append({"id": p.id, "x": _num(p.get("x")), "y": _num(p.get("y")), "rot": 1 if p.get("rot") else 0, "prof": _num(p.get("prof"))})
 	state.bag = {"level": clamp(_num(bag.get("level")), 0.0, 4.0), "placed": placed}
+	# V15 D3-A：扩容遗产开局消费（一次性；旧档缺字段 get 默认跳过=存档兼容；review 在上 1428 行已终值故置于此）
+	if m.get("legacyReview") == true:
+		state.review = r1(float(_num(state.get("review"))) + 15.0)
+		state.roundNotes.append({"type": "event", "text": "🎁 遗产「学霸笔记残页」：开局评价分 +15", "tone": "item"})
+		m.legacyReview = false
+	if m.get("legacyKit") == true:
+		state.consumables.sticker = _or0(state.consumables.get("sticker")) + 1.0
+		state.consumables.sprint = _or0(state.consumables.get("sprint")) + 1.0
+		state.roundNotes.append({"type": "event", "text": "🎁 遗产「抽屉补给包」：订正贴×1、冲刺卡×1", "tone": "item"})
+		m.legacyKit = false
+	if m.get("legacyDraw") == true:
+		state.drawTicketPending = true # setup_week 首周消费：weeklyDraws +1（旗子走 state，周设置无 meta 入参）
+		m.legacyDraw = false
+	if m.get("legacyTrain") == true:
+		for mm in state.methods:
+			mm.progress = _or0(mm.get("progress")) + 3.0
+		state.roundNotes.append({"type": "event", "text": "🎁 遗产「修炼残卷」：全部已解锁方法进度 +3", "tone": "item"})
+		m.legacyTrain = false
+	if m.get("legacySp2") == true:
+		state.sp = r1(float(_or0(state.get("sp"))) + 60.0)
+		state.roundNotes.append({"type": "event", "text": "🎁 遗产「压岁钱信封」：开局积分 +60", "tone": "item"})
+		m.legacySp2 = false
+	if m.get("legacyClub") == true:
+		if not state.hobbies.has("hobby"):
+			state.hobbies.append("hobby") # 兴趣类凭证（钢琴/绘画/编程/写作班同款 id；intl 爱好凭证同源判定）
+		state.roundNotes.append({"type": "event", "text": "🎁 遗产「旧社团证」：开局自带 1 个爱好凭证", "tone": "item"})
+		m.legacyClub = false
+	if m.get("legacyBond2") == true:
+		state.counters.classBond = float(_or0(state.counters.get("classBond"))) + 3.0
+		state.roundNotes.append({"type": "event", "text": "🎁 遗产「老朋友的信」：开局羁绊 +3", "tone": "item"})
+		m.legacyBond2 = false
+	if m.get("legacyStamina") == true:
+		state.stats.stamina = clamp(r1(float(state.stats.stamina) + 10.0), 0.0, 100.0)
+		state.roundNotes.append({"type": "event", "text": "🎁 遗产「体力银行」：开局体力 +10", "tone": "item"})
+		m.legacyStamina = false
 	normalize_bag(state.bag)
 
 
@@ -2903,7 +2938,9 @@ func setup_week(state: Dictionary, rng: Callable) -> Array:
 	state.lastSteps = null
 	state.energyUsedThisRound = false
 	var fx := bag_effects(state)
-	state.weeklyDraws = DRAW_FREE_PER_WEEK
+	state.weeklyDraws = DRAW_FREE_PER_WEEK + (1.0 if bool(state.get("drawTicketPending", false)) else 0.0) # V15 D3-A：遗产「旧彩票根」首周 +1（apply_meta_to_state 置 state.drawTicketPending，本处一次性消费）
+	if bool(state.get("drawTicketPending", false)):
+		state.drawTicketPending = false
 	state.rerollsThisDay = FREE_REROLL_PER_DAY + _or0(fx.get("rerollBonus")) # V12 §7.4：免费加转/天（重摇核心 +1 折算每天；FREE_REROLL_PER_DAY 常量化——交接 §三④）；rerollsThisWeek 键退役保留
 	state.rerollsThisWeek = 0.0
 	state.paidSpinsThisWeek = 0.0 # B36/V11：付费加转计数周重置（评价分经济口不动）
@@ -8082,9 +8119,59 @@ func sys_line(trigger: String, rng: Callable = Callable()) -> String:
 	return str(arr[i])
 
 
-## V12 R12-5：跨世遗产（三选一互斥；与知识免修科并存）
+## V15 D3-A：跨世遗产池扩容（V11 规格书 R12-5 约束=「1 项互斥遗产、偏改路径不加乘数、设携带槽上限」
+## ——保持三选一互斥不变，只扩池子；全部新遗产=开局一次性授予，无乘区）。gate=图鉴收录数门槛
+## （ending_archive(meta).size()，含终局；分级投放按 D3-A 拍板「按图鉴收录数/成就解锁分级」）。
+## bond/method/era 三条 id 冻结（V12 既有存档 meta.legacyBond/legacySp 兼容）。
+const LEGACIES := [
+	{"id": "bond", "name": "关系记忆", "desc": "开局与同学的羁绊 +2", "gate": 0},
+	{"id": "method", "name": "初始方法", "desc": "错题本 Lv1（已有则转开局积分 +30）", "gate": 0},
+	{"id": "era", "name": "年代线索", "desc": "开局积分 +30", "gate": 0},
+	{"id": "reviewKick", "name": "学霸笔记残页", "desc": "开局评价分 +15", "gate": 3},
+	{"id": "supplyKit", "name": "抽屉补给包", "desc": "开局消耗品：订正贴×1、冲刺卡×1", "gate": 4},
+	{"id": "drawTicket", "name": "旧彩票根", "desc": "首周免费抽取票 +1", "gate": 5},
+	{"id": "trainScroll", "name": "修炼残卷", "desc": "开局全部已解锁方法进度 +3", "gate": 6},
+	{"id": "spEnvelope", "name": "压岁钱信封", "desc": "开局积分 +60", "gate": 7},
+	{"id": "clubCard", "name": "旧社团证", "desc": "开局自带 1 个爱好凭证（兴趣类）", "gate": 8},
+	{"id": "letters", "name": "老朋友的信", "desc": "开局羁绊 +3", "gate": 9},
+	{"id": "staminaBank", "name": "体力银行", "desc": "开局体力 +10", "gate": 10},
+]
+
+
+## 遗产 id → 表行（未知返回 {}）
+func legacy_def(legacy_id: String) -> Dictionary:
+	for lg in LEGACIES:
+		if str(lg.get("id")) == legacy_id:
+			return lg
+	return {}
+
+
+## 分级投放：按 meta 图鉴收录数给出可选池（locked 项 UI 禁用并展示解锁条件；apply_legacy 复检）
+func legacy_options(meta: Dictionary) -> Array:
+	var n: int = ending_archive(meta).size()
+	var out: Array = []
+	for lg in LEGACIES:
+		var gate := int(lg.get("gate", 0))
+		out.append({"id": str(lg.get("id")), "name": str(lg.get("name")), "desc": str(lg.get("desc")),
+			"gate": gate, "locked": n < gate,
+			"unlock": ("图鉴收录 ≥%d 解锁（当前 %d/%d）" % [gate, n, total_gallery_count()]) if gate > 0 else ""})
+	return out
+
+
+## 图鉴收录总数（=ENDINGS 全库 32；真实可达池口径见 D3-C）
+func total_gallery_count() -> int:
+	return ENDINGS.size()
+
+
+## V12 R12-5：跨世遗产（三选一互斥；与知识免修科并存）——V15 D3-A 扩容为表驱动池（11 条）
 func apply_legacy(meta: Dictionary, legacy_id: String) -> Dictionary:
 	var m: Dictionary = meta
+	var lg := legacy_def(legacy_id)
+	if lg.is_empty():
+		return {"ok": false, "error": "未知遗产"}
+	var gate := int(lg.get("gate", 0))
+	if gate > 0 and ending_archive(m).size() < gate:
+		return {"ok": false, "error": "尚未解锁：图鉴收录 ≥%d" % gate}
 	if legacy_id == "bond":
 		m.legacyBond = true
 		return {"ok": true, "applied": "关系记忆：开局与同学的羁绊 +2"}
@@ -8102,7 +8189,27 @@ func apply_legacy(meta: Dictionary, legacy_id: String) -> Dictionary:
 	if legacy_id == "era":
 		m.legacySp = true
 		return {"ok": true, "applied": "年代线索：开局积分 +30"}
-	return {"ok": false, "error": "未知遗产"}
+	# V15 D3-A：扩容遗产（一次性标记位；apply_meta_to_state 开局消费；setup_week 消费 drawTicket）
+	match legacy_id:
+		"reviewKick":
+			m.legacyReview = true
+		"supplyKit":
+			m.legacyKit = true
+		"drawTicket":
+			m.legacyDraw = true
+		"trainScroll":
+			m.legacyTrain = true
+		"spEnvelope":
+			m.legacySp2 = true
+		"clubCard":
+			m.legacyClub = true
+		"letters":
+			m.legacyBond2 = true
+		"staminaBank":
+			m.legacyStamina = true
+		_:
+			return {"ok": false, "error": "未知遗产"}
+	return {"ok": true, "applied": "%s：%s" % [str(lg.get("name")), str(lg.get("desc"))]}
 
 
 ## V11 R11-3：留级补考局（单回合；及格线 = grades pass 档 ×0.9；与 web engine.startMakeupExam 同构）

@@ -3868,15 +3868,21 @@ func _keep_show() -> void:
 	var menu: Control = layer.get_meta("menu")
 	for c in menu.get_children():
 		c.queue_free()
-	_label(menu, "跨世遗产", 16, C_FG_LIGHT)
+	_label(menu, "跨世遗产（三选一互斥）", 16, C_FG_LIGHT)
 	var group := ButtonGroup.new()
 	group.allow_unpress = true
 	layer.set_meta("legacy_group", group)
-	for lg in [["bond", "关系记忆（羁绊 +2）"], ["method", "初始方法（错题本 Lv1）"], ["era", "年代线索（积分 +30）"]]:
-		var option := _button(menu, str(lg[1]), 15, C_BTN_DARK, C_FG_LIGHT)
+	# V15 D3-A：遗产池表驱动（LEGACIES 11 条按图鉴收录数分级投放；locked 禁用+解锁条件；
+	# V11 规格书 R12-5 约束「1 项互斥遗产」不变——只扩池子）
+	for lg in Game.F.legacy_options(Game.meta):
+		var opt_text := "%s（%s）" % [str(lg.name), str(lg.desc)]
+		var option := _button(menu, opt_text, 15, C_BTN_DARK, C_FG_LIGHT)
 		option.toggle_mode = true
 		option.button_group = group
-		option.set_meta("legacy_id", str(lg[0]))
+		option.set_meta("legacy_id", str(lg.id))
+		if bool(lg.locked):
+			option.disabled = true
+			option.text = "🔒 %s　——%s" % [opt_text, str(lg.unlock)]
 	menu.add_child(HSeparator.new())
 	_label(menu, "免修科目 · 选中科目保留 60%，其余保留 30%", 15, C_DIM_FG)
 	for c in Game.knowledge_keep_candidates():
