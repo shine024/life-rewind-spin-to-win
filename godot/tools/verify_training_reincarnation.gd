@@ -86,9 +86,11 @@ func _test_retrain_and_title() -> void:
 	if not _click(_find_button(keep, "不选免修"), "confirm retraining without an exempt subject"):
 		return
 	await _frames()
-	if not _expect(_shown(_layer("PrologueLayer")) and G.state.get("phase") == "story"
-			and int(G.meta.get("life", 0)) == 2 and int(G.meta.get("trainingVoluntaryRound", 0)) == 2,
-			"retrain starts round 2 and records it as voluntary"):
+	var ok_prologue := _expect(_shown(_layer("PrologueLayer")), "retrain: prologue shown")
+	var ok_phase := _expect(G.state.get("phase") == "story", "retrain: phase=story")
+	var ok_life := _expect(int(G.meta.get("life", 0)) == 2, "retrain: meta.life==2")
+	var ok_vol := _expect(int(G.meta.get("trainingVoluntaryRound", 0)) == 2, "retrain: trainingVoluntaryRound==2")
+	if not (ok_prologue and ok_phase and ok_life and ok_vol):
 		return
 	if not _click(_find_button(_layer("PrologueLayer"), "跳过序章"), "skip the new prologue to save its first playable week"):
 		return

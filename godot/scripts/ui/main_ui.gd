@@ -3872,17 +3872,22 @@ func _keep_show() -> void:
 	var group := ButtonGroup.new()
 	group.allow_unpress = true
 	layer.set_meta("legacy_group", group)
-	# V15 D3-A：遗产池表驱动（LEGACIES 11 条按图鉴收录数分级投放；locked 禁用+解锁条件；
-	# V11 规格书 R12-5 约束「1 项互斥遗产」不变——只扩池子）
+	# V15 D3-A：遗产池表驱动（LEGACIES 11 条按图鉴收录数分级投放；V11 规格书 R12-5 约束
+	# 「1 项互斥遗产」不变——只扩池子）。锁定项折叠为一行灰字——全部平铺会把知识免修段推出
+	# 折叠区可视范围（坐标点击金标准 verify_training 10_keep_required 帧抓到的可点性回归）
+	var locked_n := 0
 	for lg in Game.F.legacy_options(Game.meta):
+		if bool(lg.locked):
+			locked_n += 1
+			continue
 		var opt_text := "%s（%s）" % [str(lg.name), str(lg.desc)]
 		var option := _button(menu, opt_text, 15, C_BTN_DARK, C_FG_LIGHT)
 		option.toggle_mode = true
 		option.button_group = group
 		option.set_meta("legacy_id", str(lg.id))
-		if bool(lg.locked):
-			option.disabled = true
-			option.text = "🔒 %s　——%s" % [opt_text, str(lg.unlock)]
+	var total_n: int = Game.F.legacy_options(Game.meta).size()
+	if locked_n > 0:
+		_label(menu, "🔒 更多遗产将随图鉴收录逐步解锁（已解锁 %d/%d）" % [total_n - locked_n, total_n], 12, C_DIM_FG)
 	menu.add_child(HSeparator.new())
 	_label(menu, "免修科目 · 选中科目保留 60%，其余保留 30%", 15, C_DIM_FG)
 	for c in Game.knowledge_keep_candidates():
