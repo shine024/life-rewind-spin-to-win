@@ -1294,6 +1294,7 @@ func _itemrow_refresh(right: Control) -> void:
 		it.disabled = false
 		it.pressed.connect(open_bag)
 		row.add_child(it)
+		_flash_if_new(it, uid)   # V15 反馈⑤：新购物首现高亮一拍
 		shown += 1
 	if extra > 0:
 		var more := _chip_btn("…+%d" % extra, Color("efe9d8"), Color("c9c0aa"), C_GRAY, "更多装备在背包")
@@ -1491,15 +1492,19 @@ func _consume_refresh(right: Control) -> void:
 	for inst in pool:
 		if _pool_neg(str(inst.get("id"))):
 			neg_cnt += 1
-	# 锁定券（web lockBtn：daily 且有券 且未生效 未结算）
-	if not is_exam and float(cons.get("lockticket", 0)) > 0 and not settled and not s.get("lockTicketActive"):
-		var b1 := _button(hb, "🔒 锁定券 ×%d" % int(cons.get("lockticket", 0)), 12, C_NAVY, Color("f7f2e6"))
+	# 锁定券（web lockBtn：有券即常驻可见——V15 反馈⑤「买了的东西要能看到」；daily 相位、未生效、未结算才可用）
+	if not is_exam and float(cons.get("lockticket", 0)) > 0:
+		var b1 := _button(hb, "🔒 锁定券 ×%d%s" % [int(cons.get("lockticket", 0)),
+			"（已生效）" if s.get("lockTicketActive") else ("（今天已结算）" if settled else "")], 12, C_NAVY, Color("f7f2e6"))
+		b1.disabled = settled or s.get("lockTicketActive")
 		b1.pressed.connect(func(): Game.use_lock_ticket())
-	# 订正贴（有负向 且未结算；P1-1：池满替换点选态让位）
-	if float(cons.get("sticker", 0)) > 0 and neg_cnt > 0 and not Game.ui_flags.get("draw_replace"):
-		var b2 := _button(hb, "🩹 订正贴 ×%d%s" % [int(cons.get("sticker", 0)), " ✕点负向" if Game.ui_flags.get("sticker_pick") else ""],
-			12, C_NOTE, C_INK)
-		b2.disabled = settled
+		_flash_if_new(b1, "lockticket")
+	# 订正贴（有券即常驻可见；无负向/已结算置灰——V15 反馈⑤；P1-1：池满替换点选态让位）
+	if float(cons.get("sticker", 0)) > 0 and not Game.ui_flags.get("draw_replace"):
+		var b2 := _button(hb, "🩹 订正贴 ×%d%s%s" % [int(cons.get("sticker", 0)),
+			" ✕点负向" if Game.ui_flags.get("sticker_pick") else "",
+			"（池内无负向）" if neg_cnt <= 0 else ("（今天已结算）" if settled else "")], 12, C_NOTE, C_INK)
+		b2.disabled = settled or neg_cnt <= 0
 		b2.pressed.connect(func():
 			Game.ui_flags.sticker_pick = not Game.ui_flags.sticker_pick
 			Game.ui_flags.mindcard_pick = false
@@ -1507,11 +1512,13 @@ func _consume_refresh(right: Control) -> void:
 			if Game.ui_flags.sticker_pick:
 				Game.stage_event.emit("🩹 点击池子里带 ✕ 的负向行为，用订正贴永久移除（再点按钮取消）", "info")
 			_refresh())
-	# 吞噬卡（有负向 且未结算；P1-1：池满替换点选态让位）
-	if float(cons.get("mindcard", 0)) > 0 and neg_cnt > 0 and not Game.ui_flags.get("draw_replace"):
-		var b3 := _button(hb, "🌀 吞噬卡 ×%d%s" % [int(cons.get("mindcard", 0)), " ✕点负向" if Game.ui_flags.get("mindcard_pick") else ""],
-			12, C_NOTE, C_INK)
-		b3.disabled = settled
+		_flash_if_new(b2, "sticker")
+	# 吞噬卡（有券即常驻可见；无负向/已结算置灰——V15 反馈⑤；P1-1：池满替换点选态让位）
+	if float(cons.get("mindcard", 0)) > 0 and not Game.ui_flags.get("draw_replace"):
+		var b3 := _button(hb, "🌀 吞噬卡 ×%d%s%s" % [int(cons.get("mindcard", 0)),
+			" ✕点负向" if Game.ui_flags.mindcard_pick else "",
+			"（池内无负向）" if neg_cnt <= 0 else ("（今天已结算）" if settled else "")], 12, C_NOTE, C_INK)
+		b3.disabled = settled or neg_cnt <= 0
 		b3.pressed.connect(func():
 			Game.ui_flags.mindcard_pick = not Game.ui_flags.mindcard_pick
 			Game.ui_flags.sticker_pick = false
@@ -1519,10 +1526,14 @@ func _consume_refresh(right: Control) -> void:
 			if Game.ui_flags.mindcard_pick:
 				Game.stage_event.emit("🌀 点击池子里带 ✕ 的负向行为，用心魔吞噬卡永久移除（再点按钮取消）", "info")
 			_refresh())
-	# 冲刺卡（考试中 且有券 未结算）
-	if is_exam and float(cons.get("sprint", 0)) > 0 and not settled:
-		var b4 := _button(hb, "🎯 冲刺卡 ×%d" % int(cons.get("sprint", 0)), 12, C_RED, Color("fffdf8"))
+		_flash_if_new(b3, "mindcard")
+	# 冲刺卡（有券即常驻可见，考试外置灰标注——V15 反馈⑤；考试中 未结算 才可用）
+	if float(cons.get("sprint", 0)) > 0:
+		var b4 := _button(hb, "🎯 冲刺卡 ×%d%s" % [int(cons.get("sprint", 0)),
+			"" if (is_exam and not settled) else ("（考试中可用）" if not is_exam else "（本场已结算）")], 12, C_RED, Color("fffdf8"))
+		b4.disabled = not (is_exam and not settled)
 		b4.pressed.connect(func(): _subject_pick_open("sprint", "🎯 考前冲刺卡：指定单科基础分 ×1.2（选科目）"))
+		_flash_if_new(b4, "sprint")
 	# 准备度冲刺（考试中 未用 准备度够 未结算——对齐 web sprintAvail）
 	if is_exam and not settled and not s.get("examPrepUsed") and float(s.get("prep", 0)) >= F.PREP_SPRINT_COST:
 		var b5 := _button(hb, "🎒 准备冲刺（%d 准备度）" % int(float(s.get("prep", 0))), 12, C_RED, Color("fffdf8"))
@@ -1535,6 +1546,20 @@ func _consume_refresh(right: Control) -> void:
 			var r: Dictionary = Game.use_talk()
 			if r.get("ok"):
 				Game.stage_event.emit("💬 家长会谈心：压力 -5，心情 +5", "item"))
+
+
+## V15 反馈⑤：新购物首现高亮——买完关闭商城后的第一拍，右栏物品档/背包对应条目金色过曝闪 0.7s 回落
+func _new_purchase_beat(id: String) -> void:
+	_new_purchase_ids.append(id)
+	_refresh()   # 标记入列后本拍重建（右栏在商城弹层后面看不见，高亮在关闭商城后的首拍才落到玩家眼里）
+
+
+func _flash_if_new(btn: Control, id: String) -> void:
+	# 标记不清在本函数（弹层遮挡期反复重建反复闪无害）；清点在 _refresh 尾段「商城已关」分支
+	if _new_purchase_ids.has(id):
+		btn.modulate = Color(1.75, 1.62, 0.95)
+		var tw := create_tween()
+		tw.tween_property(btn, "modulate", Color.WHITE, 0.7)
 
 
 # ---- V13 修复批 B 项：考试统计面板（phase=exam 右栏独占；数据全读 state.exam，零引擎改动）----
@@ -1972,8 +1997,11 @@ func _board_spin_anim() -> void:
 		c0.pivot_offset = c0.size / 2.0
 		c0.modulate.a = 1.0
 	# V14 批4：真「轮盘感」——旧版全盘乱序快闪被试玩反馈（「轮盘没轮盘感，要像幸运房东那样滚动」）与对标评审
-	# 双实锤为「假转盘」。改 5 列 reel 滚动：每列滚动期（纵向抖动+频闪=列在转的错觉）→按列逐列停格
-	#（列 1→5 间隔 0.09s，BACK 回弹定格）——LbL「逐列停轮」节奏。零 icon 引用（沿工单授权口径），纯 transform/alpha。
+	# 双实锤为「假转盘」。改 5 列 reel 滚动：每列滚动期→按列逐列停格（列 1→5 间隔 0.09s，BACK 回弹定格）
+	# ——LbL「逐列停轮」节奏。零 icon 引用（沿工单授权口径），纯 transform/alpha。
+	# V15 反馈④（制作人实机：纵向滚动感仍不足）：滚动相从「±4px 抖动+频闪」升级为真实 y 轴位移循环
+	# ——每圈 icon 从上往下扫 44px（±22），出底压暗→瞬跳回顶（压暗掩护）→复亮再扫；列内 5 行同相位
+	# =整列一条下行 reel 带（旧 0.03*r 行错拍会让列读成波浪，弃）；停格节奏/总时长不动（末列 ~1.2s<1.5s）。
 	# board_cells 按行优先编号（i=r*5+c）——列 col 的 5 格=board_cells[r*5+col]。
 	for col in range(5):
 		var tw := create_tween()
@@ -1982,11 +2010,13 @@ func _board_spin_anim() -> void:
 		for r in range(5):
 			var c: Control = board_cells[r * 5 + col]
 			var base_y := c.position.y
-			for j in range(3):
-				tw.tween_property(c, "position:y", base_y + 4.0, 0.045).set_delay(0.17 * j + 0.03 * r)
-				tw.tween_property(c, "position:y", base_y, 0.045).set_delay(0.17 * j + 0.085 + 0.03 * r)
-				tw.tween_property(c, "modulate:a", 0.5, 0.085).set_delay(0.17 * j + 0.03 * r)
-				tw.tween_property(c, "modulate:a", 1.0, 0.085).set_delay(0.17 * j + 0.085 + 0.03 * r)
+			var loops := int((stop_t - 0.08) / 0.15)
+			for j in range(loops):
+				var d0 := 0.15 * j
+				tw.tween_property(c, "modulate:a", 0.25, 0.03).set_delay(d0 + 0.11)   # 出底压暗（掩护回卷瞬跳）
+				tw.tween_property(c, "position:y", base_y - 22.0, 0.0).set_delay(d0 + 0.14)   # 回卷到顶（压暗中不可见）
+				tw.tween_property(c, "modulate:a", 1.0, 0.04).set_delay(d0 + 0.15)   # 回顶复亮
+				tw.tween_property(c, "position:y", base_y + 22.0, 0.09).set_delay(d0 + 0.16)   # 上→下扫 44px（真实纵向滚动）
 			tw.tween_property(c, "position:y", base_y, 0.05).set_delay(stop_t)
 			tw.tween_property(c, "modulate:a", 1.0, 0.05).set_delay(stop_t)
 			tw.tween_property(c, "scale", Vector2(1.05, 1.05), 0.12).set_delay(stop_t).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -4737,7 +4767,17 @@ func _shop_card_row(layer: Control, id: String) -> Control:
 		btn.pressed.connect(func():
 			var r: Dictionary = Game.buy_item(item_id)
 			if r.get("ok"):
-				_shop_status(layer, str(r.get("message", "已购买「%s」" % str(def.get("name", item_id)))))
+				# V15 反馈⑤：买即用型（coffee/looseleaf 等 EDU 消耗品）效果文本进弹层状态行——
+				# 此前效果只落剧场带流水行，而商城弹层全屏遮挡剧场带，玩家全程看不到「买了发生什么」
+				var msg := str(r.get("message", "已购买「%s」" % str(def.get("name", item_id))))
+				var notes: Array = Game.state.get("roundNotes") if Game.state.get("roundNotes") is Array else []
+				for ni in range(notes.size() - 1, -1, -1):
+					var nt: String = str((notes[ni] as Dictionary).get("text", "")) if notes[ni] is Dictionary else ""
+					if nt.begins_with("🛒 使用「"):
+						msg = nt   # engine 落的「🛒 使用「X」：<效果>」行=买即用效果文本（纯读，零引擎改动）
+						break
+				_shop_status(layer, msg)
+				_new_purchase_beat(item_id)   # V15 反馈⑤：新购物首现高亮一拍（右栏/背包）
 				# V14 批2：装备入手弹卡——「得到了什么」卡片（消耗品低值高频不弹）
 				if Game.F.BAG_EQUIPS.has(item_id):
 					_show_learn_card({"kind": "equip", "id": item_id})
@@ -4829,6 +4869,17 @@ func _build_bag(layer: Control) -> void:
 	feedback.clip_text = true
 	feedback.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	layer.set_meta("feedback", feedback)
+	# V15 反馈⑤：消耗品常驻区——「买的东西背包里看得到」。此前消耗品唯一可见位=右栏使用条，
+	# 且按钮按使用条件显隐（订正贴/吞噬卡须池内有负向、锁定券须未结算）——条件不满足时买了像没买。
+	var cons_head := _label(vb, "消耗品", 14, Color("655745"))
+	cons_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cons_head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var cons_flow := HFlowContainer.new()
+	cons_flow.add_theme_constant_override("h_separation", 8)
+	cons_flow.add_theme_constant_override("v_separation", 6)
+	cons_flow.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(cons_flow)
+	layer.set_meta("cons_flow", cons_flow)
 	var holder := _scroll_column(vb)
 	var stash_hb := HFlowContainer.new()
 	stash_hb.add_theme_constant_override("h_separation", 8)
@@ -4993,6 +5044,25 @@ func _bag_refresh(layer: Control) -> void:
 	var stash_hb: HFlowContainer = layer.get_meta("stash")
 	for c in stash_hb.get_children():
 		c.queue_free()
+	# V15 反馈⑤：消耗品常驻区渲染（纯读 state.consumables；零使用逻辑——使用入口仍在右栏消耗品条）
+	var cons_flow: HFlowContainer = layer.get_meta("cons_flow")
+	for c in cons_flow.get_children():
+		c.queue_free()
+	var cons_all: Dictionary = s.get("consumables") if s.get("consumables") is Dictionary else {}
+	var cons_n := 0
+	for cid in cons_all.keys():
+		var cnt := float(cons_all.get(cid))
+		if cnt <= 0.0:
+			continue
+		var cd: Dictionary = F.ITEMS.get(str(cid), {})
+		var cchip := _chip_btn("%s %s ×%d" % [str(cd.get("icon", "🧰")), str(cd.get("name", cid)), int(cnt)],
+			Color("f0ead8"), Color("a28e5f"), C_INK,
+			"%s\n使用入口：右栏「消耗品」条（条件满足时亮起可点）" % str(cd.get("desc", "")))
+		cons_flow.add_child(cchip)
+		_flash_if_new(cchip, str(cid))
+		cons_n += 1
+	if cons_n == 0:
+		_label(cons_flow, "（无消耗品——商城可购订正贴/重摇券/锁定券/谈心等）", 11, C_GRAY)
 	var stash: Array = s.get("bagStash", [])
 	if stash.is_empty():
 		_label(stash_hb, "（待放置区空：商城购买的装备会先到这里）", 12, C_GRAY)
@@ -5003,6 +5073,7 @@ func _bag_refresh(layer: Control) -> void:
 		b.item_id = zid
 		b.text = "%s %s（%s）" % [str(d.get("icon", "")), str(d.get("name", zid)),
 			"点击空格放置" if zid == placing else "待放置·点我"]
+		_flash_if_new(b, zid)   # V15 反馈⑤：新购物首现高亮一拍
 		b.add_theme_font_size_override("font_size", 12)
 		var pick_id := zid
 		var pick_name := str(d.get("name", zid))
@@ -5086,6 +5157,9 @@ func _refresh() -> void:
 		stage_lbl_now.add_theme_color_override("font_color", Color(str(thm.get("accent"))))
 	else:
 		stage_lbl_now.add_theme_color_override("font_color", C_FG_LIGHT)
+	# V15 反馈⑥（「没有考试」口径可读性）：考试日历规则常驻 tooltip——新档前两周无考试的疑惑在悬停即解；
+	# 考试日当天的变蓝+盘头考试名照旧（零引擎，纯显示）
+	stage_lbl_now.tooltip_text = "学期日历：月考=第 3 周周五；期末=最后一周（初中第 6 周/高中第 5 周周四起）；分班考=高一开学首日\n新学期前两周没有考试属正常；考试日此栏转考试主题色、盘面变考题盘（📝 格=考题）"
 	# v4 纸面胶囊顶栏——墨字（越阈深红 b83730：体≤35/脑<30/情<30/压≥65，burnout 同源阈值）
 	var stat_lbls: Array = top.get_meta("stat_lbls")
 	var stat_vals: Array = [int(st.get("stamina", 0)), int(st.get("brain", 0)), int(st.get("mood", 0)), int(st.get("stress", 0)), int(st.get("efficiency", 0))]
@@ -5302,6 +5376,10 @@ func _refresh() -> void:
 		_bag_refresh($BagLayer)
 	if $MethodsLayer.visible:
 		_methods_refresh($MethodsLayer)
+	# V15 反馈⑤：新购物高亮标记清点——商城层已关＝右栏/消耗品条本拍已闪过（弹层遮挡期不清，
+	# 保证玩家关掉商城后第一眼看到的是闪亮中的新购物）
+	if not $ShopLayer.visible and not _new_purchase_ids.is_empty():
+		_new_purchase_ids = []
 	# V11 R11-3：选择事件卡弹出（choice_pending 非空时显示，确认后 game.choose_option 清空）
 	var pend: Dictionary = Game.ui_flags.get("choice_pending") if Game.ui_flags.get("choice_pending") is Dictionary else {}
 	if not replaying and not pend.is_empty() and not $ChoiceLayer.visible:
@@ -5374,10 +5452,13 @@ class StashBtn extends Button:
 ## 首获弹卡队列——同一拍可能来多条（周结算解锁方法+点亮习惯），当前张淡出后弹下一张
 var _learn_queue: Array = []
 var _learn_showing := false
+var _learn_seq := 0   # V15 反馈①伴生修：获得卡命名序号——连弹时前卡 queue_free 延迟一帧仍持有旧名，后卡同名碰撞会被
+                      # Godot 改写成匿名 @PanelContainer@N(实测帧转储)，递增序号永不碰撞、检测契约稳定
 var _exam_day_key := ""   # V14 批3：考试族日开场播报去重键（W{r}D{d}）
 var _boss_preview_done := false   # V14 批3：Boss 预告页本局已看标记（UI 本地量，不写 state——sim/parity 零涉）
 var _fit_pending: Control = null   # V15 P0：短弹层高度自适应待执行层（_process 次帧兜底）
 var _chips_hab_open := false   # V15 P1b：右栏习惯区折叠态（>6 枚默认折叠）
+var _new_purchase_ids: Array = []   # V15 反馈⑤：新购物首现高亮标记——购买拍记入，商城层关闭后的首拍右栏/背包闪亮即清
 
 
 func _show_learn_card(card: Dictionary) -> void:
@@ -5419,7 +5500,10 @@ func _learn_pop_next() -> void:
 		title = "🎓 方法解锁：%s" % str(m.get("name", id))
 		body_txt = str(m.get("desc", ""))
 		if m.get("unlock") is Dictionary and str(m.unlock.get("desc", "")) != "":
-			body_txt += "\n解锁方式：%s" % str(m.unlock.get("desc", ""))
+			body_txt += "\n解锁方式：%s" % str(m.unlock.desc)
+		if bool(card.get("epiphany")):
+			# V15 反馈②（如何获得）：顿悟通道的实例来源与静态解锁条件不同——静态行说明常规路径，本行说明本次来源
+			body_txt += "\n获得来源：顿悟进度攒满（任务/章目标奖励的顿悟点自动解锁）"
 		foot = "已入方法库——到「方法」面板佩戴后全局生效"
 	elif kind == "habit":
 		var h: Dictionary = Game.F.HABITS.get(id, {})
@@ -5427,7 +5511,10 @@ func _learn_pop_next() -> void:
 		body_txt = str(h.get("desc", ""))
 		if str(h.get("how", "")) != "":
 			body_txt += "\n点亮方式：%s" % str(h.get("how", ""))
-		foot = "其源行为已加入行为池——盘面落位累计可升档"
+		# V15 反馈②（如何获得）：写明实例来源行为（抽卡入池→盘面落位→累计点亮）；通用习惯无源行为，保留原口径
+		var src_b: Dictionary = Game.F.BEHAVIORS.get(id, {})
+		foot = "源行为「%s」已入行为池——抽卡定向供给落位，累计可升档" % str(src_b.get("name", id)) \
+			if not src_b.is_empty() else "其源行为已加入行为池——盘面落位累计可升档"
 	elif kind == "semester":
 		# V14 批3：开学演出——学期切换此前零提示（「玩很久一直初一」感知根因之一），弹学期卡补仪式感
 		var st0: Dictionary = Game.state
@@ -5446,9 +5533,11 @@ func _learn_pop_next() -> void:
 		var e: Dictionary = Game.F.BAG_EQUIPS.get(id, {})
 		title = "🎒 装备入手：%s" % str(e.get("name", id))
 		body_txt = _equip_desc(e)
+		body_txt += "\n获得来源：商城购买"   # V15 反馈②（如何获得）：装备卡唯一发卡通道=商城购买（main_ui 购买回调）
 		foot = "到「背包」放进格子才常驻生效"
 	var panel := PanelContainer.new()
-	panel.name = "LearnCard%d" % (_learn_queue.size() + 1)
+	_learn_seq += 1
+	panel.name = "LearnCard%d" % _learn_seq   # V15 反馈①伴生修:递增序号(旧「队列长度+1」在连弹时同名碰撞→匿名化)
 	panel.custom_minimum_size = Vector2(360, 0)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("faf3df")
@@ -5468,6 +5557,13 @@ func _learn_pop_next() -> void:
 	_label(vb, title, 17, Color("79551d"))
 	var bl := _label(vb, body_txt, 13, C_INK)
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# V15 反馈①（看不到下边框）：autowrap 标签在「入树同步帧」按 ~1px 可用宽计算换行——40 字正文被拆成
+	# ~100 行 → 瞬态最小高 ~1600px，PanelContainer 入树即取该值为 size 且非容器父节点下永不回缩
+	# （打点实测：入树帧 min=(1,1080)→size(360,1658)，次帧 min 回落 41 但 size 滞留）——卡下半成
+	# 空白面板一直铺到屏幕外，底边框出屏、foot 行被裁。修法：给正文标签固定卡内净宽 324（360-左右边距
+	# 36），wrap 首帧即按真实宽算，入树 size=内容 min（实测 118/长文 161），底部边框回屏。同款模式
+	# 全库扫描：其余 autowrap 均在容器内（容器每布局趟回缩自愈），仅此卡直挂 Main 需显式锚宽。
+	bl.custom_minimum_size = Vector2(324.0, 0.0)
 	_label(vb, foot, 12, C_GRAY)
 	add_child(panel)
 	panel.position = Vector2((size.x - 380.0) * 0.5, 120.0)

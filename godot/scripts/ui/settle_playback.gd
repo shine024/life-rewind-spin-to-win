@@ -21,7 +21,9 @@ const INK := C_INK    # 墨底（stat/hobby 飘字、横幅底）
 const GREEN := C_GREEN  # 墨绿底（gain 飘字）
 const GREY := Color("8a7a5c")  # 灰底（info 飘字）
 const CREAM := C_FG_LIGHT  # 米字
-const STEP_LEN := 0.42         # 每步基长
+const STEP_LEN := 0.42         # 每步基长（下限——步数多的长链不再压得更短，点按跳过兜底）
+const STEP_LEN_READABLE := 0.60  # V15 反馈③：每步上限（短链放缓，逐格点亮可读；0.42→最高 0.60）
+const STEP_TOTAL_TARGET := 2.6   # V15 反馈③：步进段总时长目标（秒）——interval=clamp(目标/步数, 下限, 上限)
 const BANNER_LEN := 1.0        # 横幅步长
 const KNOWLEDGE_LEN := 1.25    # 科目到账读数停留
 
@@ -33,6 +35,7 @@ var _master: Tween = null      # 步进节拍链
 var _spawned: Array = []        # 本场自建 tween（skip 时统一 kill；finish 后留残尾自清）
 var _arcs: Array = []          # _draw 用弧线状态：{from,to,color,progress,alpha,label}
 var _summary: Dictionary = {}  # 收尾中央汇总（旧 totalExp/spGain 或日结 dayText）
+var _step_len := STEP_LEN      # V15 反馈③：本场步长（play 时按步数自适应，见 play()）
 
 
 func _ready() -> void:
@@ -61,13 +64,21 @@ func play(steps: Array, cells: Array, on_done: Callable, summary: Dictionary = {
 		return
 	var tw := create_tween()
 	_master = tw
+	var n_steps := 0
+	for step in steps:
+		if str(step.get("kind")) != "banner":
+			n_steps += 1
+	# V15 反馈③（天结生效减速可读）：步进间隔参数化自适应——短链放宽到 0.60/步（0.42 时逐格
+	# 生效一闪而过看不清）、长链保底 0.42（同旧版节奏，点击跳过兜底）。实测 20 日 dayPlayback
+	# 分布 1-10 步、均值 4.95：典型日 ≈0.52/步，步进段 ~2.6s + 读数窗 1.25s ≈3.9s，落在 2-4s 目标带。
+	_step_len = clampf(STEP_TOTAL_TARGET / float(maxi(n_steps, 1)), STEP_LEN, STEP_LEN_READABLE)
 	for step in steps:
 		if str(step.get("kind")) == "banner":
 			tw.tween_callback(_do_banner.bind(step))
 			tw.tween_interval(BANNER_LEN)
 		else:
 			tw.tween_callback(_do_step.bind(step))
-			tw.tween_interval(STEP_LEN)
+			tw.tween_interval(_step_len)
 	if _summary.has("dayText"):
 		tw.tween_callback(_spawn_center_summary)
 		tw.tween_interval(KNOWLEDGE_LEN)
@@ -158,7 +169,7 @@ func _do_step(step: Dictionary) -> void:
 	add_child(panel)
 	var ptw := create_tween()
 	_spawned.append(ptw)
-	ptw.tween_interval(STEP_LEN)
+	ptw.tween_interval(_step_len)   # V15 反馈③：随本场步长
 	ptw.tween_property(panel, "modulate:a", 0.0, 0.15)
 	ptw.tween_callback(panel.queue_free)
 	var src := _cells[idx] as Control
@@ -192,7 +203,7 @@ func _do_step(step: Dictionary) -> void:
 		chip.position = Vector2(rect.position.x + rect.size.x / 2.0 - csz.x / 2.0, rect.position.y + rect.size.y - csz.y - 6.0)
 		var ctw := create_tween()
 		_spawned.append(ctw)
-		ctw.tween_interval(STEP_LEN)
+		ctw.tween_interval(_step_len)   # V15 反馈③：随本场步长
 		ctw.tween_property(chip, "modulate:a", 0.0, 0.15)
 		ctw.tween_callback(chip.queue_free)
 	# 2) 相互作用弧线（仅 behavior 步有 targets）：源中心→各目标中心二次贝塞尔，端点小圆点
