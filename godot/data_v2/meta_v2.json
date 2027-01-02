@@ -497,7 +497,94 @@
         "icon": "🎟️",
         "price": 15,
         "desc": "本转结算前重洗盘"
+      },
+      "lockTicket": {
+        "name": "锁定券",
+        "icon": "🔒",
+        "price": 20,
+        "desc": "下转指定 1 符号落原位(洗盘后回到同格)"
       }
+    },
+    "equipPassives": {
+      "_comment": "装备被动 3 槽(§4.4 章末大商店):items.json 换算成整数效果;spin 结算尾生效",
+      "slots": 3,
+      "items": {
+        "study_corner": {
+          "id": "study_corner",
+          "name": "书房套装",
+          "icon": "🗄️",
+          "price": 60,
+          "effect": {
+            "expFlat": {
+              "chinese": 1,
+              "math": 1,
+              "english": 1
+            }
+          },
+          "desc": "语数英各 +1/转"
+        },
+        "fitness_corner": {
+          "id": "fitness_corner",
+          "name": "健身角",
+          "icon": "🏋️",
+          "price": 50,
+          "effect": {
+            "statsPerWeek": {
+              "stamina": 3
+            }
+          },
+          "desc": "体力 +3/转"
+        },
+        "mood_lamp": {
+          "id": "mood_lamp",
+          "name": "心情夜灯",
+          "icon": "💡",
+          "price": 50,
+          "effect": {
+            "statsPerWeek": {
+              "mood": 2
+            }
+          },
+          "desc": "心情 +2/转"
+        },
+        "error_board": {
+          "id": "error_board",
+          "name": "错题板",
+          "icon": "📌",
+          "price": 70,
+          "effect": {
+            "expFlat": {
+              "math": 2
+            }
+          },
+          "desc": "数学 +2/转"
+        },
+        "word_wall": {
+          "id": "word_wall",
+          "name": "单词墙",
+          "icon": "🔤",
+          "price": 70,
+          "effect": {
+            "expFlat": {
+              "english": 2
+            }
+          },
+          "desc": "英语 +2/转"
+        },
+        "tea_set": {
+          "id": "tea_set",
+          "name": "降压茶具",
+          "icon": "🍵",
+          "price": 60,
+          "effect": {
+            "statsPerWeek": {
+              "stress": -2
+            }
+          },
+          "desc": "压力 −2/转"
+        }
+      },
+      "endOfSemesterFreeRemove": 1
     }
   },
   "exam": {
@@ -638,5 +725,59 @@
       ],
       "addCount": 2
     }
+  },
+  "missions": {
+    "_comment": "督导任务 8 条(§4.4 符号语言,禁布局拓扑):每周末随机 1 条发布,下周末检定;达成+积分",
+    "reward": 15,
+    "list": [
+      {
+        "id": "roster_recover",
+        "name": "恢复配额",
+        "desc": "本周阵容含 ≥2 个恢复类符号",
+        "check": "rosterRecoverGe2"
+      },
+      {
+        "id": "kpi_hit",
+        "name": "达标线",
+        "desc": "本周周转产出 ≥ KPI",
+        "check": "kpiMet"
+      },
+      {
+        "id": "purge_one",
+        "name": "净化令",
+        "desc": "本周清除 ≥1 个负向符号",
+        "check": "negClearedGe1"
+      },
+      {
+        "id": "evolve_one",
+        "name": "进化观察",
+        "desc": "本周触发 ≥1 次习惯进化",
+        "check": "evolvedThisWeek"
+      },
+      {
+        "id": "cards_two",
+        "name": "备战令",
+        "desc": "持有 ≥2 张考试牌",
+        "check": "examCardsGe2"
+      },
+      {
+        "id": "points_50",
+        "name": "积分线",
+        "desc": "积分 ≥ 50",
+        "check": "pointsGe50"
+      },
+      {
+        "id": "roster_trim",
+        "name": "减负令",
+        "desc": "阵容 ≤ 20 个符号",
+        "check": "rosterLe20"
+      },
+      {
+        "id": "methods_two",
+        "name": "方法装填",
+        "desc": "佩戴 ≥2 个方法",
+        "check": "methodsGe2"
+      }
+    ]
   }
 }
