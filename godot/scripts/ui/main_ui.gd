@@ -129,6 +129,7 @@ func _build_static_ui() -> void:
 	set_meta("playback", playback)
 	_build_right(right)
 	_build_theater(theater)   # V14 Z4：剧场带 = 根级独立区（原 Supervision 流内常驻卡退役）
+	_theater_band_height(false)   # V15 P1b①：开局即空置态 12% 高（28%→12% 降级项落地；演出激活自动恢复全高）
 	_build_narrbar(narr)      # V14 Z5：旁白条（原 BottomDock 按钮并流入）
 	theater.set_meta("text", narr.get_meta("text"))   # stage_band "text" meta → 旁白条文本（Timer/跳过回调共用）
 	_build_prologue(prologue)
@@ -841,7 +842,7 @@ func _build_right(right: Control) -> void:
 	itemrow.name = "ItemRow"
 	itemrow.add_theme_constant_override("separation", 6)
 	vb.add_child(itemrow)
-	# 周事件 / 督导工单 duo（并排双卡）
+# 周事件 / 督导工单 duo（并排双卡）
 	var duo := HBoxContainer.new()
 	duo.add_theme_constant_override("separation", 6)
 	duo.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1306,7 +1307,6 @@ func _itemrow_refresh(right: Control) -> void:
 		row.add_child(more)
 	if total == 0:
 		_label(row, "（背包空——商城购买装备后在此常驻）", 11, C_GRAY)
-
 
 ## 池子条目定义（对齐 web poolDefOf/isNegDef：daily=BEHAVIORS，exam=ANSWER_POOL）
 func _pool_def(id: String) -> Dictionary:
@@ -2090,7 +2090,10 @@ func _build_theater(box: Control) -> void:
 		(stage_band.get_meta("text") as Label).text = ""
 		_set_skip_tip(false)   # 审计：演出自然超时结束也要收「点击跳过」（此前只在手动跳过 _play_stage_stop 里收）
 		_settled_hint()   # 审计：结算演出收尾后旁白条空着——已结算天补「下一天」指引
-		Game.stage_done())   # R3 演出队列：弹下一条（若有）
+		Game.stage_done()   # R3 演出队列：弹下一条（若有）
+		# V15 P1b①：自然结束且无后续演出→带回 12% 空置高（stage_done 弹下一条时 _play_stage 已扩高，不闪缩）
+		if not bool(stage_band.get_meta("playing", false)) and not Game.has_queued_stage():
+			_theater_band_height(false))
 	box.add_child(t)
 	# 点击跳过（web stage-skip）：剧场带整块可点
 	box.gui_input.connect(func(ev):
@@ -2158,6 +2161,30 @@ func _show_stage_event(text: String, tone: String) -> void:
 # ---- R9 playStage（对齐 web app.js playStage L928-985）----
 const STAGE_COURSE_ICONS := {"chinese": "📖", "math": "🔢", "english": "🔤", "pe": "⚽", "self": "📝"}
 var _stage_play_id := 0   # 演出会话号：stop/重播递增，pending 拍据此丢弃
+# V15 P1b①（评审 1.5-c 降级项落地）：剧场带空置态高度 28%→12%——空置=一行旁白高 86px（86/720=11.9%），
+# 演出激活恢复全高 204；底边恒 664（旁白条 670-6，两态都不压旁白条），顶边在 460/578 间切换。
+# settle_playback 锚在盘面区（board_wrap 同位）与剧场带零耦合；带内子件全 FULL_RECT 锚自动随高。
+const THEATER_BAND_IDLE_H := 86.0
+const THEATER_BAND_FULL_H := 204.0
+const THEATER_BAND_BOTTOM := 664.0
+var _theater_band_tw: Tween = null
+
+
+## V15 P1b①：剧场带双态高度——active=演出中全高 204@y460；空置=12% 高 86@y578（0.18s 顶边上滑/下滑）
+func _theater_band_height(active: bool) -> void:
+	var band := stage_band
+	if band == null:
+		return
+	var h := THEATER_BAND_FULL_H if active else THEATER_BAND_IDLE_H
+	var target := Vector2(16.0, THEATER_BAND_BOTTOM - h)
+	if band.position == target and band.size == Vector2(1248.0, h):
+		return
+	if _theater_band_tw != null and _theater_band_tw.is_valid():
+		_theater_band_tw.kill()
+	_theater_band_tw = create_tween()
+	_theater_band_tw.set_parallel(true)
+	_theater_band_tw.tween_property(band, "position", target, 0.18)
+	_theater_band_tw.tween_property(band, "size", Vector2(1248.0, h), 0.18)
 
 
 ## 限时自清：Timer 挂件自己名下——queue_free 时子 Timer 一并销毁，
@@ -2217,6 +2244,7 @@ func _play_stage(lines: Array) -> void:
 	_stage_play_id += 1
 	var sid := _stage_play_id
 	band.set_meta("playing", true)
+	_theater_band_height(true)   # V15 P1b①：演出激活→带高恢复全高 204（空置态 86）
 	_set_skip_tip(true)   # 审计：「点击跳过」仅演出中显示
 	# 逐条 220ms 节拍生成（web i*220ms setTimeout）
 	for i in range(capped.size()):
@@ -2270,6 +2298,9 @@ func _play_stage_stop() -> void:
 	t.stop()
 	t.wait_time = 2.5
 	Game.stage_done()   # 释放 R3 busy（队列有下一条则立即弹）
+	# V15 P1b①：无后续演出时带回空置态 12% 高；队列还有下一条时 _play_stage 会立即扩高（不闪缩）
+	if not bool(band.get_meta("playing", false)) and not Game.has_queued_stage():
+		_theater_band_height(false)
 
 
 ## 单条演出：小人 actor（sub 小字上 + icon 下）+ mark 感叹号 + float 飘字（web 每条 DOM 三件）
@@ -5682,7 +5713,6 @@ func _daylog_refresh(right: Control) -> void:
 		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		body.add_child(row_h)
-
 
 ## 流水行 type → 图标（与剧场小人 _spawn_stage_actor 的 icon 分支同源）
 func _note_icon(t: String) -> String:
